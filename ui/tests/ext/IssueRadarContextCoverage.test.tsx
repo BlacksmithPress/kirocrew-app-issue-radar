@@ -479,6 +479,156 @@ describe('manual refresh', () => {
     await drive(() => ctx.setStateFilter('closed'))
     await waitFor(() => expect(ctx.issuesError).toBeNull())
   })
+
+  // #33309: refresh() sends `refresh: true`; the poll does not.
+  const failRefreshOnly = (message: string) => {
+    api.issues.mockImplementation((_ref: unknown, opts: { refresh?: boolean } = {}) =>
+      opts.refresh ? Promise.reject(new Error(message)) : Promise.resolve({ issues: ISSUES }))
+  }
+  const poll = async (client: QueryClient) => {
+    const before = ctx.issuesUpdatedAt
+    // dataUpdatedAt is Date.now(); let the clock move so the poll's update is newer.
+    await new Promise((r) => setTimeout(r, 2))
+    await act(async () => { await client.refetchQueries({ queryKey: ['issue-radar', 'issues'] }) })
+    await waitFor(() => expect(ctx.issuesUpdatedAt).toBeGreaterThan(before))
+  }
+
+  it('drops a failed refresh\'s error once a later poll of the same list succeeds', async () => {
+    const client = renderProvider()
+    await readyIssues()
+    failRefreshOnly('rate limited')
+    await drive(() => ctx.refresh())
+    await waitFor(() => expect(ctx.issuesError?.message).toBe('rate limited'))
+    await poll(client)
+    expect(api.issues).toHaveBeenLastCalledWith(ACTIVE, { state: 'open', poll: true })
+    expect(ctx.issuesError).toBeNull()
+  })
+
+  it('drops a failed refresh\'s error once a later refresh succeeds', async () => {
+    renderProvider()
+    await readyIssues()
+    api.issues.mockRejectedValueOnce(new Error('rate limited'))
+    await drive(() => ctx.refresh())
+    await waitFor(() => expect(ctx.issuesError?.message).toBe('rate limited'))
+    await drive(() => ctx.refresh())
+    await waitFor(() => expect(ctx.refreshing).toBe(false))
+    expect(ctx.issuesError).toBeNull()
+  })
+
+  it('shows a new refresh failure after the list recovered', async () => {
+    const client = renderProvider()
+    await readyIssues()
+    failRefreshOnly('rate limited')
+    await drive(() => ctx.refresh())
+    await waitFor(() => expect(ctx.issuesError?.message).toBe('rate limited'))
+    await poll(client)
+    expect(ctx.issuesError).toBeNull()
+    failRefreshOnly('bad gateway')
+    await drive(() => ctx.refresh())
+    await waitFor(() => expect(ctx.issuesError?.message).toBe('bad gateway'))
+  })
+
+  it('keeps a refresh failure when a poll lands while the refresh is still running', async () => {
+    const client = renderProvider()
+    await readyIssues()
+    let fail = (_e: Error) => {}
+    api.issues.mockImplementation((_ref: unknown, opts: { refresh?: boolean } = {}) =>
+      opts.refresh
+        ? new Promise((_resolve, reject) => { fail = reject })
+        : Promise.resolve({ issues: ISSUES }))
+    await drive(() => ctx.refresh())
+    await waitFor(() => expect(ctx.refreshing).toBe(true))
+    await poll(client)
+    expect(ctx.refreshing).toBe(true)
+    await act(async () => { fail(new Error('rate limited')) })
+    await waitFor(() => expect(ctx.refreshing).toBe(false))
+    expect(ctx.issuesError?.message).toBe('rate limited')
+  })
+
+  it('keeps a refresh failure when a row edit patches the cached list', async () => {
+    const client = renderProvider()
+    await readyIssues()
+    failRefreshOnly('rate limited')
+    await drive(() => ctx.refresh())
+    await waitFor(() => expect(ctx.issuesError?.message).toBe('rate limited'))
+    const before = ctx.issuesUpdatedAt
+    await new Promise((r) => setTimeout(r, 2))
+    // The same cache write IssueDetail makes after a label change.
+    await act(async () => {
+      client.setQueryData(['issue-radar', 'issues', SCOPE, 'open'],
+        { issues: [{ ...ISSUES[0], labels: [] }, ...ISSUES.slice(1)] })
+    })
+    await waitFor(() => expect(ctx.issuesUpdatedAt).toBeGreaterThan(before))
+    expect(ctx.issuesError?.message).toBe('rate limited')
+  })
+
+  it('ignores a late failure of the previous repo\'s refresh after the new repo recovered', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const tree = (active: typeof ACTIVE) => (
+      <QueryClientProvider client={client}>
+        <IssueRadarProvider repos={REPOS} active={active} onSwitch={onSwitch} onAddRepo={() => {}}>
+          <Probe />
+        </IssueRadarProvider>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(tree(ACTIVE))
+    await readyIssues()
+    let failOld = (_e: Error) => {}
+    api.issues.mockImplementation((ref: typeof ACTIVE, opts: { refresh?: boolean } = {}) => {
+      if (!opts.refresh) return Promise.resolve({ issues: ISSUES })
+      if (ref.repo === ACTIVE.repo) return new Promise((_resolve, reject) => { failOld = reject })
+      return Promise.reject(new Error('other failed'))
+    })
+    await drive(() => ctx.refresh())
+    await waitFor(() => expect(ctx.refreshing).toBe(true))
+    rerender(tree(OTHER))
+    await readyIssues()
+    await drive(() => ctx.refresh())
+    await waitFor(() => expect(ctx.issuesError?.message).toBe('other failed'))
+    await poll(client)
+    expect(ctx.issuesError).toBeNull()
+    await act(async () => { failOld(new Error('old failed')) })
+    expect(ctx.issuesError).toBeNull()
+  })
+
+  it('keeps a refresh failure when a fetch of the previous list succeeds late', async () => {
+    const client = renderProvider()
+    await readyIssues()
+    let finishOpen = () => {}
+    api.issues.mockImplementation((_ref: unknown, opts: { refresh?: boolean, state?: string } = {}) => {
+      if (opts.refresh) return Promise.reject(new Error('closed failed'))
+      if (opts.state === 'open') return new Promise((resolve) => { finishOpen = () => resolve({ issues: ISSUES }) })
+      return Promise.resolve({ issues: [] })
+    })
+    void client.refetchQueries({ queryKey: ['issue-radar', 'issues', SCOPE, 'open'] })
+    await drive(() => ctx.setStateFilter('closed'))
+    await waitFor(() => expect(ctx.issues).toHaveLength(0))
+    await drive(() => ctx.refresh())
+    await waitFor(() => expect(ctx.issuesError?.message).toBe('closed failed'))
+    await act(async () => { finishOpen() })
+    await drive(() => ctx.setQuery('x'))
+    expect(ctx.issuesError?.message).toBe('closed failed')
+  })
+
+  it('drops a failed refresh\'s error when another fetch reloads the same list', async () => {
+    const client = renderProvider()
+    await readyIssues()
+    failRefreshOnly('rate limited')
+    await drive(() => ctx.refresh())
+    await waitFor(() => expect(ctx.issuesError?.message).toBe('rate limited'))
+    const before = ctx.issuesUpdatedAt
+    await new Promise((r) => setTimeout(r, 2))
+    // Repo settings fetches the same key with its own query function.
+    await act(async () => {
+      await client.fetchQuery({
+        queryKey: ['issue-radar', 'issues', SCOPE, 'open'],
+        queryFn: () => Promise.resolve({ issues: ISSUES }),
+        staleTime: 0,
+      })
+    })
+    await waitFor(() => expect(ctx.issuesUpdatedAt).toBeGreaterThan(before))
+    expect(ctx.issuesError).toBeNull()
+  })
 })
 
 describe('pull-request filters, sort and selection', () => {

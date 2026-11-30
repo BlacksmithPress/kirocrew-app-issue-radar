@@ -10,7 +10,7 @@
 import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   issueRadarApi, DEFAULT_REPO_SETTINGS,
   type ConnectedRepo, type Crew, type CrewCounts, type CrewSettings, type Issue, type PullRequest, type RepoLabel, type RepoMember, type RepoPermissions, type RepoSettings,
@@ -711,6 +711,15 @@ export function IssueRadarProvider({
   )
 
   const issuesKey = ['issue-radar', 'issues', scopeKey, stateFilter] as const
+  const issuesHash = hashKey(issuesKey)
+  // Successful fetches per issue list; manual cache writes such as row edits do not count.
+  const fetchCounts = useRef(new Map<string, number>())
+  useEffect(() => queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'success' || event.action.manual) return
+    if (event.query.queryKey[0] !== 'issue-radar' || event.query.queryKey[1] !== 'issues') return
+    const counts = fetchCounts.current
+    counts.set(event.query.queryHash, (counts.get(event.query.queryHash) ?? 0) + 1)
+  }), [queryClient])
   const issuesQuery = useQuery({
     queryKey: issuesKey,
     queryFn: () => issueRadarApi.issues(active, { state: stateFilter, poll: isRefetch(issuesKey) }),
@@ -913,6 +922,8 @@ export function IssueRadarProvider({
     placeholderData: keepWithinRepo,
   })
 
+  // The shown list's fetch count when the last refresh failed.
+  const [failedRefreshFetches, setFailedRefreshFetches] = useState(0)
   const refreshMutation = useMutation({
     mutationFn: async () => {
       const [issues, labels] = await Promise.all([
@@ -1312,9 +1323,11 @@ export function IssueRadarProvider({
     if (first) setSelectedIssue(first.number)
   }, [issuesQuery.isSuccess, sortedIssues, issues, active])
 
-  // Stable so they don't force a new `value` identity every render. The mutation
-  // objects are stable references, so no deps are needed.
-  const refresh = useCallback(() => refreshMutation.mutate(), [refreshMutation])
+  // Stable so they don't force a new `value` identity every render. refresh takes
+  // issuesHash so its onError stamps the list the refresh started on.
+  const refresh = useCallback(() => refreshMutation.mutate(undefined, {
+    onError: () => setFailedRefreshFetches(fetchCounts.current.get(issuesHash) ?? 0),
+  }), [refreshMutation, issuesHash])
   const refreshPulls = useCallback(() => {
     // Refresh targets the ACTIVE source: a refetch of the search query when a
     // person filter is on (the search route is uncached server-side, so a plain
@@ -1336,9 +1349,9 @@ export function IssueRadarProvider({
     // `issues.length` is the honest signal — it is fed by both queries above.
     issuesLoading: issuesQuery.isLoading && issues.length === 0,
     issuesPartial,
-    // A manual refresh goes through refreshMutation, so its failure is reported
-    // here too, as `pullsError` reports refreshPullsMutation's.
-    issuesError: ((issuesQuery.error ?? refreshMutation.error) as Error) ?? null,
+    // A failed manual refresh is reported here until the list loads again.
+    issuesError: ((issuesQuery.error
+      ?? ((fetchCounts.current.get(issuesHash) ?? 0) === failedRefreshFetches ? refreshMutation.error : null)) as Error) ?? null,
     labelsLoading: labelsQuery.isLoading,
     labelsError: (labelsQuery.error as Error) ?? null,
     refresh,
@@ -1424,7 +1437,7 @@ export function IssueRadarProvider({
     repos, active, switchRepo, onAddRepo, activePermissions, canWrite,
     me, issues, repoLabels, issuesQuery.isLoading, issuesQuery.error, issuesQuery.dataUpdatedAt,
     issuesPartial, labelsQuery.isLoading, labelsQuery.error, refresh, refreshMutation.isPending,
-    refreshMutation.error,
+    refreshMutation.error, failedRefreshFetches, issuesHash,
     repoSettings, needsTriage, isGoodFirstIssue,
     colorByName, countByLabel, sortedRepoLabels, filteredIssues, sortedIssues, activeIssue,
     memberRoleByLogin, query, setQuery,

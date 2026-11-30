@@ -1,7 +1,7 @@
 import { activeLocale, useAppApi, useChatLauncher, useImeGuard, useLanguageGeneration, useNavigate } from "@kirocrew/app-sdk";
 import * as React from "react";
 import H, { Children, Component, Fragment, cloneElement, createContext, createElement, forwardRef, isValidElement, useCallback, useContext, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment as Fragment$1, jsx, jsxs } from "react/jsx-runtime";
 import { Activity, AlertCircle, AlertTriangle, ArrowDown, ArrowDownAZ, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Bell, BookOpen, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck, CircleDot, CirclePlus, CircleSlash, Clock, Copy, CornerDownRight, ExternalLink, Eye, FileDiff, FileSearch, FilterX, FolderGit2, FolderOpen, FolderTree, Frown, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, Handshake, Hash, Heart, Inbox, Info, Laugh, Layers, LayoutDashboard, Library, Link2, ListChecks, ListFilter, Loader2, Lock, MessageSquare, MessageSquarePlus, Milestone, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PartyPopper, Pause, Pencil, Play, PlayCircle, Plus, Radar, Radio, RefreshCw, Reply, Rocket, RotateCcw, RotateCw, ScrollText, Search, SearchX, Send, Settings, ShieldCheck, Sparkles, Tag, Tags, Telescope, ThumbsDown, ThumbsUp, Trash2, TriangleAlert, Undo2, Unlock, User, UserCheck, UserMinus, UserPlus, Users, Wand2, Waypoints, X, XCircle } from "lucide-react";
 import * as ui from "@kirocrew/app-sdk/ui";
@@ -3679,6 +3679,14 @@ function IssueRadarProvider({ repos, active, onSwitch, onAddRepo, children }) {
 		scopeKey,
 		stateFilter
 	];
+	const issuesHash = hashKey(issuesKey);
+	const fetchCounts = useRef(/* @__PURE__ */ new Map());
+	useEffect(() => queryClient.getQueryCache().subscribe((event) => {
+		if (event.type !== "updated" || event.action.type !== "success" || event.action.manual) return;
+		if (event.query.queryKey[0] !== "issue-radar" || event.query.queryKey[1] !== "issues") return;
+		const counts = fetchCounts.current;
+		counts.set(event.query.queryHash, (counts.get(event.query.queryHash) ?? 0) + 1);
+	}), [queryClient]);
 	const issuesQuery = useQuery({
 		queryKey: issuesKey,
 		queryFn: () => issueRadarApi.issues(active, {
@@ -3826,6 +3834,7 @@ function IssueRadarProvider({ repos, active, onSwitch, onAddRepo, children }) {
 		refetchInterval: refreshPrefs.listPollMs,
 		placeholderData: keepWithinRepo
 	});
+	const [failedRefreshFetches, setFailedRefreshFetches] = useState(0);
 	const refreshMutation = useMutation({
 		mutationFn: async () => {
 			const [issues, labels] = await Promise.all([issueRadarApi.issues(active, {
@@ -4159,7 +4168,7 @@ function IssueRadarProvider({ repos, active, onSwitch, onAddRepo, children }) {
 		issues,
 		active
 	]);
-	const refresh = useCallback(() => refreshMutation.mutate(), [refreshMutation]);
+	const refresh = useCallback(() => refreshMutation.mutate(void 0, { onError: () => setFailedRefreshFetches(fetchCounts.current.get(issuesHash) ?? 0) }), [refreshMutation, issuesHash]);
 	const refreshPulls = useCallback(() => {
 		if (prPersonFilterActive) pullsSearchQuery.refetch();
 		else refreshPullsMutation.mutate();
@@ -4181,7 +4190,7 @@ function IssueRadarProvider({ repos, active, onSwitch, onAddRepo, children }) {
 		repoLabels,
 		issuesLoading: issuesQuery.isLoading && issues.length === 0,
 		issuesPartial,
-		issuesError: issuesQuery.error ?? refreshMutation.error ?? null,
+		issuesError: issuesQuery.error ?? ((fetchCounts.current.get(issuesHash) ?? 0) === failedRefreshFetches ? refreshMutation.error : null) ?? null,
 		labelsLoading: labelsQuery.isLoading,
 		labelsError: labelsQuery.error ?? null,
 		refresh,
@@ -4312,6 +4321,8 @@ function IssueRadarProvider({ repos, active, onSwitch, onAddRepo, children }) {
 		refresh,
 		refreshMutation.isPending,
 		refreshMutation.error,
+		failedRefreshFetches,
+		issuesHash,
 		repoSettings,
 		needsTriage,
 		isGoodFirstIssue,
