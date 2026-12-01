@@ -63,7 +63,9 @@ change here.
 - `app.json` `name` (`issue-radar`), `version` (`0.1.2`, the version the wheel
   built-in carries once Kiro Crew pins this release), `author`,
   `permissions` (`api` `/api/apps/issue-radar` and `/api/apps/issue-radar/*`,
-  `network`, `storage`, `workerAutoApprove`), `platform`, `dependencies.optionalCommands`
+  `network`, `storage`, `workerAutoApprove`, and `githubCli`, the 37 `gh` commands this app
+  runs, which Kiro Crew App Kit level 31 adds to the built-in's own manifest so the gateway
+  can run them for the app through `ctx.github_cli` without handing it the token), `platform`, `dependencies.optionalCommands`
   (`gh`, `glab`, `az`), `notifications.channels` (`ci-failure`),
   `defaultEnabled: false`, and every display field. `tests/test_manifest_contract.py`
   compares them with the built-in's manifest (`tests/fixtures/builtin-app.json`).
