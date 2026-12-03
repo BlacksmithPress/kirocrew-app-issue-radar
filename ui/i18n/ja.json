@@ -215,6 +215,7 @@
           "sign_in_with_the_gh_cli_to_use_this_filter": "このフィルターを使用するには、gh CLIでサインインしてください"
         },
         "filtersSection": {
+          "area_path": "エリア パス",
           "assigned_to_me": "自分に割り当てられた",
           "clear": "クリア",
           "closed": "閉じられた",
@@ -223,7 +224,9 @@
           "no_repo_members_found_among_these_issues": "これらのIssueの中にリポジトリメンバーが見つかりません",
           "open": "開く",
           "requested_by_me": "自分がリクエストした",
-          "sort": "並び替え"
+          "sort": "並び替え",
+          "value_with_count": "{{value}} ({{n}})",
+          "work_item_state": "作業項目の状態"
         },
         "investigateButton": {
           "could_not_check_for_an_existing_investigation_re": "既存の調査を確認できません — 更新時に再試行します",

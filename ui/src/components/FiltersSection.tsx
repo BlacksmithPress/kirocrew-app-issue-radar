@@ -16,6 +16,8 @@ export default function FiltersSection({ onNavigate }: { onNavigate?: () => void
     stateFilter, setStateFilter, setSelectedIssue, openIssues,
     requestedByMe, toggleRequestedByMe, assignedToMe, toggleAssignedToMe,
     createdByMember, toggleCreatedByMember, hasMemberIssues,
+    areaPathFilter, setAreaPathFilter, workItemStateFilter, setWorkItemStateFilter,
+    areaPathCounts, workItemStateCounts,
     me, anyFilterActive, clearFilters,
     sortedRepoLabels, countByLabel, selectedLabels, toggleLabel,
     labelsLoading, labelsError,
@@ -84,6 +86,21 @@ export default function FiltersSection({ onNavigate }: { onNavigate?: () => void
         </div>
       </div>
 
+      {/* Azure DevOps only: no other provider's rows carry these values, so the
+          groups render nothing there. */}
+      <ValueFilter
+        title={i18nT('apps.issueRadar.components.filtersSection.area_path')}
+        values={areaPathCounts}
+        selected={areaPathFilter}
+        onPick={setAreaPathFilter}
+      />
+      <ValueFilter
+        title={i18nT('apps.issueRadar.components.filtersSection.work_item_state')}
+        values={workItemStateCounts}
+        selected={workItemStateFilter}
+        onPick={setWorkItemStateFilter}
+      />
+
       <LabelPalette
         labels={sortedRepoLabels}
         countByLabel={countByLabel}
@@ -93,5 +110,31 @@ export default function FiltersSection({ onNavigate }: { onNavigate?: () => void
         error={labelsError}
       />
     </>
+  )
+}
+
+/** One single-choice filter group: each value with its row count; picking the
+ * chosen value again clears it. Renders nothing when no row carries a value. */
+function ValueFilter({ title, values, selected, onPick }: {
+  title: string
+  values: [string, number][]
+  selected: string | null
+  onPick: (value: string | null) => void
+}) {
+  if (values.length === 0) return null
+  return (
+    <div className="px-3 pt-5">
+      <div className="mb-1.5 text-[12px] font-semibold text-muted uppercase tracking-[.05em]">{title}</div>
+      <div className="flex flex-col gap-0.5">
+        {values.map(([value, n]) => (
+          <FilterRow
+            key={value}
+            label={i18nT('apps.issueRadar.components.filtersSection.value_with_count', { value, n: String(n) })}
+            active={selected === value}
+            onToggle={() => onPick(selected === value ? null : value)}
+          />
+        ))}
+      </div>
+    </div>
   )
 }

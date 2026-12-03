@@ -219,6 +219,7 @@
           "sign_in_with_the_gh_cli_to_use_this_filter": "Melde dich mit der gh CLI an, um diesen Filter zu nutzen"
         },
         "filtersSection": {
+          "area_path": "Bereichspfad",
           "assigned_to_me": "Mir zugewiesen",
           "clear": "leeren",
           "closed": "Geschlossen",
@@ -227,7 +228,9 @@
           "no_repo_members_found_among_these_issues": "Keine Repo-Mitglieder unter diesen Issues gefunden",
           "open": "Offen",
           "requested_by_me": "Von mir angefragt",
-          "sort": "Sortieren"
+          "sort": "Sortieren",
+          "value_with_count": "{{value}} ({{n}})",
+          "work_item_state": "Arbeitselementstatus"
         },
         "investigateButton": {
           "could_not_check_for_an_existing_investigation_re": "Prüfung auf eine bestehende Untersuchung nicht möglich — neuer Versuch beim Aktualisieren",

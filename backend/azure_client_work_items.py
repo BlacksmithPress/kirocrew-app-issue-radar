@@ -353,6 +353,7 @@ _WORK_ITEM_FIELDS = (
     "System.Description",
     "System.CommentCount",
     "System.IterationPath",
+    "System.AreaPath",
     "Microsoft.VSTS.Common.ClosedDate",
     "Microsoft.VSTS.Common.ClosedBy",
 )

@@ -21,6 +21,8 @@ const toggleAssignedToMe = vi.fn()
 const toggleCreatedByMember = vi.fn()
 const clearFilters = vi.fn()
 const toggleLabel = vi.fn()
+const setAreaPathFilter = vi.fn()
+const setWorkItemStateFilter = vi.fn()
 
 const LABELS: RepoLabel[] = [
   { name: 'zzq-bug', color: 'ff0000', description: 'crashes and wrongness' },
@@ -36,6 +38,8 @@ beforeEach(() => {
     requestedByMe: false, toggleRequestedByMe,
     assignedToMe: false, toggleAssignedToMe,
     createdByMember: false, toggleCreatedByMember, hasMemberIssues: true,
+    areaPathFilter: null, setAreaPathFilter, workItemStateFilter: null, setWorkItemStateFilter,
+    areaPathCounts: [], workItemStateCounts: [],
     me: 'zzq-login',
     anyFilterActive: false, clearFilters,
     sortedRepoLabels: LABELS,
@@ -48,6 +52,29 @@ beforeEach(() => {
 })
 
 describe('FiltersSection', () => {
+  it('shows no area path or work item state group when no row carries one', () => {
+    render(<FiltersSection />)
+    expect(screen.queryByText('Area path')).toBeNull()
+    expect(screen.queryByText('Work item state')).toBeNull()
+  })
+
+  it('picks an area path and a work item state, and clears the chosen one on a second press', async () => {
+    ctx.value = {
+      ...ctx.value,
+      areaPathCounts: [['Widgets', 3], ['Widgets\\Payments', 2]],
+      workItemStateCounts: [['Needs triage', 2], ['Active', 1]],
+      workItemStateFilter: 'Needs triage',
+    }
+    render(<FiltersSection />)
+    expect(screen.getByText('Area path')).toBeTruthy()
+    await userEvent.click(screen.getByText('Widgets\\Payments (2)'))
+    expect(setAreaPathFilter).toHaveBeenCalledWith('Widgets\\Payments')
+    const chosen = screen.getByText('Needs triage (2)')
+    expect(chosen.getAttribute('aria-pressed')).toBe('true')
+    await userEvent.click(chosen)
+    expect(setWorkItemStateFilter).toHaveBeenCalledWith(null)
+  })
+
   it('cycles the sort field the row names', async () => {
     render(<FiltersSection />)
     await userEvent.click(screen.getByText('Last update'))

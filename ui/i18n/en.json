@@ -219,6 +219,7 @@
           "sign_in_with_the_gh_cli_to_use_this_filter": "Sign in with the gh CLI to use this filter"
         },
         "filtersSection": {
+          "area_path": "Area path",
           "assigned_to_me": "Assigned to me",
           "clear": "clear",
           "closed": "Closed",
@@ -227,7 +228,9 @@
           "no_repo_members_found_among_these_issues": "No repo members found among these issues",
           "open": "Open",
           "requested_by_me": "Requested by me",
-          "sort": "Sort"
+          "sort": "Sort",
+          "value_with_count": "{{value}} ({{n}})",
+          "work_item_state": "Work item state"
         },
         "investigateButton": {
           "could_not_check_for_an_existing_investigation_re": "Could not check for an existing investigation — retrying on refresh",

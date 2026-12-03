@@ -215,6 +215,7 @@
           "sign_in_with_the_gh_cli_to_use_this_filter": "使用 gh CLI 登录后才能使用此筛选条件"
         },
         "filtersSection": {
+          "area_path": "区域路径",
           "assigned_to_me": "分配给我",
           "clear": "清除",
           "closed": "已关闭",
@@ -223,7 +224,9 @@
           "no_repo_members_found_among_these_issues": "这些 issue 中未找到仓库成员",
           "open": "待处理",
           "requested_by_me": "由我请求",
-          "sort": "排序"
+          "sort": "排序",
+          "value_with_count": "{{value}} ({{n}})",
+          "work_item_state": "工作项状态"
         },
         "investigateButton": {
           "could_not_check_for_an_existing_investigation_re": "无法检查是否已有调查 — 刷新时会重试",

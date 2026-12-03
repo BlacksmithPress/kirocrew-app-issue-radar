@@ -361,6 +361,42 @@ describe('issue filters, sort and selection', () => {
     expect(ctx.selectedLabels.has('bug')).toBe(true)
   })
 
+  it('narrows Azure work items by area path (child areas included) and state', async () => {
+    api.issues.mockImplementation((_ref: unknown, opts: { state?: string } = {}) =>
+      Promise.resolve({
+        issues: opts.state === 'closed' ? [] : [
+          { ...ISSUES[0], area_path: 'Widgets\\Payments', work_item_state: 'Needs triage' },
+          { ...ISSUES[1], area_path: 'Widgets\\Payments\\Ledger', work_item_state: 'Active' },
+          { ...ISSUES[2], area_path: 'Widgets\\PaymentsLegacy', work_item_state: 'Needs triage' },
+        ],
+      }))
+    renderProvider()
+    await readyIssues()
+    expect(ctx.areaPathCounts).toEqual([
+      ['Widgets', 3], ['Widgets\\Payments', 2], ['Widgets\\Payments\\Ledger', 1], ['Widgets\\PaymentsLegacy', 1],
+    ])
+    expect(ctx.workItemStateCounts).toEqual([['Needs triage', 2], ['Active', 1]])
+
+    await drive(() => ctx.setAreaPathFilter('Widgets\\Payments'))
+    expect(ctx.mainView).toBe('issues')
+    expect(issueNumbers()).toEqual([2, 1])
+    await drive(() => ctx.setWorkItemStateFilter('Needs triage'))
+    expect(issueNumbers()).toEqual([1])
+
+    expect(ctx.anyFilterActive).toBe(true)
+    await drive(() => ctx.clearFilters())
+    expect(ctx.areaPathFilter).toBeNull()
+    expect(ctx.workItemStateFilter).toBeNull()
+    expect(issueNumbers()).toEqual([3, 2, 1])
+  })
+
+  it('offers no area path or state values for rows that carry none', async () => {
+    renderProvider()
+    await readyIssues()
+    expect(ctx.areaPathCounts).toEqual([])
+    expect(ctx.workItemStateCounts).toEqual([])
+  })
+
   it('searches the number, title, author and label names', async () => {
     renderProvider()
     await readyIssues()

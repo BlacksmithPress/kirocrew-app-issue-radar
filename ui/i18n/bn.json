@@ -219,6 +219,7 @@
           "sign_in_with_the_gh_cli_to_use_this_filter": "এই ফিল্টার ব্যবহার করতে gh CLI দিয়ে সাইন ইন করো"
         },
         "filtersSection": {
+          "area_path": "এরিয়া পাথ",
           "assigned_to_me": "আমাকে অ্যাসাইন করা",
           "clear": "সাফ করুন",
           "closed": "বন্ধ",
@@ -227,7 +228,9 @@
           "no_repo_members_found_among_these_issues": "এই ইস্যুগুলোর মধ্যে রিপোর কোনো মেম্বার পাওয়া যায়নি",
           "open": "খোলা",
           "requested_by_me": "আমার অনুরোধ করা",
-          "sort": "সাজান"
+          "sort": "সাজান",
+          "value_with_count": "{{value}} ({{n}})",
+          "work_item_state": "ওয়ার্ক আইটেমের অবস্থা"
         },
         "investigateButton": {
           "could_not_check_for_an_existing_investigation_re": "আগের কোনো অনুসন্ধান আছে কি না দেখা যায়নি — রিফ্রেশে আবার চেষ্টা হবে",

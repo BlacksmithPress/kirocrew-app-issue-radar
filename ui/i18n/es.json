@@ -223,6 +223,7 @@
           "sign_in_with_the_gh_cli_to_use_this_filter": "Inicia sesión con la CLI de gh para usar este filtro"
         },
         "filtersSection": {
+          "area_path": "Ruta de área",
           "assigned_to_me": "Asignadas a mí",
           "clear": "limpiar",
           "closed": "Cerradas",
@@ -231,7 +232,9 @@
           "no_repo_members_found_among_these_issues": "No se encontraron miembros del repositorio entre estas incidencias",
           "open": "Abiertas",
           "requested_by_me": "Solicitadas por mí",
-          "sort": "Ordenar"
+          "sort": "Ordenar",
+          "value_with_count": "{{value}} ({{n}})",
+          "work_item_state": "Estado del elemento de trabajo"
         },
         "investigateButton": {
           "could_not_check_for_an_existing_investigation_re": "No se pudo comprobar si ya existe una investigación — se reintentará al actualizar",

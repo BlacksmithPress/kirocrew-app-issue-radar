@@ -42,6 +42,10 @@ export interface Issue {
   author?: string | null
   assignees?: string[]
   body?: string
+  /** Azure DevOps only: the work item's area path, e.g. `Project\\Team`. */
+  area_path?: string
+  /** Azure DevOps only: the work item's own state name, custom states included. */
+  work_item_state?: string
 }
 
 export interface IssuesResponse {

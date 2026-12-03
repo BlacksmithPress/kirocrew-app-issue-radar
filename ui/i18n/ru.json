@@ -227,6 +227,7 @@
           "sign_in_with_the_gh_cli_to_use_this_filter": "Войди через gh CLI, чтобы использовать этот фильтр"
         },
         "filtersSection": {
+          "area_path": "Путь области",
           "assigned_to_me": "Назначено мне",
           "clear": "сбросить",
           "closed": "Закрытые",
@@ -235,7 +236,9 @@
           "no_repo_members_found_among_these_issues": "Среди этих задач нет участников репозитория",
           "open": "Открытые",
           "requested_by_me": "Запрошено мной",
-          "sort": "Сортировка"
+          "sort": "Сортировка",
+          "value_with_count": "{{value}} ({{n}})",
+          "work_item_state": "Состояние рабочего элемента"
         },
         "investigateButton": {
           "could_not_check_for_an_existing_investigation_re": "Не удалось проверить наличие исследования — повтор при обновлении",

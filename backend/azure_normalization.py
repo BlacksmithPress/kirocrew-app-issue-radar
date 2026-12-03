@@ -124,6 +124,11 @@ def _norm_issue(raw: dict, *, org: str, project: str, closed_states: frozenset[s
             login for login in (_identity_login(fields.get("System.AssignedTo")),) if login
         ],
         "body": str(_field(fields, "System.Description", "") or ""),
+        # Azure-only keys for the list's area path and state filters. The raw
+        # state name is kept beside the open/closed split above, because a team's
+        # custom states ("Needs triage") are what it filters on.
+        "area_path": str(_field(fields, "System.AreaPath", "") or ""),
+        "work_item_state": state,
     }
 
 

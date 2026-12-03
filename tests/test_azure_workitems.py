@@ -108,6 +108,7 @@ def _fields(**over: object) -> dict:
         "System.Description": "<div>totals drift by a cent</div>",
         "System.CommentCount": 3,
         "System.IterationPath": "Widgets\\Release 2\\Sprint 4",
+        "System.AreaPath": "Widgets\\Payments",
     }
     fields.update(over)
     return fields
@@ -276,8 +277,14 @@ class TestNormIssue(unittest.TestCase):
                 "author": "ada@contoso.com",
                 "assignees": ["grace@contoso.com"],
                 "body": "<div>totals drift by a cent</div>",
+                "area_path": "Widgets\\Payments",
+                "work_item_state": "Active",
             },
         )
+
+    def test_custom_state_and_missing_area_path_reach_the_filter_keys(self):
+        row = self._row(**{"System.State": "Needs triage", "System.AreaPath": None})
+        self.assertEqual((row["work_item_state"], row["area_path"]), ("Needs triage", ""))
 
     def test_author_association_is_none_because_azure_reports_no_such_thing(self):
         """Not "NONE", not "CONTRIBUTOR" -- absent.

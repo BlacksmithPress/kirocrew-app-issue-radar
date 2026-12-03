@@ -219,6 +219,7 @@
           "sign_in_with_the_gh_cli_to_use_this_filter": "इस फ़िल्टर का उपयोग करने के लिए gh CLI से साइन इन करें"
         },
         "filtersSection": {
+          "area_path": "क्षेत्र पथ",
           "assigned_to_me": "मुझे असाइन किए गए",
           "clear": "साफ़ करें",
           "closed": "बंद",
@@ -227,7 +228,9 @@
           "no_repo_members_found_among_these_issues": "इन इश्यू में कोई रिपो सदस्य नहीं मिला",
           "open": "खुले",
           "requested_by_me": "मेरे द्वारा अनुरोधित",
-          "sort": "क्रमबद्ध करें"
+          "sort": "क्रमबद्ध करें",
+          "value_with_count": "{{value}} ({{n}})",
+          "work_item_state": "कार्य आइटम की स्थिति"
         },
         "investigateButton": {
           "could_not_check_for_an_existing_investigation_re": "मौजूदा जाँच की पड़ताल नहीं हो सकी — रिफ़्रेश पर फिर कोशिश होगी",

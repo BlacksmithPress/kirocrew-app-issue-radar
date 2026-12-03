@@ -223,6 +223,7 @@
           "sign_in_with_the_gh_cli_to_use_this_filter": "Connectez-vous avec la CLI gh pour utiliser ce filtre"
         },
         "filtersSection": {
+          "area_path": "Chemin de zone",
           "assigned_to_me": "Qui m'est assigné",
           "clear": "effacer",
           "closed": "Fermé",
@@ -231,7 +232,9 @@
           "no_repo_members_found_among_these_issues": "Aucun membre du dépôt trouvé parmi ces tickets",
           "open": "Ouvert",
           "requested_by_me": "Demandé par moi",
-          "sort": "Trier"
+          "sort": "Trier",
+          "value_with_count": "{{value}} ({{n}})",
+          "work_item_state": "État de l'élément de travail"
         },
         "investigateButton": {
           "could_not_check_for_an_existing_investigation_re": "Impossible de vérifier s’il existe déjà une enquête — nouvelle tentative à l’actualisation",

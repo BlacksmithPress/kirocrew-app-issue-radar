@@ -64,6 +64,11 @@ interface PersistedCrewUi {
  * the app offers, and `crew` must carry a non-empty id. Anything else falls back
  * to the unselected state, which the roster effect below re-points at the first
  * crew as soon as one is known to exist. */
+/** Whether an Azure DevOps area path is `area` itself or one of its child areas. */
+function isUnderAreaPath(path: string, area: string): boolean {
+  return path === area || path.startsWith(area + '\\')
+}
+
 function coerceCrewView(value: unknown): CrewView {
   if (!value || typeof value !== 'object') return { kind: 'none' }
   const kind = (value as { kind?: unknown }).kind
@@ -209,6 +214,15 @@ export interface IssueRadarContextValue {
   /** True when at least one loaded issue was opened by a repo member — gates
    * the "created by member" filter (disabled when the repo has none). */
   hasMemberIssues: boolean
+  /** Azure DevOps only: the area path (an item under it matches) and the work
+   * item state the list is narrowed to, and every value the loaded rows carry
+   * with its row count. Both are empty for every other provider. */
+  areaPathFilter: string | null
+  setAreaPathFilter: (path: string | null) => void
+  workItemStateFilter: string | null
+  setWorkItemStateFilter: (state: string | null) => void
+  areaPathCounts: [string, number][]
+  workItemStateCounts: [string, number][]
   stateFilter: StateFilter
   setStateFilter: (s: StateFilter) => void
   anyFilterActive: boolean
@@ -437,6 +451,11 @@ export function IssueRadarProvider({
   const [requestedByMe, setRequestedByMe] = useState(restored.requestedByMe ?? false)
   const [assignedToMe, setAssignedToMe] = useState(restored.assignedToMe ?? false)
   const [createdByMember, setCreatedByMember] = useState(restored.createdByMember ?? false)
+  // Not persisted, unlike the filters above: an area path or a custom state names
+  // one project's values, so carried to another repository it would hide every row.
+  const [areaPathFilter, setAreaPathValue] = useState<string | null>(null)
+  const [workItemStateFilter, setWorkItemStateValue] = useState<string | null>(null)
+  useEffect(() => { setAreaPathValue(null); setWorkItemStateValue(null) }, [scopeKey])
   const [selectedIssue, setSelectedIssue] = useState<number | null>(restored.selectedIssue ?? null)
   const [stateFilter, setStateFilter] = useState<StateFilter>(restored.stateFilter ?? 'open')
   const [sortKey, setSortKey] = useState<SortKey>(() => coerceSortKey(restored.sortKey))
@@ -987,6 +1006,28 @@ export function IssueRadarProvider({
     return m
   }, [repoLabels])
 
+  // Every ancestor of an item's area path counts it, so picking a parent area keeps
+  // the items of its child areas, as Azure DevOps' own "under" match does.
+  const areaPathCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const iss of issues) {
+      if (!iss.area_path) continue
+      const parts = iss.area_path.split('\\')
+      for (let i = 1; i <= parts.length; i++) {
+        const path = parts.slice(0, i).join('\\')
+        counts.set(path, (counts.get(path) ?? 0) + 1)
+      }
+    }
+    return [...counts].sort((a, b) => a[0].localeCompare(b[0]))
+  }, [issues])
+  const workItemStateCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const iss of issues) {
+      if (iss.work_item_state) counts.set(iss.work_item_state, (counts.get(iss.work_item_state) ?? 0) + 1)
+    }
+    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  }, [issues])
+
   const countByLabel = useMemo(() => {
     const m = new Map<string, number>()
     for (const iss of issues) for (const name of iss.labels) m.set(name, (m.get(name) ?? 0) + 1)
@@ -1079,10 +1120,14 @@ export function IssueRadarProvider({
   const toggleRequestedByMe = useCallback(() => { setRequestedByMe((v) => !v); setMainView('issues') }, [])
   const toggleAssignedToMe = useCallback(() => { setAssignedToMe((v) => !v); setMainView('issues') }, [])
   const toggleCreatedByMember = useCallback(() => { setCreatedByMember((v) => !v); setMainView('issues') }, [])
+  const setAreaPathFilter = useCallback((p: string | null) => { setAreaPathValue(p); setMainView('issues') }, [])
+  const setWorkItemStateFilter = useCallback((st: string | null) => { setWorkItemStateValue(st); setMainView('issues') }, [])
 
   const anyFilterActive = selectedLabels.size > 0 || requestedByMe || assignedToMe || createdByMember
+    || areaPathFilter !== null || workItemStateFilter !== null
   const clearFilters = useCallback(() => {
     setSelectedLabels(new Set()); setRequestedByMe(false); setAssignedToMe(false); setCreatedByMember(false)
+    setAreaPathValue(null); setWorkItemStateValue(null)
   }, [])
 
   // `sortKey` is read, so it is a dep — the identity changes only when the sort key
@@ -1102,6 +1147,8 @@ export function IssueRadarProvider({
       if (requestedByMe && (!me || iss.author !== me)) return false
       if (assignedToMe && (!me || !(iss.assignees ?? []).includes(me))) return false
       if (createdByMember && !isMemberIssue(iss)) return false
+      if (areaPathFilter !== null && !isUnderAreaPath(iss.area_path ?? '', areaPathFilter)) return false
+      if (workItemStateFilter !== null && iss.work_item_state !== workItemStateFilter) return false
       const set = new Set(iss.labels)
       for (const want of selectedLabels) if (!set.has(want)) return false
       if (q) {
@@ -1114,7 +1161,7 @@ export function IssueRadarProvider({
       }
       return true
     })
-  }, [issues, selectedLabels, requestedByMe, assignedToMe, createdByMember, isMemberIssue, me, query])
+  }, [issues, selectedLabels, requestedByMe, assignedToMe, createdByMember, areaPathFilter, workItemStateFilter, isMemberIssue, me, query])
 
   const sortedIssues = useMemo(() => {
     const arr = [...filteredIssues]
@@ -1365,6 +1412,8 @@ export function IssueRadarProvider({
     requestedByMe, toggleRequestedByMe,
     assignedToMe, toggleAssignedToMe,
     createdByMember, toggleCreatedByMember, hasMemberIssues,
+    areaPathFilter, setAreaPathFilter, workItemStateFilter, setWorkItemStateFilter,
+    areaPathCounts, workItemStateCounts,
     stateFilter, setStateFilter,
     anyFilterActive, clearFilters,
     sortKey, sortDir, cycleSort,
@@ -1443,6 +1492,8 @@ export function IssueRadarProvider({
     memberRoleByLogin, query, setQuery,
     selectedLabels, toggleLabel, requestedByMe, toggleRequestedByMe,
     assignedToMe, toggleAssignedToMe, createdByMember, toggleCreatedByMember, hasMemberIssues,
+    areaPathFilter, setAreaPathFilter, workItemStateFilter, setWorkItemStateFilter,
+    areaPathCounts, workItemStateCounts,
     stateFilter, setStateFilter, anyFilterActive, clearFilters, sortKey, sortDir, cycleSort,
     selectedIssue, setSelectedIssue, pulls,
     prPersonFilterRequested, prSurfaceActive, meQuery.isLoading, pullsSearchQuery.isLoading,

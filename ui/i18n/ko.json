@@ -215,6 +215,7 @@
           "sign_in_with_the_gh_cli_to_use_this_filter": "이 필터를 사용하려면 gh CLI로 로그인하세요"
         },
         "filtersSection": {
+          "area_path": "영역 경로",
           "assigned_to_me": "나에게 할당됨",
           "clear": "지우기",
           "closed": "닫힘",
@@ -223,7 +224,9 @@
           "no_repo_members_found_among_these_issues": "이 이슈 중에 저장소 멤버가 없습니다",
           "open": "열림",
           "requested_by_me": "내가 요청함",
-          "sort": "정렬"
+          "sort": "정렬",
+          "value_with_count": "{{value}} ({{n}})",
+          "work_item_state": "작업 항목 상태"
         },
         "investigateButton": {
           "could_not_check_for_an_existing_investigation_re": "기존 조사를 확인하지 못했습니다 — 새로 고칠 때 다시 시도합니다",
