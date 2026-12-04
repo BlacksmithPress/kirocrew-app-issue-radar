@@ -214,14 +214,18 @@ from .http_routes.pr_actions import (  # noqa: F401
 )
 from .http_routes.recommendations import (  # noqa: F401
     _DEFAULT_CATEGORY_COLOR,
+    _FULL_STOPS,
     _ISSUE_CITATION_RE,
     _ISSUE_REF_RE,
+    _LATIN_SENTENCE_ENDS,
     _RATIONALE_MAX_CHARS,
     _RECO_BODY_MAX_CHARS,
     _RECO_CATEGORIES,
     _RECO_ISSUE_SAMPLE,
     _RECO_MAX,
     _RECO_MAX_EXAMPLES,
+    _SENTENCE_END,
+    _SPACELESS_SENTENCE_ENDS,
     _build_reco_prompt,
     _compute_label_recommendations,
     _handle_create_label,

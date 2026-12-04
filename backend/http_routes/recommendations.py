@@ -59,6 +59,20 @@ _ISSUE_CITATION_RE = re.compile(
     re.IGNORECASE,
 )
 _ISSUE_REF_RE = re.compile(r"\s*#\d+[,;]?")
+#: The marks that end a sentence. A Latin mark ends a sentence only before
+#: whitespace, which keeps "3.5" whole. The CJK 。！？, the Devanagari and Bengali
+#: danda ।॥, the Arabic question mark ؟ and the Urdu full stop ۔ never occur inside
+#: a word, so they end a sentence with or without a following space. A run of marks
+#: ("！？") ends one sentence, so the split comes after the whole run.
+_LATIN_SENTENCE_ENDS = ".!?"
+_SPACELESS_SENTENCE_ENDS = "。！？।॥؟۔"
+_SENTENCE_END = re.compile(
+    rf"(?<=[{re.escape(_LATIN_SENTENCE_ENDS)}])\s+"
+    rf"|(?<=[{_SPACELESS_SENTENCE_ENDS}])\s*"
+    rf"(?=[^\s{re.escape(_LATIN_SENTENCE_ENDS)}{_SPACELESS_SENTENCE_ENDS}])"
+)
+#: The full stop a rationale drops from its end, in each of those scripts.
+_FULL_STOPS = ".。।॥۔"
 
 
 def _short_rationale(raw: object) -> str:
@@ -74,9 +88,9 @@ def _short_rationale(raw: object) -> str:
 
     text = _ISSUE_CITATION_RE.sub("", str(raw or ""))
     text = _ISSUE_REF_RE.sub("", text).strip()
-    # First sentence only — split on the period that ends it, not on decimals.
-    head = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0].strip()
-    text = (head or text).rstrip(" ,;").rstrip(".")
+    # First sentence only: split at the mark that ends it, not at a decimal point.
+    head = _SENTENCE_END.split(text, maxsplit=1)[0].strip()
+    text = (head or text).rstrip(" ,;").rstrip(_FULL_STOPS)
     return redact(text)[:_RATIONALE_MAX_CHARS]
 
 

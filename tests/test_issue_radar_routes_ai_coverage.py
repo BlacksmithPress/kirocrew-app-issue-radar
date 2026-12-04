@@ -1197,6 +1197,20 @@ class TestShortRationale(
             "Needs triage",
         )
 
+    def test_only_the_first_sentence_survives_in_any_script(self):
+        # The rationale is written in the UI language. A sentence there can end at a
+        # CJK mark or a danda, with or without a space after it, and its full stop
+        # goes the way the Latin period does.
+        for raw, first in (
+            ("トリアージが必要です。詳しい説明がここに続きます。", "トリアージが必要です"),
+            ("需要分类吗？后面还有很多说明。", "需要分类吗？"),
+            ("真的需要吗！？后面还有很多说明。", "真的需要吗！？"),
+            ("ट्राइएज चाहिए। आगे बहुत सारा विवरण है।", "ट्राइएज चाहिए"),
+            ("هل يحتاج إلى فرز؟ وهنا شرح طويل.", "هل يحتاج إلى فرز؟"),
+            ("ٹرائج درکار ہے۔ یہاں لمبی تفصیل ہے۔", "ٹرائج درکار ہے"),
+        ):
+            self.assertEqual(routes._short_rationale(raw), first, raw)
+
     def test_it_is_length_clamped(self):
         self.assertLessEqual(len(routes._short_rationale("w " * 400)), routes._RATIONALE_MAX_CHARS)
 
