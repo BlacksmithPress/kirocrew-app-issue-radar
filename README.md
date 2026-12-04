@@ -160,7 +160,29 @@ repository's **Overview**.
    The card appears once you approve the app's **github.com** and
    **gitlab.com** link hosts on its page under **Apps**.
 
-## Settings & data
+## Shortcut
+
+This fork also reads [Shortcut](https://www.shortcut.com) stories.
+
+1. In Shortcut, open **Settings → API Tokens** and create a token.
+2. In Kiro Crew, open **Settings → Secrets**, add a **Secret** named
+   `SHORTCUT_API_TOKEN`, and paste the token. Issue Radar reads it from there on
+   each request; it never stores, shows or logs it.
+3. In Issue Radar choose **Connect repo → Shortcut**, then tick your workspace
+   (every story) or a team, or paste a link such as
+   `https://app.shortcut.com/<workspace>` or
+   `https://app.shortcut.com/<workspace>/team/<team>`.
+
+Stories show as items: a story in a **Done**-type workflow state is closed,
+anything else is open, and its state name, labels, owners and comments come
+across. **Close** moves a story to the first Done state of its workflow;
+**Reopen** to the first Unstarted one. A workspace observer gets a read-only
+connection.
+
+Shortcut has no pull requests, so **Pull Requests**, PR actions and **Crews**
+are hidden for a Shortcut connection. **Investigate** still works: the story's
+description is put in the prompt, because no command-line tool can read it.
+
 
 - **Where your data lives:** `~/.kiro/crew/apps/issue-radar/data/` (or under
   `$KIROCREW_HOME` if you set it): your connected repositories and settings,
@@ -168,7 +190,8 @@ repository's **Overview**.
   investigation notes.
 - **What leaves your computer:** Issue Radar reads and writes your repositories
   through `gh`, `glab` or `az`, so those requests go to GitHub, GitLab or Azure
-  DevOps with your own sign-in. An AI summary, a label suggestion or an
+  DevOps with your own sign-in, and talks to Shortcut's API
+  (`api.app.shortcut.com`) with your `SHORTCUT_API_TOKEN`. An AI summary, a label suggestion or an
   investigation sends the item's text to the AI model your chats use.
 - **Turn it off:** **Apps → Library**, open the **⋯** menu on Issue Radar, choose
   **Disable**. Your data is kept.

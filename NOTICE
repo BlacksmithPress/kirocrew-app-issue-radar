@@ -40,3 +40,9 @@ Desktop releases bundle an audio-only build of FFmpeg 7.1.1, licensed under
 the GNU Lesser General Public License v2.1 or later, as a separate executable.
 Its license text and the location of its corresponding source are under
 "Bundled Programs" in THIRD-PARTY-NOTICES.
+
+Modifications
+-------------
+2026-12-04: Ken LeFebvre's fork adds a Shortcut (shortcut.com) provider
+(backend/shortcut_*.py, the Shortcut UI in ui/src, and their tests). These
+files and the edits that wire them in are modifications of the original work.
