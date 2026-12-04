@@ -23,7 +23,7 @@
     "@vitejs/plugin-react": "6.1.2",
     "clsx": "2.1.1",
     "framer-motion": "12.40.0",
-    "happy-dom": "20.11.6",
+    "happy-dom": "21.0.4",
     "jsdom": "26.1.0",
     "lucide-react": "1.7.0",
     "react": "18.3.1",
