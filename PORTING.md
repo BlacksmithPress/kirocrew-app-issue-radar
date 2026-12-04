@@ -65,7 +65,11 @@ change here.
   `permissions` (`api` `/api/apps/issue-radar` and `/api/apps/issue-radar/*`,
   `network`, `storage`, `workerAutoApprove`, and `githubCli`, the 37 `gh` commands this app
   runs, which Kiro Crew App Kit level 31 adds to the built-in's own manifest so the gateway
-  can run them for the app through `ctx.github_cli` without handing it the token), `platform`, `dependencies.optionalCommands`
+  can run them for the app through `ctx.github_cli` without handing it the token; and
+  `chatSlots`, `agentTurns` and the exact `=/api/usage/turns` entry, which
+  kirodotdev/KiroCrew#47399 adds to the built-in's manifest so the crews can run on
+  `ctx.chat_slots`, the AI one-shots on `ctx.turns.run_oneshot`, and the pipeline's cost
+  columns read the app's own usage rows through the route), `platform`, `dependencies.optionalCommands`
   (`gh`, `glab`, `az`), `notifications.channels` (`ci-failure`),
   `defaultEnabled: false`, and every display field. `tests/test_manifest_contract.py`
   compares them with the built-in's manifest (`tests/fixtures/builtin-app.json`).
