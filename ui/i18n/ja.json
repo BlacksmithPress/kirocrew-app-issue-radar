@@ -311,7 +311,8 @@
           "time_since_issue_list_last_fetched_from": "Issueリストが最後に {{provider}} から取得されてからの時間",
           "tracked_items_are_project_scoped": "作業項目は {{project}} プロジェクト全体に属するため、その中のどのリポジトリでも同じ一覧が表示されます。",
           "updated": "更新",
-          "work_item_other": "{{count}}個の作業項目"
+          "work_item_other": "{{count}}個の作業項目",
+          "story_other": "{{count}} stories"
         },
         "labelPalette": {
           "close_label_search": "ラベル検索を閉じる",
@@ -669,7 +670,11 @@
         "selection_cleared_those_repos_belong_to_the_previous_provider": "選択を解除しました: これらのリポジトリは以前のプロバイダーに属しています。",
         "try_again": "再試行",
         "you_contributed_to": "コントリビューションしたリポジトリ:",
-        "reads_through_cli_session": "Issue Radar は、あなた自身の <cli/> セッションを通じて {{provider}} を読み取ります。<cli/> をインストールしてサインインし、<retry/>してください。"
+        "reads_through_cli_session": "Issue Radar は、あなた自身の <cli/> セッションを通じて {{provider}} を読み取ります。<cli/> をインストールしてサインインし、<retry/>してください。",
+        "https_app_shortcut_com_workspace_team": "https://app.shortcut.com/<workspace>/team/<team>",
+        "teams_in_your_workspace": "Your workspace and its teams",
+        "add_your_shortcut_api_token": "Add your Shortcut API token",
+        "shortcut_reads_with_a_token": "Issue Radar reads Shortcut with an API token kept in Kiro Crew Settings → Secrets under the name <secret/>. Create the token in Shortcut under Settings → API Tokens, add it there, then <retry/>."
       },
       "connectRepoModal": {
         "close": "クローズ",
@@ -717,7 +722,8 @@
           "pull_requests_title": "プルリクエスト",
           "read_only_here_apply_in_provider": "ここでは読み取り専用です — {{provider}} のリポジトリは {{productName}} から変更できません。{{provider}} で変更してください",
           "tracked_items_issues": "Issue",
-          "tracked_items_work_items": "作業項目"
+          "tracked_items_work_items": "作業項目",
+          "tracked_items_stories": "Stories"
         }
       },
       "manifest": {
@@ -1253,7 +1259,8 @@
         "selected_change_hidden_by_filters": "選択した {{subject}} はアクティブなフィルターによって非表示になっています。",
         "selected_issue_hidden_by_filters": "選択した Issue はアクティブなフィルターによって非表示になっています。",
         "select_crew_to_see_details": "クルーを選択すると詳細が表示されます。",
-        "select_subject_to_see_details": "{{subject}} を選択すると詳細が表示されます。"
+        "select_subject_to_see_details": "{{subject}} を選択すると詳細が表示されます。",
+        "select_a_story_to_see_its_details": "Select a story to see its details."
       }
     }
   },

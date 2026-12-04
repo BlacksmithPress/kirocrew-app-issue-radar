@@ -101,6 +101,9 @@ export default function LeftRail({
         <DashboardsSection onNavigate={onNavigate} />
       </AccordionSection>
 
+      {/* A crew works an issue through to a pull request, so a provider with
+        * none (Shortcut) has no crews and no PR section. */}
+      {terms.hasChangeRequests && (
       <AccordionSection
         title={i18nT('apps.issueRadar.views.crews.rail_section')}
         icon={Users}
@@ -112,6 +115,7 @@ export default function LeftRail({
       >
         <CrewsSection onNavigate={onNavigate} />
       </AccordionSection>
+      )}
 
       <AccordionSection
         // The rail's own noun for the tracked item, which is not "Issues"
@@ -125,6 +129,7 @@ export default function LeftRail({
         <FiltersSection onNavigate={onNavigate} />
       </AccordionSection>
 
+      {terms.hasChangeRequests && (
       <AccordionSection
         title={terms.changeRequestPluralTitle}
         icon={GitPullRequest}
@@ -133,6 +138,7 @@ export default function LeftRail({
       >
         <PrFiltersSection onNavigate={onNavigate} />
       </AccordionSection>
+      )}
 
       <AccordionSection
         title={i18nT('apps.issueRadar.components.leftRail.settings')}

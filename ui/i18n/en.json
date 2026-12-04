@@ -317,7 +317,9 @@
           "tracked_items_are_project_scoped": "Work items belong to the whole {{project}} project, so every repository in it shows this same list.",
           "updated": "Updated",
           "work_item_one": "{{count}} work item",
-          "work_item_other": "{{count}} work items"
+          "work_item_other": "{{count}} work items",
+          "story_one": "{{count}} story",
+          "story_other": "{{count}} stories"
         },
         "labelPalette": {
           "close_label_search": "Close label search",
@@ -695,7 +697,11 @@
         "selection_cleared_those_repos_belong_to_the_previous_provider": "Selection cleared: those repos belong to the previous provider.",
         "try_again": "Try again",
         "you_contributed_to": "You contributed to",
-        "reads_through_cli_session": "Issue Radar reads {{provider}} through your own <cli/> session. Install and sign in to <cli/>, then <retry/>."
+        "reads_through_cli_session": "Issue Radar reads {{provider}} through your own <cli/> session. Install and sign in to <cli/>, then <retry/>.",
+        "https_app_shortcut_com_workspace_team": "https://app.shortcut.com/<workspace>/team/<team>",
+        "teams_in_your_workspace": "Your workspace and its teams",
+        "add_your_shortcut_api_token": "Add your Shortcut API token",
+        "shortcut_reads_with_a_token": "Issue Radar reads Shortcut with an API token kept in Kiro Crew Settings → Secrets under the name <secret/>. Create the token in Shortcut under Settings → API Tokens, add it there, then <retry/>."
       },
       "connectRepoModal": {
         "close": "Close",
@@ -744,7 +750,8 @@
           "pull_requests_title": "Pull Requests",
           "read_only_here_apply_in_provider": "Read-only here — {{provider}} repositories can't be changed from {{productName}}; apply the change in {{provider}}",
           "tracked_items_issues": "Issues",
-          "tracked_items_work_items": "Work Items"
+          "tracked_items_work_items": "Work Items",
+          "tracked_items_stories": "Stories"
         }
       },
       "manifest": {
@@ -1295,7 +1302,8 @@
         "selected_change_hidden_by_filters": "The selected {{subject}} is hidden by the active filters.",
         "selected_issue_hidden_by_filters": "The selected issue is hidden by the active filters.",
         "select_crew_to_see_details": "Select a Crew to see its details.",
-        "select_subject_to_see_details": "Select a {{subject}} to see its details."
+        "select_subject_to_see_details": "Select a {{subject}} to see its details.",
+        "select_a_story_to_see_its_details": "Select a story to see its details."
       }
     }
   },

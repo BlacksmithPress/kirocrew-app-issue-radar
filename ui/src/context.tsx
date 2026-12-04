@@ -20,7 +20,7 @@ import type {
 } from './lib/types'
 import { type ListDetailView, useListDetailView } from './host/useListDetailView'
 import { CREW_FILTERS, CREW_SORT_KEYS, CREW_VIEW_KINDS } from './lib/types'
-import { repoScopeKey, sameRepoRef } from './lib/links'
+import { providerTerms, repoScopeKey, sameRepoRef } from './lib/links'
 import { DEFAULT_BULK_CHUNK } from './lib/prActions'
 import {
   asArray, coerceAiLanguage, coerceDashboardTab, coerceRefreshPrefs, coerceSortKey, consumeAutoSelectFirstIssue,
@@ -560,6 +560,13 @@ export function IssueRadarProvider({
     setExpanded(SECTION_FOR_VIEW[mainView])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mainView])
+
+  // Shortcut has no pull requests and so no crews: a PR or crew view carried
+  // over from another repo (or restored from storage) falls back to the list.
+  const hasChangeRequests = providerTerms(active).hasChangeRequests
+  useEffect(() => {
+    if (!hasChangeRequests && (mainView === 'pulls' || mainView === 'crews')) setMainView('issues')
+  }, [hasChangeRequests, mainView])
 
   // Persist the crews page + chip filter on their own key (see CREW_UI_KEY), for
   // the same reason the blob below is persisted: leaving Issue Radar and coming

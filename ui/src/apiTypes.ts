@@ -1052,7 +1052,7 @@ export interface RepoRef {
  * `azure` is Azure DevOps on `dev.azure.com`, where `owner` carries
  * `{organization}/{project}` — a slash-joined pair, the same way `owner` carries a
  * nested group path on GitLab. */
-export type SourceProvider = 'github' | 'gitlab' | 'azure'
+export type SourceProvider = 'github' | 'gitlab' | 'azure' | 'shortcut'
 
 /** Which provider account an account-scoped endpoint should ask about.
  *

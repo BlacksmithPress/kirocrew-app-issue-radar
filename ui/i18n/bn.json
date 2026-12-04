@@ -317,7 +317,9 @@
           "tracked_items_are_project_scoped": "ওয়ার্ক আইটেমগুলি সম্পূর্ণ {{project}} প্রকল্পের, তাই এর প্রতিটি রিপোজিটরি একই তালিকা দেখায়।",
           "updated": "আপডেট হয়েছে",
           "work_item_one": "{{count}}টি ওয়ার্ক আইটেম",
-          "work_item_other": "{{count}}টি ওয়ার্ক আইটেম"
+          "work_item_other": "{{count}}টি ওয়ার্ক আইটেম",
+          "story_one": "{{count}} story",
+          "story_other": "{{count}} stories"
         },
         "labelPalette": {
           "close_label_search": "লেবেল সার্চ বন্ধ করুন",
@@ -695,7 +697,11 @@
         "selection_cleared_those_repos_belong_to_the_previous_provider": "নির্বাচন মুছে ফেলা হয়েছে: সেই রিপোজিটরিগুলি আগের প্রোভাইডারের অন্তর্গত।",
         "try_again": "আবার চেষ্টা করো",
         "you_contributed_to": "আপনি অবদান রেখেছেন এতে",
-        "reads_through_cli_session": "Issue Radar তোমার নিজের <cli/> সেশনের মাধ্যমে {{provider}} পড়ে। <cli/> ইনস্টল করে সাইন ইন করো, তারপর <retry/>।"
+        "reads_through_cli_session": "Issue Radar তোমার নিজের <cli/> সেশনের মাধ্যমে {{provider}} পড়ে। <cli/> ইনস্টল করে সাইন ইন করো, তারপর <retry/>।",
+        "https_app_shortcut_com_workspace_team": "https://app.shortcut.com/<workspace>/team/<team>",
+        "teams_in_your_workspace": "Your workspace and its teams",
+        "add_your_shortcut_api_token": "Add your Shortcut API token",
+        "shortcut_reads_with_a_token": "Issue Radar reads Shortcut with an API token kept in Kiro Crew Settings → Secrets under the name <secret/>. Create the token in Shortcut under Settings → API Tokens, add it there, then <retry/>."
       },
       "connectRepoModal": {
         "close": "বন্ধ করুন",
@@ -744,7 +750,8 @@
           "pull_requests_title": "পুল রিকোয়েস্ট",
           "read_only_here_apply_in_provider": "এখানে শুধু পড়া যায় — {{provider}} রিপোজিটরি {{productName}} থেকে পরিবর্তন করা যায় না; পরিবর্তনটি {{provider}}-এ করুন",
           "tracked_items_issues": "ইস্যু",
-          "tracked_items_work_items": "ওয়ার্ক আইটেম"
+          "tracked_items_work_items": "ওয়ার্ক আইটেম",
+          "tracked_items_stories": "Stories"
         }
       },
       "manifest": {
@@ -1295,7 +1302,8 @@
         "selected_change_hidden_by_filters": "নির্বাচিত {{subject}} সক্রিয় ফিল্টার দ্বারা লুকানো রয়েছে।",
         "selected_issue_hidden_by_filters": "নির্বাচিত ইস্যুটি সক্রিয় ফিল্টার দ্বারা লুকানো রয়েছে।",
         "select_crew_to_see_details": "বিবরণ দেখতে একটি ক্রু বেছে নাও।",
-        "select_subject_to_see_details": "বিবরণ দেখতে একটি {{subject}} বেছে নাও।"
+        "select_subject_to_see_details": "বিবরণ দেখতে একটি {{subject}} বেছে নাও।",
+        "select_a_story_to_see_its_details": "Select a story to see its details."
       }
     }
   },

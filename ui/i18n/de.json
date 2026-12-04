@@ -317,7 +317,9 @@
           "tracked_items_are_project_scoped": "Arbeitselemente gehören zum gesamten Projekt {{project}}, daher zeigt jedes Repository darin dieselbe Liste.",
           "updated": "Aktualisiert",
           "work_item_one": "{{count}} Arbeitselement",
-          "work_item_other": "{{count}} Arbeitselemente"
+          "work_item_other": "{{count}} Arbeitselemente",
+          "story_one": "{{count}} story",
+          "story_other": "{{count}} stories"
         },
         "labelPalette": {
           "close_label_search": "Label-Suche schließen",
@@ -695,7 +697,11 @@
         "selection_cleared_those_repos_belong_to_the_previous_provider": "Auswahl zurückgesetzt: Diese Repositories gehören zum vorherigen Anbieter.",
         "try_again": "Erneut versuchen",
         "you_contributed_to": "Sie haben beigetragen zu",
-        "reads_through_cli_session": "Issue Radar liest {{provider}} über deine eigene <cli/>-Sitzung. Installiere <cli/> und melde dich dort an, dann <retry/>."
+        "reads_through_cli_session": "Issue Radar liest {{provider}} über deine eigene <cli/>-Sitzung. Installiere <cli/> und melde dich dort an, dann <retry/>.",
+        "https_app_shortcut_com_workspace_team": "https://app.shortcut.com/<workspace>/team/<team>",
+        "teams_in_your_workspace": "Your workspace and its teams",
+        "add_your_shortcut_api_token": "Add your Shortcut API token",
+        "shortcut_reads_with_a_token": "Issue Radar reads Shortcut with an API token kept in Kiro Crew Settings → Secrets under the name <secret/>. Create the token in Shortcut under Settings → API Tokens, add it there, then <retry/>."
       },
       "connectRepoModal": {
         "close": "Schließen",
@@ -744,7 +750,8 @@
           "pull_requests_title": "Pull Requests",
           "read_only_here_apply_in_provider": "Hier schreibgeschützt — {{provider}}-Repositorys lassen sich nicht aus {{productName}} ändern; nimm die Änderung in {{provider}} vor",
           "tracked_items_issues": "Issues",
-          "tracked_items_work_items": "Arbeitselemente"
+          "tracked_items_work_items": "Arbeitselemente",
+          "tracked_items_stories": "Stories"
         }
       },
       "manifest": {
@@ -1295,7 +1302,8 @@
         "selected_change_hidden_by_filters": "Das ausgewählte {{subject}} wird durch die aktiven Filter ausgeblendet.",
         "selected_issue_hidden_by_filters": "Das ausgewählte Issue wird durch die aktiven Filter ausgeblendet.",
         "select_crew_to_see_details": "Wähle eine Crew aus, um die Details zu sehen.",
-        "select_subject_to_see_details": "Wähle einen {{subject}} aus, um die Details zu sehen."
+        "select_subject_to_see_details": "Wähle einen {{subject}} aus, um die Details zu sehen.",
+        "select_a_story_to_see_its_details": "Select a story to see its details."
       }
     }
   },

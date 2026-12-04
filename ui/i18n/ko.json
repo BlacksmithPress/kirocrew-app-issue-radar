@@ -311,7 +311,8 @@
           "time_since_issue_list_last_fetched_from": "이슈 목록을 {{provider}}에서 마지막으로 가져온 이후 경과 시간",
           "tracked_items_are_project_scoped": "작업 항목은 {{project}} 프로젝트 전체에 속하므로 그 안의 모든 저장소가 같은 목록을 표시합니다.",
           "updated": "업데이트",
-          "work_item_other": "{{count}}개의 작업 항목"
+          "work_item_other": "{{count}}개의 작업 항목",
+          "story_other": "{{count}} stories"
         },
         "labelPalette": {
           "close_label_search": "라벨 검색 닫기",
@@ -669,7 +670,11 @@
         "selection_cleared_those_repos_belong_to_the_previous_provider": "선택이 해제되었습니다: 해당 리포지토리는 이전 공급자에 속합니다.",
         "try_again": "다시 시도",
         "you_contributed_to": "기여한 저장소:",
-        "reads_through_cli_session": "Issue Radar는 본인의 <cli/> 세션을 통해 {{provider}}을(를) 읽습니다. <cli/>을(를) 설치하고 로그인한 다음 <retry/>하세요."
+        "reads_through_cli_session": "Issue Radar는 본인의 <cli/> 세션을 통해 {{provider}}을(를) 읽습니다. <cli/>을(를) 설치하고 로그인한 다음 <retry/>하세요.",
+        "https_app_shortcut_com_workspace_team": "https://app.shortcut.com/<workspace>/team/<team>",
+        "teams_in_your_workspace": "Your workspace and its teams",
+        "add_your_shortcut_api_token": "Add your Shortcut API token",
+        "shortcut_reads_with_a_token": "Issue Radar reads Shortcut with an API token kept in Kiro Crew Settings → Secrets under the name <secret/>. Create the token in Shortcut under Settings → API Tokens, add it there, then <retry/>."
       },
       "connectRepoModal": {
         "close": "닫기",
@@ -717,7 +722,8 @@
           "pull_requests_title": "풀 리퀘스트",
           "read_only_here_apply_in_provider": "여기서는 읽기 전용입니다 — {{provider}} 저장소는 {{productName}}에서 변경할 수 없습니다. {{provider}}에서 변경하세요",
           "tracked_items_issues": "이슈",
-          "tracked_items_work_items": "작업 항목"
+          "tracked_items_work_items": "작업 항목",
+          "tracked_items_stories": "Stories"
         }
       },
       "manifest": {
@@ -1253,7 +1259,8 @@
         "selected_change_hidden_by_filters": "선택한 {{subject}}은(는) 활성 필터에 의해 숨겨져 있습니다.",
         "selected_issue_hidden_by_filters": "선택한 이슈는 활성 필터에 의해 숨겨져 있습니다.",
         "select_crew_to_see_details": "세부 정보를 보려면 크루를 선택하세요.",
-        "select_subject_to_see_details": "세부 정보를 보려면 {{subject}}을(를) 선택하세요."
+        "select_subject_to_see_details": "세부 정보를 보려면 {{subject}}을(를) 선택하세요.",
+        "select_a_story_to_see_its_details": "Select a story to see its details."
       }
     }
   },
