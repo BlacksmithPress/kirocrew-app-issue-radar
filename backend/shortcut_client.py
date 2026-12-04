@@ -25,6 +25,7 @@ story carries are shown on the story's detail instead.
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta, timezone
 
 from . import comment_batch
 from . import shortcut_normalization as norm
@@ -51,8 +52,9 @@ PR_REVIEW_EVENTS: tuple[str, ...] = ()
 CONTRIB_WINDOW_DAYS = 30
 MAX_WINDOW_DAYS = 3650
 
-#: How many recently closed stories the closed list shows.
+#: How many recently closed stories the closed list shows, and how far back it looks.
 _CLOSED_LIMIT = 100
+_CLOSED_WINDOW_DAYS = 90
 _FIRST_PAGE = 50
 
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
@@ -142,13 +144,13 @@ def _story(number: int, timeout: float) -> dict:
     return story
 
 
-def _query(group: dict | None, *, closed: bool) -> str:
-    """The search query for one scope's open or closed stories.
+def _query(group: dict | None) -> str:
+    """The search query for one scope's open stories.
 
     The results are ALSO filtered locally by state and team (see
     :func:`_list`), so the query only has to be a superset.
     """
-    parts = ["is:done" if closed else "!is:done", "!is:archived"]
+    parts = ["!is:done", "!is:archived"]
     if group is not None and group.get("mention_name"):
         parts.append(f"team:{group['mention_name']}")
     return " ".join(parts)
@@ -160,21 +162,50 @@ def _in_scope(story: dict, group: dict | None) -> bool:
     return group is None or str(story.get("group_id") or "") == str(group.get("id") or "")
 
 
-def _list(
-    owner: str, repo: str, *, closed: bool, timeout: float, limit: int = transport.SEARCH_RESULT_CAP
-) -> list[dict]:
+def _list(owner: str, repo: str, *, timeout: float) -> list[dict]:
+    """Every open story in the scope, newest update first."""
     slug = check_slug(owner)
     group = _group(check_scope(repo), timeout)
     states = _states(timeout)
     members = _members(timeout)
-    stories, _ = transport.search_stories(_query(group, closed=closed), timeout=timeout, limit=limit)
+    stories, _ = transport.search_stories(_query(group), timeout=timeout)
     rows = [
         norm.norm_issue(s, slug=slug, members=members, states=states)
         for s in stories
-        if _in_scope(s, group) and norm.is_closed(s, states) == closed
+        if _in_scope(s, group) and not norm.is_closed(s, states)
     ]
     rows.sort(key=lambda r: str(r.get("updated_at") or ""), reverse=True)
     return rows
+
+
+def _closed_rows(owner: str, repo: str, *, timeout: float) -> list[dict]:
+    """Stories completed in the last ``_CLOSED_WINDOW_DAYS``, newest update first.
+
+    ``POST /stories/search`` filters by completion date on the server, so the
+    newest closed stories are never cut off by an arbitrary search prefix.
+    """
+    slug = check_slug(owner)
+    group = _group(check_scope(repo), timeout)
+    states = _states(timeout)
+    members = _members(timeout)
+    since = datetime.now(timezone.utc) - timedelta(days=_CLOSED_WINDOW_DAYS)
+    body: dict = {
+        "completed_at_start": since.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "workflow_state_types": ["done"],
+        "archived": False,
+    }
+    if group is not None:
+        body["group_id"] = group.get("id")
+    stories = transport.request("POST", "/stories/search", body=body, timeout=timeout) or []
+    if not isinstance(stories, list):
+        raise GhCliError("Shortcut story search returned an unexpected shape")
+    rows = [
+        norm.norm_issue(s, slug=slug, members=members, states=states)
+        for s in stories
+        if isinstance(s, dict) and _in_scope(s, group) and norm.is_closed(s, states)
+    ]
+    rows.sort(key=lambda r: str(r.get("updated_at") or ""), reverse=True)
+    return rows[:_CLOSED_LIMIT]
 
 
 def _me(timeout: float) -> dict:
@@ -195,9 +226,7 @@ def _permissions(timeout: float) -> dict:
     Shortcut roles: ``owner`` / ``admin`` / ``member`` / ``observer``. An
     observer can read only.
     """
-    me = _me(timeout)
-    member = transport.request("GET", f"/members/{me.get('id')}", timeout=timeout) or {}
-    role = str(member.get("role") or "member").lower() if isinstance(member, dict) else "member"
+    role = str(_me(timeout).get("role") or "member").lower()  # MemberInfo carries the role
     can_write = role != "observer"
     is_admin = role in ("owner", "admin")
     return {"admin": is_admin, "maintain": is_admin, "push": can_write, "triage": can_write, "pull": True}
@@ -206,18 +235,22 @@ def _permissions(timeout: float) -> dict:
 # ── reads ──────────────────────────────────────────────────────────────────
 
 
+@transport.one_token
 def verify_repo_access(owner: str, repo: str, *, timeout: float = TIMEOUT_SEC) -> dict:
     """Check the token reaches ``owner``'s workspace and the scope exists."""
     slug = check_slug(owner)
     scope = check_scope(repo)
     me = _me(timeout)
     token_slug = _workspace_slug(me)
-    if token_slug and token_slug != slug:
+    if not token_slug:
+        # Fail closed: an unchecked slug would save a connection to any workspace name.
+        raise GhPermissionError("Shortcut did not name the token's workspace; cannot check the URL")
+    if token_slug != slug:
         raise GhPermissionError(
             f"the Shortcut token belongs to workspace {token_slug!r}, not {slug!r}"
         )
     group = _group(scope, timeout)
-    open_rows = _list(slug, scope, closed=False, timeout=transport.PAGINATE_TIMEOUT_SEC)
+    open_rows = _list(slug, scope, timeout=transport.PAGINATE_TIMEOUT_SEC)
     return {
         "full_name": f"{slug}/{scope}",
         "private": True,
@@ -227,34 +260,45 @@ def verify_repo_access(owner: str, repo: str, *, timeout: float = TIMEOUT_SEC) -
     }
 
 
+@transport.one_token
 def get_repo_permissions(owner: str, repo: str, *, timeout: float = TIMEOUT_SEC) -> dict:
     check_slug(owner)
     check_scope(repo)
     return _permissions(timeout)
 
 
+@transport.one_token
 def list_open_issues(owner: str, repo: str, *, timeout: float = PAGINATE_TIMEOUT_SEC) -> list[dict]:
-    return _list(owner, repo, closed=False, timeout=timeout)
+    return _list(owner, repo, timeout=timeout)
 
 
+@transport.one_token
 def list_open_issues_first_page(owner: str, repo: str, *, timeout: float = TIMEOUT_SEC) -> list[dict]:
-    return _list(owner, repo, closed=False, timeout=timeout, limit=_FIRST_PAGE)
+    """The newest ``_FIRST_PAGE`` open stories.
+
+    Search order is not recency, so a search prefix would not be the newest
+    stories: the whole open set (<= 1000) is read and sorted, then cut.
+    """
+    return _list(owner, repo, timeout=timeout)[:_FIRST_PAGE]
 
 
+@transport.one_token
 def list_closed_issues(owner: str, repo: str, *, timeout: float = TIMEOUT_SEC) -> list[dict]:
-    return _list(owner, repo, closed=True, timeout=timeout, limit=_CLOSED_LIMIT)
+    return _closed_rows(owner, repo, timeout=timeout)
 
 
+@transport.one_token
 def list_recent_open_issues(
     owner: str, repo: str, limit: int = 30, *, timeout: float = TIMEOUT_SEC
 ) -> list[dict]:
     """Newest open stories by CREATION time (the watcher's poll)."""
     capped = max(1, min(int(limit), transport.SEARCH_PAGE_SIZE))
-    rows = _list(owner, repo, closed=False, timeout=timeout)
+    rows = _list(owner, repo, timeout=timeout)
     rows.sort(key=lambda r: str(r.get("created_at") or ""), reverse=True)
     return rows[:capped]
 
 
+@transport.one_token
 def list_repo_labels(owner: str, repo: str, *, timeout: float = TIMEOUT_SEC) -> list[dict]:
     """Every label in the workspace (Shortcut labels are workspace-wide)."""
     check_slug(owner)
@@ -267,6 +311,7 @@ def list_repo_labels(owner: str, repo: str, *, timeout: float = TIMEOUT_SEC) -> 
     ]
 
 
+@transport.one_token
 def list_repo_collaborators(owner: str, repo: str, *, timeout: float = PAGINATE_TIMEOUT_SEC) -> list[dict]:
     """Active workspace members (only the team's, for a team scope)."""
     check_slug(owner)
@@ -294,6 +339,7 @@ def derive_members(issues: list[dict]) -> list[dict]:
     return []
 
 
+@transport.one_token
 def get_current_login(*, timeout: float = TIMEOUT_SEC) -> str | None:
     """The token owner's mention name, or None when unavailable."""
     try:
@@ -302,6 +348,7 @@ def get_current_login(*, timeout: float = TIMEOUT_SEC) -> str | None:
         return None
 
 
+@transport.one_token
 def list_contributed_repos(
     login: str, *, within_days: int = CONTRIB_WINDOW_DAYS, timeout: float = PAGINATE_TIMEOUT_SEC
 ) -> tuple[list[dict], bool]:
@@ -339,6 +386,7 @@ def list_contributed_repos(
     return rows, False
 
 
+@transport.one_token
 def get_issue_detail(owner: str, repo: str, number: int, *, timeout: float = TIMEOUT_SEC) -> dict:
     slug = check_slug(owner)
     check_scope(repo)
@@ -346,6 +394,7 @@ def get_issue_detail(owner: str, repo: str, number: int, *, timeout: float = TIM
     return norm.norm_issue_detail(story, slug=slug, members=_members(timeout), states=_states(timeout))
 
 
+@transport.one_token
 def list_issue_timeline(
     owner: str, repo: str, number: int, *, timeout: float = PAGINATE_TIMEOUT_SEC
 ) -> list[dict]:
@@ -359,6 +408,7 @@ def list_issue_timeline(
     return [norm.norm_comment(c, members) for c in comments]
 
 
+@transport.one_token
 def get_ref_summary(owner: str, repo: str, number: int, *, timeout: float = TIMEOUT_SEC) -> dict:
     slug = check_slug(owner)
     check_scope(repo)
@@ -366,13 +416,14 @@ def get_ref_summary(owner: str, repo: str, number: int, *, timeout: float = TIME
     return norm.ref_summary(story, slug=slug, members=_members(timeout), states=_states(timeout))
 
 
+@transport.one_token
 def probe_open_list(owner: str, repo: str, kind: str, *, timeout: float = TIMEOUT_SEC) -> dict:
     """``{"total_count", "top_updated_at"}`` for the scope's open stories."""
     if kind not in ("issue", "pr"):
         raise GhCliError(f"unsupported probe kind: {kind!r}")
     if kind == "pr":
         raise GhCliError(_NO_PRS)
-    rows = _list(owner, repo, closed=False, timeout=timeout)
+    rows = _list(owner, repo, timeout=timeout)
     top = max((str(r.get("updated_at") or "") for r in rows), default="")
     return {"total_count": len(rows), "top_updated_at": top or None}
 
@@ -482,36 +533,46 @@ def _put_story(number: int, body: dict, timeout: float) -> dict:
     return data
 
 
-def _write_labels(number: int, names: list[str], timeout: float) -> list[dict]:
-    # Single-story PUT takes the WHOLE label list, so the full set is sent.
-    data = _put_story(number, {"labels": [{"name": n} for n in names]}, timeout)
-    return [norm.shape_label(row) for row in data.get("labels") or [] if isinstance(row, dict)]
+def _bulk_update(number: int, delta: dict, timeout: float) -> dict:
+    """Apply add/remove DELTAS to one story via ``PUT /stories/bulk``.
+
+    Deltas, not a full list: an edit someone else made between our read and our
+    write is kept, not overwritten.
+    """
+    data = transport.request(
+        "PUT", "/stories/bulk", body={"story_ids": [int(number)], **delta}, timeout=timeout
+    )
+    story = data[0] if isinstance(data, list) and data and isinstance(data[0], dict) else None
+    if story is None:
+        raise GhCliError(f"Shortcut did not return story {int(number)} after the update")
+    return story
 
 
+def _label_rows(story: dict) -> list[dict]:
+    return [norm.shape_label(row) for row in story.get("labels") or [] if isinstance(row, dict)]
+
+
+@transport.one_token
 def add_issue_labels(
     owner: str, repo: str, number: int, labels: list[str], *, timeout: float = TIMEOUT_SEC
 ) -> list[dict]:
     check_slug(owner)
     check_scope(repo)
-    wanted = [_check_label(n) for n in labels]
-    current = norm.label_names(_story(number, timeout))
-    merged = list(dict.fromkeys(current + wanted))
-    if merged == current:
-        return [norm.shape_label(row) for row in _story(number, timeout).get("labels") or []]
-    return _write_labels(number, merged, timeout)
+    wanted = list(dict.fromkeys(_check_label(n) for n in labels))
+    if not wanted:
+        return _label_rows(_story(number, timeout))
+    story = _bulk_update(number, {"labels_add": [{"name": n} for n in wanted]}, timeout)
+    return _label_rows(story)
 
 
+@transport.one_token
 def remove_issue_label(
     owner: str, repo: str, number: int, label: str, *, timeout: float = TIMEOUT_SEC
 ) -> list[dict] | None:
     check_slug(owner)
     check_scope(repo)
     target = _check_label(label)
-    story = _story(number, timeout)
-    current = norm.label_names(story)
-    if target not in current:
-        return [norm.shape_label(row) for row in story.get("labels") or []]
-    return _write_labels(number, [n for n in current if n != target], timeout)
+    return _label_rows(_bulk_update(number, {"labels_remove": [{"name": target}]}, timeout))
 
 
 def _target_state(states: dict[int, dict], workflow_id: object, closed: bool) -> int:
@@ -529,6 +590,7 @@ def _target_state(states: dict[int, dict], workflow_id: object, closed: bool) ->
     raise GhCliError(f"the story's workflow has no {'done' if closed else 'open'} state")
 
 
+@transport.one_token
 def set_issue_state(
     owner: str,
     repo: str,
@@ -557,10 +619,15 @@ def set_issue_state(
     return {"state": resolved, "state_reason": None}
 
 
+@transport.one_token
 def set_issue_assignees(
     owner: str, repo: str, number: int, assignees: list[str], *, timeout: float = TIMEOUT_SEC
 ) -> list[str]:
-    """Replace the story's owners. Returns the mention names that stuck."""
+    """Make the story's owners ``assignees``. Returns the mention names that stuck.
+
+    Sent as deltas against the story's current owners. An owner with no
+    mention name in ``/members`` is invisible in the UI, so it is never removed.
+    """
     check_slug(owner)
     check_scope(repo)
     members = _members(timeout)
@@ -570,11 +637,18 @@ def set_issue_assignees(
         raise GhInvalidInputError(
             f"not members of this Shortcut workspace: {', '.join(unknown)}", values=unknown
         )
-    ids = list(dict.fromkeys(by_login[str(a).lower()] for a in assignees))
-    data = _put_story(number, {"owner_ids": ids}, timeout)
+    wanted = list(dict.fromkeys(by_login[str(a).lower()] for a in assignees))
+    current = [str(i) for i in _story(number, timeout).get("owner_ids") or []]
+    delta = {
+        "owner_ids_add": [i for i in wanted if i not in current],
+        "owner_ids_remove": [i for i in current if i in members and i not in wanted],
+    }
+    delta = {k: v for k, v in delta.items() if v}
+    data = _bulk_update(number, delta, timeout) if delta else {"owner_ids": current}
     return [members[i] for i in data.get("owner_ids") or [] if i in members]
 
 
+@transport.one_token
 def create_label(
     owner: str,
     repo: str,
@@ -615,6 +689,7 @@ def _post_comment(number: int, body: str, timeout: float, parent_id: int | None 
     return {"id": data.get("id"), "url": data.get("app_url"), "created_at": data.get("created_at")}
 
 
+@transport.one_token
 def add_issue_comment(
     owner: str, repo: str, number: int, body: str, *, timeout: float = TIMEOUT_SEC
 ) -> dict:
@@ -623,6 +698,7 @@ def add_issue_comment(
     return _post_comment(number, body, timeout)
 
 
+@transport.one_token
 def post_comment_batch(
     owner: str, repo: str, number: int, target: str, items: list[dict], *, timeout: float = TIMEOUT_SEC
 ) -> dict:

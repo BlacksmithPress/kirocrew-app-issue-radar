@@ -80,7 +80,12 @@ def _url(story: dict, slug: str) -> str:
 
 
 def norm_issue(story: dict, *, slug: str, members: dict[str, str], states: dict[int, dict]) -> dict:
-    """One story for the shared list view."""
+    """One story for the shared list view.
+
+    List rows come from slim search, which omits ``description`` (Shortcut:
+    "slim omits larger fulltext fields"), so ``body`` is "" here; the detail
+    read (:func:`norm_issue_detail`) carries the real text.
+    """
     state = states.get(story.get("workflow_state_id")) or {}  # type: ignore[arg-type]
     return {
         "number": story.get("id"),

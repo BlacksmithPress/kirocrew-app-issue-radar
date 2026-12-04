@@ -26,24 +26,42 @@ def _puts(fake):
     return [c for c in fake.calls if c["method"] == "PUT"]
 
 
-# ── labels ────────────────────────────────────────────────────────────────
+# ── labels: deltas through PUT /stories/bulk ──────────────────────────────
 
 
-def test_add_labels_sends_the_whole_list(fake):
+def test_add_labels_sends_only_the_delta(fake):
     labels = client.add_issue_labels("acme", "all", 101, ["needs triage"])
-    assert _puts(fake)[0]["body"] == {"labels": [{"name": "bug"}, {"name": "needs triage"}]}
+    put = _puts(fake)[0]
+    assert put["path"] == "/stories/bulk"
+    assert put["body"] == {"story_ids": [101], "labels_add": [{"name": "needs triage"}]}
     assert [row["name"] for row in labels] == ["bug", "needs triage"]
 
 
-def test_adding_a_label_already_there_writes_nothing(fake):
+def test_add_labels_reads_nothing_first(fake):
+    client.add_issue_labels("acme", "all", 101, ["needs triage"])
+    assert fake.paths() == ["/stories/bulk"]
+
+
+def test_a_label_added_elsewhere_meanwhile_survives(fake):
+    """The lost-update race: someone adds 'urgent' in Shortcut; our add keeps it."""
+    fake.stories[101]["labels"].append({"id": 2, "name": "urgent"})
+    labels = client.add_issue_labels("acme", "all", 101, ["needs triage"])
+    assert [row["name"] for row in labels] == ["bug", "urgent", "needs triage"]
+
+
+def test_adding_a_label_already_there_changes_nothing(fake):
     labels = client.add_issue_labels("acme", "all", 101, ["bug"])
-    assert _puts(fake) == []
     assert [row["name"] for row in labels] == ["bug"]
 
 
 def test_add_labels_deduplicates(fake):
     client.add_issue_labels("acme", "all", 101, ["x", "x"])
-    assert _puts(fake)[0]["body"]["labels"] == [{"name": "bug"}, {"name": "x"}]
+    assert _puts(fake)[0]["body"]["labels_add"] == [{"name": "x"}]
+
+
+def test_adding_no_labels_writes_nothing(fake):
+    assert [row["name"] for row in client.add_issue_labels("acme", "all", 101, [])] == ["bug"]
+    assert _puts(fake) == []
 
 
 @pytest.mark.parametrize("bad", ["", "   ", "a\nb", "x" * 129])
@@ -53,16 +71,21 @@ def test_a_bad_label_is_refused_before_any_write(fake, bad):
     assert _puts(fake) == []
 
 
-def test_remove_label(fake):
+def test_remove_label_sends_only_the_delta(fake):
     labels = client.remove_issue_label("acme", "all", 101, "bug")
-    assert _puts(fake)[0]["body"] == {"labels": []}
+    assert _puts(fake)[0]["body"] == {"story_ids": [101], "labels_remove": [{"name": "bug"}]}
     assert labels == []
 
 
-def test_removing_an_absent_label_writes_nothing(fake):
+def test_removing_an_absent_label_keeps_the_rest(fake):
     labels = client.remove_issue_label("acme", "all", 101, "nope")
-    assert _puts(fake) == []
     assert [row["name"] for row in labels] == ["bug"]
+
+
+def test_a_bulk_reply_that_is_not_a_story_list_is_an_error(fake):
+    fake.overrides[("PUT", "/stories/bulk")] = []
+    with pytest.raises(ProviderCliError, match="did not return story 101"):
+        client.add_issue_labels("acme", "all", 101, ["x"])
 
 
 def test_label_shapes_carry_color(fake):
@@ -147,15 +170,41 @@ def test_reopen_falls_back_to_backlog_then_started():
 # ── owners ────────────────────────────────────────────────────────────────
 
 
+def _owner_delta(fake):
+    put = _puts(fake)[0]
+    assert put["path"] == "/stories/bulk"
+    return {k: v for k, v in put["body"].items() if k != "story_ids"}
+
+
+def test_set_assignees_sends_adds_and_removes_against_the_current_owners(fake):
+    # Story 101 is owned by ada (M2).
+    result = client.set_issue_assignees("acme", "all", 101, ["ken"])
+    assert _owner_delta(fake) == {"owner_ids_add": [M1], "owner_ids_remove": [M2]}
+    assert result == ["ken"]
+
+
 def test_set_assignees_maps_mention_names_to_ids(fake):
     result = client.set_issue_assignees("acme", "all", 101, ["ken", "Ada"])
-    assert _puts(fake)[0]["body"] == {"owner_ids": [M1, M2]}
-    assert result == ["ken", "ada"]
+    assert _owner_delta(fake) == {"owner_ids_add": [M1]}
+    assert result == ["ada", "ken"]
 
 
 def test_set_assignees_to_nobody(fake):
     assert client.set_issue_assignees("acme", "all", 101, []) == []
-    assert _puts(fake)[0]["body"] == {"owner_ids": []}
+    assert _owner_delta(fake) == {"owner_ids_remove": [M2]}
+
+
+def test_unchanged_owners_write_nothing(fake):
+    assert client.set_issue_assignees("acme", "all", 101, ["ada"]) == ["ada"]
+    assert _puts(fake) == []
+
+
+def test_an_owner_the_ui_cannot_see_is_never_removed(fake):
+    hidden = "99999999-9999-4999-8999-999999999999"  # no entry in /members
+    fake.stories[101]["owner_ids"] = [M2, hidden]
+    client.set_issue_assignees("acme", "all", 101, [])
+    assert _owner_delta(fake) == {"owner_ids_remove": [M2]}
+    assert fake.stories[101]["owner_ids"] == [hidden]
 
 
 def test_an_unknown_assignee_is_named_and_nothing_written(fake):
@@ -167,7 +216,7 @@ def test_an_unknown_assignee_is_named_and_nothing_written(fake):
 
 def test_duplicate_assignees_collapse(fake):
     client.set_issue_assignees("acme", "all", 101, ["ken", "KEN"])
-    assert _puts(fake)[0]["body"] == {"owner_ids": [M1]}
+    assert _owner_delta(fake) == {"owner_ids_add": [M1], "owner_ids_remove": [M2]}
 
 
 # ── comments ──────────────────────────────────────────────────────────────

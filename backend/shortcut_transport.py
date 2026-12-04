@@ -8,8 +8,11 @@ keeps the same safety properties the CLI clients get from their CLIs:
   the path is built here from validated parts, never taken from a caller or a
   response. A ``next`` page link from the search API is reduced to its query
   string and re-joined onto the pinned search path.
+* **No redirects.** A 3xx is refused, never followed: urllib's default handler
+  would copy the ``Shortcut-Token`` header to wherever the redirect points.
 * **The token never leaves the header.** It is read from the Kiro Crew secrets
-  vault through :func:`_host.shortcut_token` on every call, sent only as the
+  vault through :func:`_host.shortcut_token` once per client call (see
+  :func:`one_token`), sent only as the
   ``Shortcut-Token`` header, and never logged, cached or put in an error. A
   missing token is a :class:`ProviderSetupError` (``not_authenticated``), which the
   connect dialog turns into setup instructions.
@@ -20,6 +23,8 @@ keeps the same safety properties the CLI clients get from their CLIs:
 
 from __future__ import annotations
 
+import contextvars
+import functools
 import json
 import time
 import urllib.error
@@ -57,7 +62,35 @@ SETUP_MESSAGE = (
 )
 
 
+#: The token read for the client call in progress (see :func:`one_token`).
+_CALL_TOKEN: contextvars.ContextVar[dict | None] = contextvars.ContextVar("shortcut_call_token", default=None)
+
+
+def one_token(fn):
+    """Read the vault at most once for one whole client call.
+
+    The read stays lazy (first request), so a call that fails validation first
+    never touches the vault, and a missing token raises where it always did.
+    Nested client calls share the outer call's token.
+    """
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        if _CALL_TOKEN.get() is not None:
+            return fn(*args, **kwargs)
+        handle = _CALL_TOKEN.set({})
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            _CALL_TOKEN.reset(handle)
+
+    return wrapper
+
+
 def _token() -> str:
+    cell = _CALL_TOKEN.get()
+    if cell and "token" in cell:
+        return cell["token"]
     token = _host.shortcut_token()
     if not token:
         raise ProviderSetupError(SETUP_MESSAGE, reason="not_authenticated")
@@ -68,13 +101,25 @@ def _token() -> str:
             f"The stored {_host.SHORTCUT_TOKEN_NAME} is not a Shortcut API token.",
             reason="not_authenticated",
         )
+    if cell is not None:
+        cell["token"] = token
     return token
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect, so the token header is never re-sent elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ARG002
+        return None  # urllib then raises the 3xx as an HTTPError
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def _open(request: urllib.request.Request, timeout: float) -> tuple[int, bytes, dict[str, str]]:
     """Send one request. The single network seam tests replace."""
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - pinned https host
+        with _OPENER.open(request, timeout=timeout) as response:  # noqa: S310 - pinned https host
             return response.status, response.read(), dict(response.headers)
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read() or b"", dict(exc.headers or {})
@@ -137,6 +182,8 @@ def request(
             time.sleep(_retry_after(response_headers))
             continue
         break
+    if 300 <= status < 400:
+        raise ProviderCliError(f"Shortcut redirected the request (HTTP {status}); refusing to follow")
     if 200 <= status < 300:
         if not raw:
             return None

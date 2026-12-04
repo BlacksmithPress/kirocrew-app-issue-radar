@@ -16,7 +16,6 @@
       "completed": true,
       "archived": false,
       "app_url": "https://app.shortcut.com/acme/story/103",
-      "description": "Story 103 body",
       "completed_at": "2026-11-30T10:00:00Z"
     },
     {
@@ -35,7 +34,6 @@
       "completed": true,
       "archived": false,
       "app_url": "https://app.shortcut.com/acme/story/106",
-      "description": "Story 106 body",
       "completed_at": "2026-12-01T10:00:00Z"
     },
     {
@@ -53,8 +51,7 @@
       "updated_at": "2026-12-09T10:00:00Z",
       "completed": false,
       "archived": false,
-      "app_url": "https://app.shortcut.com/acme/story/107",
-      "description": "Story 107 body"
+      "app_url": "https://app.shortcut.com/acme/story/107"
     }
   ],
   "next": null,

@@ -74,26 +74,21 @@ class FakeShortcut:
                 return load("member.json")
             if path == "/members":
                 return load("members.json")
-            if path.startswith("/members/"):
-                wanted = path.rsplit("/", 1)[1]
-                for m in load("members.json"):
-                    if m["id"] == wanted:
-                        return m
-                return FakeResponse(404, {"message": "no member"})
             if path in ("/workflows", "/groups", "/labels"):
                 return load(path.strip("/") + ".json")
             if path == "/search/stories":
                 if query.get("next"):
                     return load("search_page2.json")
-                text = query.get("query", "")
-                if "is:done" in text and "!is:done" not in text:
-                    return load("search_closed.json")
                 return load("search_page1.json")
             if path.startswith("/stories/"):
                 number = int(path.rsplit("/", 1)[1])
                 if number in self.stories:
                     return copy.deepcopy(self.stories[number])
                 return FakeResponse(404, {"message": "Resource not found."})
+        if method == "POST" and path == "/stories/search":
+            return load("search_closed.json")["data"]
+        if method == "PUT" and path == "/stories/bulk":
+            return self._bulk(body)
         if method == "PUT" and path.startswith("/stories/"):
             number = int(path.rsplit("/", 1)[1])
             story = self.stories.get(number)
@@ -122,6 +117,27 @@ class FakeShortcut:
         if method == "POST" and path == "/labels":
             return {"id": 77, "archived": False, **body}
         return FakeResponse(404, {"message": f"fake has no {method} {path}"})
+
+
+    def _bulk(self, body):
+        """``PUT /stories/bulk``: apply label and owner deltas, like Shortcut."""
+        out = []
+        for number in body["story_ids"]:
+            story = self.stories.get(number)
+            if story is None:
+                return FakeResponse(404, {"message": "Resource not found."})
+            names = [row["name"] for row in story.get("labels") or []]
+            names += [row["name"] for row in body.get("labels_add", []) if row["name"] not in names]
+            gone = {row["name"] for row in body.get("labels_remove", [])}
+            story["labels"] = [
+                {"id": 1000 + i, "name": n, "color": "#D73A4A" if n == "bug" else None}
+                for i, n in enumerate(n for n in names if n not in gone)
+            ]
+            owners = [i for i in story.get("owner_ids") or [] if i not in body.get("owner_ids_remove", [])]
+            owners += [i for i in body.get("owner_ids_add", []) if i not in owners]
+            story["owner_ids"] = owners
+            out.append(copy.deepcopy(story))
+        return out
 
 
 def install(monkeypatch) -> FakeShortcut:

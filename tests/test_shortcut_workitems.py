@@ -177,10 +177,16 @@ def test_an_unknown_team_is_an_error(fake):
         client.list_open_issues("acme", "nobody")
 
 
-def test_first_page_is_capped(fake):
-    client.list_open_issues_first_page("acme", "all")
-    search = [c for c in fake.calls if c["path"] == "/search/stories"][0]
-    assert search["query"]["page_size"] == "50"
+def test_first_page_is_the_newest_of_the_whole_open_set(fake):
+    rows = client.list_open_issues_first_page("acme", "all")
+    assert [r["number"] for r in rows] == [r["number"] for r in client.list_open_issues("acme", "all")]
+    assert len([c for c in fake.calls if c["path"] == "/search/stories"]) == 4  # both lists, two pages each
+
+
+def test_first_page_is_capped(fake, monkeypatch):
+    monkeypatch.setattr(client, "_FIRST_PAGE", 2)
+    rows = client.list_open_issues_first_page("acme", "all")
+    assert [r["number"] for r in rows] == [r["number"] for r in client.list_open_issues("acme", "all")][:2]
 
 
 def test_closed_list_keeps_only_closed(fake):
@@ -189,10 +195,42 @@ def test_closed_list_keeps_only_closed(fake):
     assert all(r["state"] == "closed" for r in rows)
 
 
-def test_closed_list_asks_for_done_stories(fake):
+def test_closed_list_asks_for_recently_completed_stories(fake):
+    from datetime import datetime, timedelta, timezone
+
     client.list_closed_issues("acme", "all")
-    query = [c for c in fake.calls if c["path"] == "/search/stories"][0]["query"]["query"]
-    assert query.startswith("is:done")
+    search = [c for c in fake.calls if c["path"] == "/stories/search"][0]
+    assert search["method"] == "POST"
+    body = search["body"]
+    assert body["workflow_state_types"] == ["done"]
+    assert body["archived"] is False
+    assert "group_id" not in body
+    since = datetime.strptime(body["completed_at_start"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    age = datetime.now(timezone.utc) - since
+    assert timedelta(days=89) < age < timedelta(days=91)
+
+
+def test_a_team_closed_list_filters_by_group_on_the_server(fake):
+    rows = client.list_closed_issues("acme", "engineering")
+    body = [c for c in fake.calls if c["path"] == "/stories/search"][0]["body"]
+    assert body["group_id"] == "aaaaaaaa-0000-4000-8000-000000000001"
+    assert all(r["number"] in (103, 106) for r in rows)
+
+
+def test_closed_list_is_newest_update_first_and_capped(fake, monkeypatch):
+    monkeypatch.setattr(client, "_CLOSED_LIMIT", 1)
+    rows = client.list_closed_issues("acme", "all")
+    assert len(rows) == 1
+
+
+def test_a_closed_search_that_is_not_a_list_is_an_error(fake):
+    fake.overrides[("POST", "/stories/search")] = {"data": []}
+    with pytest.raises(ProviderCliError, match="unexpected shape"):
+        client.list_closed_issues("acme", "all")
+
+
+def test_list_rows_carry_no_body_because_slim_search_has_none(fake):
+    assert all(r["body"] == "" for r in client.list_open_issues("acme", "all"))
 
 
 def test_recent_open_is_newest_created_first_and_capped(fake):
@@ -248,9 +286,17 @@ def test_verify_refuses_another_workspace(fake):
     [("owner", True, True), ("admin", True, True), ("member", False, True), ("observer", False, False)],
 )
 def test_permissions_follow_the_workspace_role(fake, role, admin, write):
-    fake.overrides[("GET", f"/members/{M1}")] = {"id": M1, "role": role}
+    fake.overrides[("GET", "/member")] = {**load("member.json"), "role": role}
     perms = client.get_repo_permissions("acme", "all")
     assert perms == {"admin": admin, "maintain": admin, "push": write, "triage": write, "pull": True}
+    assert fake.paths("GET") == ["/member"]  # the role comes from /member alone
+
+
+def test_verify_fails_closed_when_the_token_names_no_workspace(fake):
+    fake.overrides[("GET", "/member")] = {k: v for k, v in load("member.json").items() if k != "workspace2"}
+    with pytest.raises(ProviderPermissionError, match="did not name the token's workspace"):
+        client.verify_repo_access("acme", "all")
+    assert fake.paths("GET") == ["/member"]
 
 
 def test_collaborators_for_the_workspace_skip_disabled(fake):

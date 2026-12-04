@@ -194,7 +194,7 @@ def test_a_network_failure_is_a_provider_error(monkeypatch):
     def boom(request, timeout=0):
         raise urllib.error.URLError("connection refused")
 
-    monkeypatch.setattr(transport.urllib.request, "urlopen", boom)
+    monkeypatch.setattr(transport._OPENER, "open", boom)
     monkeypatch.setattr(_host, "shortcut_token", lambda: TOKEN)
     with pytest.raises(ProviderCliError, match="could not reach Shortcut"):
         transport.request("GET", "/member")
@@ -280,3 +280,103 @@ def test_search_refuses_an_unexpected_shape(fake):
 )
 def test_next_params(link, expected):
     assert transport._next_params(link) == expected
+
+
+# ── redirects: the REAL opener, against a local server ───────────────────
+
+
+@pytest.fixture
+def redirecting_server():
+    """A 127.0.0.1 server whose /api/v3/* answers 302 -> /landed on itself.
+
+    ``hits`` records every path served and the token header it carried, so a
+    followed redirect would show up as a hit on /landed.
+    """
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    hits: list[tuple[str, str | None]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            hits.append((self.path, self.headers.get("Shortcut-Token")))
+            if self.path.startswith("/landed"):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"{}")
+                return
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/landed")
+            self.end_headers()
+
+        def log_message(self, *_args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server, hits
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_the_real_opener_does_not_follow_a_redirect(redirecting_server):
+    server, hits = redirecting_server
+    url = f"http://127.0.0.1:{server.server_port}/api/v3/member"
+    req = transport.urllib.request.Request(url, headers={"Shortcut-Token": TOKEN})
+    status, _body, headers = transport._open(req, 5)
+    assert status == 302
+    assert headers.get("Location", "").endswith("/landed")
+    assert [path for path, _ in hits] == ["/api/v3/member"]
+
+
+def test_a_redirect_is_a_provider_error_and_the_token_goes_nowhere(monkeypatch, redirecting_server):
+    server, hits = redirecting_server
+    monkeypatch.setattr(transport, "API_ROOT", f"http://127.0.0.1:{server.server_port}/api/v3")
+    monkeypatch.setattr(_host, "shortcut_token", lambda: TOKEN)
+    with pytest.raises(ProviderCliError, match="redirected"):
+        transport.request("GET", "/member")
+    assert hits == [("/api/v3/member", TOKEN)]
+
+
+def test_the_no_redirect_handler_refuses_every_code():
+    handler = transport._NoRedirect()
+    req = transport.urllib.request.Request("https://api.app.shortcut.com/api/v3/member")
+    for code in (301, 302, 303, 307, 308):
+        assert handler.redirect_request(req, None, code, "", {}, "https://evil.example/x") is None
+
+
+# ── one vault read per client call ───────────────────────────────────────
+
+
+def test_one_client_call_reads_the_vault_once(monkeypatch, fake):
+    from backend import shortcut_client
+
+    reads = []
+    monkeypatch.setattr(_host, "shortcut_token", lambda: reads.append(1) or TOKEN)
+    shortcut_client.list_open_issues("acme", "all")
+    assert len(fake.calls) >= 3  # members, workflows, search pages
+    assert len(reads) == 1
+
+
+def test_separate_client_calls_read_the_vault_again(monkeypatch, fake):
+    from backend import shortcut_client
+
+    reads = []
+    monkeypatch.setattr(_host, "shortcut_token", lambda: reads.append(1) or TOKEN)
+    shortcut_client.list_repo_labels("acme", "all")
+    shortcut_client.list_repo_labels("acme", "all")
+    assert len(reads) == 2
+    assert transport._CALL_TOKEN.get() is None
+
+
+def test_a_call_that_fails_validation_never_reads_the_vault(monkeypatch, fake):
+    from backend import shortcut_client
+
+    reads = []
+    monkeypatch.setattr(_host, "shortcut_token", lambda: reads.append(1) or TOKEN)
+    with pytest.raises(Exception):
+        shortcut_client.list_open_issues("../x", "all")
+    assert reads == []
