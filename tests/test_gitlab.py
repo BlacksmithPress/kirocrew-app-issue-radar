@@ -40,6 +40,7 @@ from backend import (
     gitlab_transport,
     provider,
     routes,
+    shortcut_client,
     store,
 )
 from backend.errors import (
@@ -1429,6 +1430,7 @@ class TestClientParity(unittest.TestCase):
         "github": github_client,
         "gitlab": gitlab_client,
         "azure": azure_client,
+        "shortcut": shortcut_client,
     }
 
     @property

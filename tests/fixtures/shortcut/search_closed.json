@@ -1,0 +1,62 @@
+{
+  "data": [
+    {
+      "id": 103,
+      "name": "Old release",
+      "story_type": "feature",
+      "workflow_id": 500000,
+      "workflow_state_id": 500004,
+      "group_id": "aaaaaaaa-0000-4000-8000-000000000001",
+      "owner_ids": [],
+      "requested_by_id": "11111111-1111-4111-8111-111111111111",
+      "labels": [],
+      "comment_ids": [],
+      "created_at": "2026-11-13T10:00:00Z",
+      "updated_at": "2026-12-05T10:00:00Z",
+      "completed": true,
+      "archived": false,
+      "app_url": "https://app.shortcut.com/acme/story/103",
+      "description": "Story 103 body",
+      "completed_at": "2026-11-30T10:00:00Z"
+    },
+    {
+      "id": 106,
+      "name": "Shipped design",
+      "story_type": "feature",
+      "workflow_id": 600000,
+      "workflow_state_id": 600002,
+      "group_id": "aaaaaaaa-0000-4000-8000-000000000002",
+      "owner_ids": [],
+      "requested_by_id": "11111111-1111-4111-8111-111111111111",
+      "labels": [],
+      "comment_ids": [],
+      "created_at": "2026-11-16T10:00:00Z",
+      "updated_at": "2026-12-08T10:00:00Z",
+      "completed": true,
+      "archived": false,
+      "app_url": "https://app.shortcut.com/acme/story/106",
+      "description": "Story 106 body",
+      "completed_at": "2026-12-01T10:00:00Z"
+    },
+    {
+      "id": 107,
+      "name": "Still open but matched",
+      "story_type": "feature",
+      "workflow_id": 500000,
+      "workflow_state_id": 500003,
+      "group_id": "aaaaaaaa-0000-4000-8000-000000000001",
+      "owner_ids": [],
+      "requested_by_id": "11111111-1111-4111-8111-111111111111",
+      "labels": [],
+      "comment_ids": [],
+      "created_at": "2026-11-17T10:00:00Z",
+      "updated_at": "2026-12-09T10:00:00Z",
+      "completed": false,
+      "archived": false,
+      "app_url": "https://app.shortcut.com/acme/story/107",
+      "description": "Story 107 body"
+    }
+  ],
+  "next": null,
+  "total": 3
+}

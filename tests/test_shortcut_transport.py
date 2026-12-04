@@ -1,0 +1,282 @@
+"""Shortcut TRANSPORT: the pinned host, the token header, errors, search paging.
+
+Everything here sits on ``shortcut_transport._open``, the one network seam, which
+``FakeShortcut`` replaces. No test reaches the network or reads a real secret.
+"""
+
+from __future__ import annotations
+
+import urllib.error
+
+import pytest
+
+from backend import _host, shortcut_transport as transport
+from backend.errors import (
+    ProviderCliError,
+    ProviderInvalidInputError,
+    ProviderNotFoundError,
+    ProviderPermissionError,
+    ProviderSetupError,
+)
+from shortcut_fake import TOKEN, FakeResponse, FakeShortcut
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    shortcut = FakeShortcut()
+    monkeypatch.setattr(transport, "_open", shortcut)
+    monkeypatch.setattr(_host, "shortcut_token", lambda: TOKEN)
+    monkeypatch.setattr(transport.time, "sleep", lambda _s: None)
+    return shortcut
+
+
+# ── token ─────────────────────────────────────────────────────────────────
+
+
+def test_the_token_rides_only_in_the_shortcut_token_header(fake):
+    transport.request("GET", "/member")
+    call = fake.calls[0]
+    assert call["headers"]["shortcut-token"] == TOKEN
+    assert TOKEN not in str(call["query"])
+    assert "authorization" not in call["headers"]
+
+
+def test_a_missing_token_is_a_setup_error_before_any_request(monkeypatch, fake):
+    monkeypatch.setattr(_host, "shortcut_token", lambda: "")
+    with pytest.raises(ProviderSetupError) as exc:
+        transport.request("GET", "/member")
+    assert exc.value.reason == "not_authenticated"
+    assert _host.SHORTCUT_TOKEN_NAME in str(exc.value)
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("bad", ["has space", "tab\there", "née-ünicode", "line\nbreak"])
+def test_a_malformed_token_is_refused_without_echoing_it(monkeypatch, fake, bad):
+    monkeypatch.setattr(_host, "shortcut_token", lambda: bad)
+    with pytest.raises(ProviderSetupError) as exc:
+        transport.request("GET", "/member")
+    assert bad not in str(exc.value)
+    assert fake.calls == []
+
+
+def test_host_seam_reads_the_vault_entry_by_name(monkeypatch):
+    seen = {}
+
+    class Vault:
+        def __init__(self, home):
+            seen["home"] = home
+
+        def get(self, name):
+            seen["name"] = name
+
+            class Value:
+                def reveal(self):
+                    return "  tok-123  "
+
+            return Value()
+
+    monkeypatch.setattr(_host, "SecretVault", Vault)
+    assert _host.shortcut_token() == "tok-123"
+    assert seen["name"] == "SHORTCUT_API_TOKEN"
+
+
+def test_host_seam_answers_empty_when_the_entry_is_absent(monkeypatch):
+    class Vault:
+        def __init__(self, home):
+            pass
+
+        def get(self, name):
+            return None
+
+    monkeypatch.setattr(_host, "SecretVault", Vault)
+    assert _host.shortcut_token() == ""
+
+
+def test_host_seam_answers_empty_when_the_vault_cannot_be_read(monkeypatch):
+    class Vault:
+        def __init__(self, home):
+            raise PermissionError("Operation not permitted")
+
+    monkeypatch.setattr(_host, "SecretVault", Vault)
+    assert _host.shortcut_token() == ""
+
+
+# ── host pinning ──────────────────────────────────────────────────────────
+
+
+def test_every_request_goes_to_the_pinned_api_host(fake):
+    transport.request("GET", "/workflows")
+    assert fake.calls[0]["host"] == "api.app.shortcut.com"
+
+
+@pytest.mark.parametrize(
+    "path", ["member", "//evil.example/x", "/stories/../admin", "/a//b", "https://evil.example/"]
+)
+def test_a_path_that_could_leave_the_api_root_is_refused(fake, path):
+    with pytest.raises(ProviderCliError):
+        transport.request("GET", path)
+    assert fake.calls == []
+
+
+def test_params_are_url_encoded_and_none_dropped(fake):
+    transport.request("GET", "/labels", params={"slim": "true", "skip": None})
+    assert fake.calls[0]["query"] == {"slim": "true"}
+
+
+def test_a_json_body_is_sent_for_writes(fake):
+    fake.overrides[("POST", "/labels")] = {"id": 1, "name": "x"}
+    transport.request("POST", "/labels", body={"name": "x"})
+    assert fake.calls[0]["body"] == {"name": "x"}
+    assert fake.calls[0]["headers"]["content-type"] == "application/json"
+
+
+def test_an_empty_success_body_is_none(fake):
+    fake.overrides[("DELETE", "/labels/1")] = FakeResponse(204)
+    assert transport.request("DELETE", "/labels/1") is None
+
+
+def test_a_non_json_success_body_is_an_error(fake):
+    fake.overrides[("GET", "/member")] = FakeResponse(200, b"<html>")
+    with pytest.raises(ProviderCliError):
+        transport.request("GET", "/member")
+
+
+# ── error taxonomy ────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [
+        (401, ProviderSetupError),
+        (403, ProviderPermissionError),
+        (404, ProviderNotFoundError),
+        (400, ProviderInvalidInputError),
+        (422, ProviderInvalidInputError),
+        (500, ProviderCliError),
+        (503, ProviderCliError),
+    ],
+)
+def test_http_status_maps_to_the_shared_error_class(fake, status, error):
+    fake.overrides[("GET", "/member")] = FakeResponse(status, {"message": "nope"})
+    with pytest.raises(error) as exc:
+        transport.request("GET", "/member")
+    assert "nope" in str(exc.value)
+    assert TOKEN not in str(exc.value)
+
+
+def test_a_401_tells_the_connect_dialog_to_set_up(fake):
+    fake.overrides[("GET", "/member")] = FakeResponse(401, {})
+    with pytest.raises(ProviderSetupError) as exc:
+        transport.request("GET", "/member")
+    assert exc.value.reason == "not_authenticated"
+
+
+def test_one_429_is_retried_once(fake):
+    answers = [FakeResponse(429, {}, {"Retry-After": "1"}), FakeResponse(200, {"ok": True})]
+    fake.overrides[("GET", "/member")] = lambda _call: answers.pop(0)
+    assert transport.request("GET", "/member") == {"ok": True}
+    assert len(fake.calls) == 2
+
+
+def test_two_429s_give_up_with_a_rate_limit_error(fake):
+    fake.overrides[("GET", "/member")] = FakeResponse(429, {})
+    with pytest.raises(ProviderCliError, match="rate limit"):
+        transport.request("GET", "/member")
+    assert len(fake.calls) == 2
+
+
+@pytest.mark.parametrize(("header", "expected"), [("3", 3.0), ("999", 10.0), ("soon", 2.0)])
+def test_retry_after_is_bounded(header, expected):
+    assert transport._retry_after({"Retry-After": header}) == expected
+
+
+def test_a_network_failure_is_a_provider_error(monkeypatch):
+    def boom(request, timeout=0):
+        raise urllib.error.URLError("connection refused")
+
+    monkeypatch.setattr(transport.urllib.request, "urlopen", boom)
+    monkeypatch.setattr(_host, "shortcut_token", lambda: TOKEN)
+    with pytest.raises(ProviderCliError, match="could not reach Shortcut"):
+        transport.request("GET", "/member")
+
+
+def test_error_text_is_clipped():
+    assert len(transport._error_text(b'{"message": "' + b"x" * 1000 + b'"}')) == 300
+
+
+def test_error_text_of_garbage_is_empty():
+    assert transport._error_text(b"not json") == ""
+
+
+# ── search paging ─────────────────────────────────────────────────────────
+
+
+def test_search_follows_next_until_it_ends(fake):
+    stories, truncated = transport.search_stories("!is:done")
+    assert [s["id"] for s in stories] == [101, 102, 103, 104, 105]
+    assert truncated is False
+    assert len(fake.paths()) == 2
+
+
+def test_the_next_link_only_contributes_its_query(fake):
+    fake.overrides[("GET", "/search/stories")] = lambda call: (
+        {"data": [{"id": 1}], "next": "https://evil.example/api/v3/x?next=tok2&query=q", "total": 2}
+        if "next" not in call["query"]
+        else {"data": [{"id": 2}], "next": None, "total": 2}
+    )
+    stories, _ = transport.search_stories("q")
+    assert [s["id"] for s in stories] == [1, 2]
+    assert all(c["host"] == "api.app.shortcut.com" and c["path"] == "/search/stories" for c in fake.calls)
+    assert fake.calls[1]["query"]["next"] == "tok2"
+
+
+def test_a_bare_next_token_keeps_the_original_query(fake):
+    fake.overrides[("GET", "/search/stories")] = lambda call: (
+        {"data": [{"id": 1}], "next": "tok2", "total": 2}
+        if "next" not in call["query"]
+        else {"data": [{"id": 2}], "next": None, "total": 2}
+    )
+    transport.search_stories("team:eng")
+    assert fake.calls[1]["query"]["query"] == "team:eng"
+    assert fake.calls[1]["query"]["next"] == "tok2"
+
+
+def test_search_asks_for_slim_pages_of_the_maximum_size(fake):
+    transport.search_stories("q")
+    query = fake.calls[0]["query"]
+    assert query["detail"] == "slim"
+    assert query["page_size"] == "250"
+
+
+def test_search_stops_at_the_limit_and_reports_truncation(fake):
+    stories, truncated = transport.search_stories("q", limit=2)
+    assert len(stories) == 2
+    assert truncated is True
+    assert fake.calls[0]["query"]["page_size"] == "2"
+
+
+def test_search_stops_on_an_empty_page(fake):
+    fake.overrides[("GET", "/search/stories")] = {"data": [], "next": "tok", "total": 9}
+    stories, truncated = transport.search_stories("q")
+    assert stories == []
+    assert truncated is True
+    assert len(fake.calls) == 1
+
+
+def test_search_refuses_an_unexpected_shape(fake):
+    fake.overrides[("GET", "/search/stories")] = [1, 2]
+    with pytest.raises(ProviderCliError):
+        transport.search_stories("q")
+
+
+@pytest.mark.parametrize(
+    ("link", "expected"),
+    [
+        (None, None),
+        ("", None),
+        ("tok", {"next": "tok"}),
+        ("/api/v3/search/stories?next=a&query=b", {"next": "a", "query": "b"}),
+    ],
+)
+def test_next_params(link, expected):
+    assert transport._next_params(link) == expected

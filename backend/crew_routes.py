@@ -746,6 +746,14 @@ async def _handle_crew_create(request: web.Request) -> web.Response:
     body, key, early = await _body_preamble(request, "issue_radar.crew_create")
     if early is not None:
         return early
+    if not provider.has_change_requests(key):
+        # A crew works an issue to a pull request; a provider with none has no
+        # finish line for it.
+        return web.json_response(
+            {"error": f"crews are not available for {provider.terms(key)['provider_name']}",
+             "code": "crews_unsupported"},
+            status=400,
+        )
     if not routes._str_field(body, "name"):
         return web.json_response(
             {"error": "'name' is required", "code": "name_required"}, status=400

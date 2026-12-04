@@ -425,6 +425,7 @@ HOST_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
     "validation": ("kiro_crew.validation", ("MODEL_PICKER_HIDDEN_MODEL_ID_RE",)),
     "dashboard_handlers": ("kiro_crew.dashboard.handlers", ("api_models",)),
     "agent_catalog": ("kiro_crew.dashboard.handlers.agent_catalog", ("api_agent_catalog",)),
+    "secrets_vault": ("kiro_crew.secrets.vault", ("SecretVault",)),
 }
 
 #: The surfaces an operation cannot run without, named in ``ctx.health`` when the
@@ -569,6 +570,7 @@ register_slot_close_undo_hook = _HostFunction(
 get_instance = _HostFunction("kiro_crew.autonudge", "get_instance")
 KiroCrewConfig = _HostFunction("kiro_crew.config.loader", "KiroCrewConfig")
 data_home = _HostFunction("kiro_crew.config.paths", "data_home")
+SecretVault = _HostFunction("kiro_crew.secrets.vault", "SecretVault")
 env_file_display = _HostFunction("kiro_crew.constants", "env_file_display")
 normalize_ui_language_tag = _HostFunction("kiro_crew.context", "normalize_ui_language_tag")
 ui_language_tag = _HostFunction("kiro_crew.context", "ui_language_tag")
@@ -929,3 +931,26 @@ def revoke_slot_trust(state: Any, slot: Any) -> None:
         fn(state, slot)
         return
     slot._trust = False
+
+
+# ── the Shortcut API token ──────────────────────────────────────────────────
+
+#: The Kiro Crew secrets-vault entry holding the Shortcut API token.
+SHORTCUT_TOKEN_NAME = "SHORTCUT_API_TOKEN"
+
+
+def shortcut_token() -> str:
+    """The Shortcut API token, or ``""`` when none is stored or it cannot be read.
+
+    The ONE place the token's source lives: Shortcut has no vendor CLI to own
+    the credential, so it is read from the Kiro Crew secrets vault (Settings ->
+    Secrets) on every call, the way the gateway's own Linear integration reads
+    its key. Never cached, never logged. Swapping the source (an env var, another
+    store) is a change to this function only.
+    """
+    try:
+        secret = SecretVault(data_home()).get(SHORTCUT_TOKEN_NAME)
+    except Exception:  # noqa: BLE001 - absent vault, older gateway: "not provided"
+        logger.debug("Shortcut token unavailable")
+        return ""
+    return secret.reveal().strip() if secret is not None else ""
