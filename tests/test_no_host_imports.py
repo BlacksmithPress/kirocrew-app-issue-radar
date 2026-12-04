@@ -115,6 +115,10 @@ PINNED = {
     "validation": ("kiro_crew.validation", ("MODEL_PICKER_HIDDEN_MODEL_ID_RE",)),
     "dashboard_handlers": ("kiro_crew.dashboard.handlers", ("api_models",)),
     "agent_catalog": ("kiro_crew.dashboard.handlers.agent_catalog", ("api_agent_catalog",)),
+}
+
+#: Names one provider needs, kept out of app health (Shortcut's token vault).
+PINNED_OPTIONAL = {
     "secrets_vault": ("kiro_crew.secrets.vault", ("SecretVault",)),
 }
 
@@ -155,13 +159,18 @@ class TestTheHostSurfaceIsPinned(unittest.TestCase):
     def test_the_table_is_the_pinned_one(self) -> None:
         self.assertEqual(_host.HOST_SURFACE, PINNED)
 
+    def test_the_optional_table_is_pinned_and_outside_health(self) -> None:
+        self.assertEqual(_host.OPTIONAL_HOST_SURFACE, PINNED_OPTIONAL)
+        self.assertFalse(set(PINNED_OPTIONAL) & set(_host._REQUIRED_FOR_HEALTH))
+
     def test_every_name_host_py_resolves_is_in_the_table(self) -> None:
         """Each ``("kiro_crew.x", "name")`` literal pair ``_host.py`` resolves is listed."""
         text = (BACKEND / "_host.py").read_text(encoding="utf-8")
         pairs = set(re.findall(r"""\(\s*["'](kiro_crew[\w.]*)["'],\s*["'](\w+)["']""", text))
-        listed = {(module, name) for module, names in PINNED.values() for name in names}
-        listed |= {(module, "*") for module, names in PINNED.values()}
-        modules = {module for module, _ in PINNED.values()}
+        tables = (*PINNED.values(), *PINNED_OPTIONAL.values())
+        listed = {(module, name) for module, names in tables for name in names}
+        listed |= {(module, "*") for module, names in tables}
+        modules = {module for module, _ in tables}
         unlisted = sorted(
             (m, n) for m, n in pairs if (m, n) not in listed and not (m in modules and n == "*")
         )

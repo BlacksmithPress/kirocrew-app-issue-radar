@@ -425,6 +425,12 @@ HOST_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
     "validation": ("kiro_crew.validation", ("MODEL_PICKER_HIDDEN_MODEL_ID_RE",)),
     "dashboard_handlers": ("kiro_crew.dashboard.handlers", ("api_models",)),
     "agent_catalog": ("kiro_crew.dashboard.handlers.agent_catalog", ("api_agent_catalog",)),
+}
+
+#: Host names only one provider needs. Listed so the pin test still sees every
+#: name this module resolves, but NOT part of app health: a gateway without the
+#: vault degrades Shortcut alone (``shortcut_token()`` -> "" -> setup error).
+OPTIONAL_HOST_SURFACE: dict[str, tuple[str, tuple[str, ...]]] = {
     "secrets_vault": ("kiro_crew.secrets.vault", ("SecretVault",)),
 }
 
