@@ -153,7 +153,7 @@ change here.
 
 ## What carried over unchanged
 
-- `app.json` `name` (`issue-radar`), `version` (`0.1.3`, at or after the `0.1.2` the
+- `app.json` `name` (`issue-radar`), `version` (`0.1.4`, at or after the `0.1.2` the
   wheel built-in carries, so an adoption is never a downgrade), `author`,
   `permissions` (`api` `/api/apps/issue-radar` and `/api/apps/issue-radar/*`,
   `network`, `storage`, `workerAutoApprove`, and `githubCli`, the 37 `gh` commands this app
@@ -263,6 +263,13 @@ refusal), never run some other way, and `register_routes` names the gap in
 
 ## Remaining gaps
 
+0. **The chat hover card for issue and pull request links is deferred (owner ruling
+   D25).** Its `contributes.linkPreviews` grant (`github.com`, `gitlab.com`) is one the
+   built-in copy never declared, so Kiro Crew's adoption refuses a release that
+   carries it (E9, `permission_widening`). 0.1.4 drops the contribution and keeps the
+   card's module built (`ui/src/linkPreview/`, `ui/dist/link-preview.mjs`); a later
+   release declares it again, and an adopted record takes that release as an update
+   whose new grant the owner approves on the app's page.
 1. **Core still hard-codes parts of the app.** The three agent tools are this app's
    now: `app.json` declares `issue_radar_record_investigation`,
    `issue_radar_crew_read` and `issue_radar_crew_record` on the `agentTools` seam

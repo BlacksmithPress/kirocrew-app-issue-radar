@@ -196,26 +196,22 @@ class TestTheBundle(unittest.TestCase):
 
 
 class TestTheLinkPreviewModule(unittest.TestCase):
-    """The chat hover card (``contributes.linkPreviews``) runs in the dashboard's
-    sandboxed frame, where none of the host modules exist: its bundle is a second,
-    self-contained file that imports nothing and shares no chunk with the page."""
+    """The chat hover card's module, kept built for the release that contributes it.
 
-    def _provider(self) -> dict:
-        providers = _manifest()["contributes"]["linkPreviews"]
-        self.assertEqual(len(providers), 1, "at most one provider per app")
-        return providers[0]
+    The card runs in the dashboard's sandboxed frame, where none of the host modules
+    exist: its bundle is a second, self-contained file that imports nothing and shares
+    no chunk with the page. This release contributes no link preview (owner ruling
+    D25): ``contributes.linkPreviews`` is a grant the built-in copy never declared, so
+    adoption would refuse a release that carries it. It comes back in a later release,
+    which an adopted record takes as an update whose new grant the owner approves.
+    """
 
-    def test_the_entry_the_manifest_names_is_committed(self) -> None:
-        provider = self._provider()
-        self.assertEqual(provider["id"], "ref-card")
-        self.assertEqual(provider["entry"], "dist/link-preview.mjs")
-        self.assertTrue((APP_ROOT / "ui" / provider["entry"]).is_file(), "run `npm run build` in ui/")
+    def test_this_release_contributes_no_link_preview(self) -> None:
+        self.assertNotIn("contributes", _manifest())
+        self.assertNotIn("contributes", _builtin())
 
-    def test_it_claims_the_two_public_forges_only(self) -> None:
-        """A self-managed GitLab host is the operator's allowlist, not a static claim."""
-        self.assertEqual(self._provider()["hosts"], ["github.com", "gitlab.com"])
-        self.assertNotIn("textPatterns", self._provider())
-        self.assertNotIn("fullUrl", self._provider())
+    def test_the_module_stays_built_for_the_release_that_contributes_it(self) -> None:
+        self.assertTrue((APP_ROOT / "ui" / "dist" / "link-preview.mjs").is_file(), "run `npm run build` in ui/")
 
     def test_it_imports_nothing(self) -> None:
         text = (APP_ROOT / "ui" / "dist" / "link-preview.mjs").read_text(encoding="utf-8")
