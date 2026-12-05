@@ -2,7 +2,7 @@
   "name": "issue-radar",
   "version": "0.1.6",
   "displayName": "Issue Radar",
-  "description": "An issue triage assistant that remembers. Browse, filter, and triage GitHub issues, GitLab issues, and Azure DevOps work items with AI-suggested labels and per-item investigation notes — with findings kept in a local ledger so nothing gets re-investigated.",
+  "description": "An issue triage assistant that remembers. Browse, filter, and triage GitHub issues, GitLab issues, Azure DevOps work items, and Shortcut stories with AI-suggested labels and per-item investigation notes — with findings kept in a local ledger so nothing gets re-investigated.",
   "author": "kirocrew",
   "license": "Apache-2.0",
   "minKiroCrewVersion": "0.15.0",
@@ -10,6 +10,7 @@
     "github",
     "gitlab",
     "azure",
+    "shortcut",
     "issue-triage",
     "open-source",
     "developer-tools"
@@ -23,9 +24,12 @@
     "Every write needs triage or push access on the repo; a read-only connection stays suggest-only",
     "Surfaces repositories you have recently contributed to, so connecting one is a click",
     "Caches issues, labels, and members locally, refreshed on demand",
-    "Works with GitHub, GitLab, and Azure DevOps; needs an authenticated CLI for the provider you connect (`gh`, `glab`, or `az`) on the gateway host — no single provider's CLI is required to install"
+    "Works with GitHub, GitLab, Azure DevOps, and Shortcut; needs an authenticated CLI for the provider you connect (`gh`, `glab`, or `az`) on the gateway host, or for Shortcut an API token you enter in Issue Radar — no single provider's CLI is required to install"
   ],
   "defaultEnabled": false,
+  "credentialMasks": [
+    "secrets/"
+  ],
   "platform": {
     "os": [
       "macos",
@@ -419,7 +423,7 @@
   "l10n": {
     "bn": {
       "displayName": "Issue Radar",
-      "description": "মনে রাখে এমন একটি ইস্যু ট্রায়াজ সহকারী। AI-প্রস্তাবিত লেবেল আর প্রতিটি আইটেমের অনুসন্ধান নোট নিয়ে GitHub ইস্যু, GitLab ইস্যু ও Azure DevOps ওয়ার্ক আইটেম ঘেঁটে দেখো, ছাঁকো ও ট্রায়াজ করো — ফলাফল একটি লোকাল লেজারে রাখা থাকে, তাই একই জিনিস দুবার অনুসন্ধান করতে হয় না।",
+      "description": "মনে রাখে এমন একটি ইস্যু ট্রায়াজ সহকারী। AI-প্রস্তাবিত লেবেল আর প্রতিটি আইটেমের অনুসন্ধান নোট নিয়ে GitHub ইস্যু, GitLab ইস্যু, Azure DevOps ওয়ার্ক আইটেম ও Shortcut স্টোরি ঘেঁটে দেখো, ছাঁকো ও ট্রায়াজ করো — ফলাফল একটি লোকাল লেজারে রাখা থাকে, তাই একই জিনিস দুবার অনুসন্ধান করতে হয় না।",
       "pageLabel": "Issue Radar",
       "highlights": [
         "ইস্যু ও পুল রিকোয়েস্টের জন্য AI সারসংক্ষেপ ও প্রস্তাবিত লেবেল, প্রতিটির সঙ্গে তার যুক্তি",
@@ -430,12 +434,12 @@
         "প্রতিটি লেখার জন্য রিপোতে triage বা push অ্যাক্সেস দরকার; শুধু-পঠন সংযোগ কেবল প্রস্তাব দিতে পারে",
         "তুমি সম্প্রতি যেসব রিপোজিটরিতে কাজ করেছ সেগুলো সামনে আনে, তাই যোগ করতে এক ক্লিকই যথেষ্ট",
         "ইস্যু, লেবেল ও সদস্যদের লোকালে ক্যাশ করে রাখে, দরকারমতো রিফ্রেশ হয়",
-        "GitHub, GitLab ও Azure DevOps-এর সঙ্গে কাজ করে; গেটওয়ে হোস্টে তুমি যে প্রোভাইডার যুক্ত করছ তার জন্য একটি অথেনটিকেটেড CLI (`gh`, `glab` বা `az`) দরকার — ইনস্টল করতে কোনো নির্দিষ্ট প্রোভাইডারের CLI লাগে না"
+        "GitHub, GitLab, Azure DevOps ও Shortcut-এর সঙ্গে কাজ করে; গেটওয়ে হোস্টে তুমি যে প্রোভাইডার যুক্ত করছ তার জন্য একটি অথেনটিকেটেড CLI (`gh`, `glab` বা `az`) দরকার, Shortcut-এর জন্য Issue Radar-এ দেওয়া একটি API টোকেন — ইনস্টল করতে কোনো নির্দিষ্ট প্রোভাইডারের CLI লাগে না"
       ]
     },
     "de": {
       "displayName": "Issue Radar",
-      "description": "Ein Triage-Assistent für Issues, der sich erinnert. Durchsuche, filtere und triagiere GitHub-Issues, GitLab-Issues und Azure DevOps Work Items mit KI-vorgeschlagenen Labels und Untersuchungsnotizen pro Element — die Ergebnisse liegen in einem lokalen Register, damit nichts zweimal untersucht wird.",
+      "description": "Ein Triage-Assistent für Issues, der sich erinnert. Durchsuche, filtere und triagiere GitHub-Issues, GitLab-Issues, Azure DevOps Work Items und Shortcut-Storys mit KI-vorgeschlagenen Labels und Untersuchungsnotizen pro Element — die Ergebnisse liegen in einem lokalen Register, damit nichts zweimal untersucht wird.",
       "pageLabel": "Issue Radar",
       "highlights": [
         "KI-Zusammenfassungen und Label-Vorschläge für Issues und Pull Requests, jeweils mit Begründung",
@@ -446,12 +450,12 @@
         "Jeder Schreibvorgang braucht Triage- oder Push-Zugriff auf das Repository; eine nur lesende Verbindung bleibt bei Vorschlägen",
         "Zeigt Repositorys, zu denen du kürzlich beigetragen hast, sodass das Verbinden ein Klick ist",
         "Speichert Issues, Labels und Mitglieder lokal im Cache, auf Anforderung aktualisiert",
-        "Funktioniert mit GitHub, GitLab und Azure DevOps; benötigt auf dem Gateway-Host eine authentifizierte CLI für den verbundenen Anbieter (`gh`, `glab` oder `az`) — für die Installation ist keine bestimmte CLI erforderlich"
+        "Funktioniert mit GitHub, GitLab, Azure DevOps und Shortcut; benötigt auf dem Gateway-Host eine authentifizierte CLI für den verbundenen Anbieter (`gh`, `glab` oder `az`), für Shortcut ein API-Token, das du in Issue Radar eingibst — für die Installation ist keine bestimmte CLI erforderlich"
       ]
     },
     "es": {
       "displayName": "Issue Radar",
-      "description": "Un asistente de triaje de incidencias con memoria. Explora, filtra y clasifica incidencias de GitHub, incidencias de GitLab y elementos de trabajo de Azure DevOps con etiquetas sugeridas por IA y notas de investigación por elemento — con los hallazgos guardados en un registro local para que nada se investigue dos veces.",
+      "description": "Un asistente de triaje de incidencias con memoria. Explora, filtra y clasifica incidencias de GitHub, incidencias de GitLab, elementos de trabajo de Azure DevOps e historias de Shortcut con etiquetas sugeridas por IA y notas de investigación por elemento — con los hallazgos guardados en un registro local para que nada se investigue dos veces.",
       "pageLabel": "Issue Radar",
       "highlights": [
         "Resúmenes con IA y etiquetas sugeridas para incidencias y pull requests, cada una con su razonamiento",
@@ -462,12 +466,12 @@
         "Cada escritura necesita acceso de triaje o de push en el repositorio; una conexión de solo lectura se limita a sugerir",
         "Muestra los repositorios en los que has contribuido hace poco, así conectar uno es un clic",
         "Guarda en caché las incidencias, las etiquetas y los miembros de forma local, y los actualiza cuando lo pides",
-        "Funciona con GitHub, GitLab y Azure DevOps; necesita una CLI autenticada del proveedor que conectes (`gh`, `glab` o `az`) en el host del gateway — no hace falta la CLI de ningún proveedor concreto para instalarlo"
+        "Funciona con GitHub, GitLab, Azure DevOps y Shortcut; necesita una CLI autenticada del proveedor que conectes (`gh`, `glab` o `az`) en el host del gateway, o para Shortcut un token de API que introduces en Issue Radar — no hace falta la CLI de ningún proveedor concreto para instalarlo"
       ]
     },
     "fr": {
       "displayName": "Issue Radar",
-      "description": "Un assistant de tri des tickets qui a de la mémoire. Parcours, filtre et trie les tickets GitHub, les tickets GitLab et les éléments de travail Azure DevOps avec des étiquettes suggérées par l’IA et des notes d’investigation par élément — les conclusions restant dans un registre local pour que rien ne soit examiné deux fois.",
+      "description": "Un assistant de tri des tickets qui a de la mémoire. Parcours, filtre et trie les tickets GitHub, les tickets GitLab, les éléments de travail Azure DevOps et les stories Shortcut avec des étiquettes suggérées par l’IA et des notes d’investigation par élément — les conclusions restant dans un registre local pour que rien ne soit examiné deux fois.",
       "pageLabel": "Issue Radar",
       "highlights": [
         "Résumés et étiquettes suggérés par l’IA pour les tickets et les pull requests, chacun avec son raisonnement",
@@ -478,12 +482,12 @@
         "Chaque écriture exige un accès triage ou push sur le dépôt ; une connexion en lecture seule se limite aux suggestions",
         "Fait remonter les dépôts auxquels tu as contribué récemment, pour en connecter un en un clic",
         "Met en cache localement les tickets, les étiquettes et les membres, actualisés à la demande",
-        "Fonctionne avec GitHub, GitLab et Azure DevOps; nécessite sur l’hôte du gateway une CLI authentifiée pour le fournisseur que tu connectes (`gh`, `glab` ou `az`) — aucune CLI particulière n’est requise pour l’installation"
+        "Fonctionne avec GitHub, GitLab, Azure DevOps et Shortcut; nécessite sur l’hôte du gateway une CLI authentifiée pour le fournisseur que tu connectes (`gh`, `glab` ou `az`), ou pour Shortcut un jeton d’API saisi dans Issue Radar — aucune CLI particulière n’est requise pour l’installation"
       ]
     },
     "hi": {
       "displayName": "Issue Radar",
-      "description": "याद रखने वाला इशू ट्रायाज सहायक। GitHub इशू, GitLab इशू और Azure DevOps वर्क आइटम को AI-सुझाए लेबल और हर आइटम के जाँच नोट्स के साथ ब्राउज़ करो, फ़िल्टर करो और ट्रायाज करो — नतीजे लोकल लेजर में रखे जाते हैं ताकि किसी की दोबारा जाँच न हो।",
+      "description": "याद रखने वाला इशू ट्रायाज सहायक। GitHub इशू, GitLab इशू, Azure DevOps वर्क आइटम और Shortcut स्टोरी को AI-सुझाए लेबल और हर आइटम के जाँच नोट्स के साथ ब्राउज़ करो, फ़िल्टर करो और ट्रायाज करो — नतीजे लोकल लेजर में रखे जाते हैं ताकि किसी की दोबारा जाँच न हो।",
       "pageLabel": "Issue Radar",
       "highlights": [
         "इशू और पुल रिक्वेस्ट के लिए AI सारांश और सुझाए लेबल, हर एक के साथ उसकी वजह",
@@ -494,12 +498,12 @@
         "हर राइट के लिए रिपो पर ट्रायाज या पुश ऐक्सेस चाहिए; रीड-ओनली कनेक्शन सिर्फ़ सुझाव तक सीमित रहता है",
         "जिन रिपॉज़िटरी में तुमने हाल में योगदान दिया है उन्हें सामने रखता है, ताकि जोड़ना एक क्लिक भर हो",
         "इशू, लेबल और मेंबर लोकल में कैश करता है, ज़रूरत पर ताज़ा हो जाते हैं",
-        "GitHub, GitLab और Azure DevOps के साथ काम करता है; गेटवे होस्ट पर उस प्रोवाइडर के लिए प्रमाणित CLI (`gh`, `glab` या `az`) चाहिए जिसे तुम जोड़ते हो — इंस्टॉल करने के लिए किसी एक प्रोवाइडर की CLI ज़रूरी नहीं है"
+        "GitHub, GitLab, Azure DevOps और Shortcut के साथ काम करता है; गेटवे होस्ट पर उस प्रोवाइडर के लिए प्रमाणित CLI (`gh`, `glab` या `az`) चाहिए जिसे तुम जोड़ते हो, Shortcut के लिए Issue Radar में डाला गया एक API टोकन — इंस्टॉल करने के लिए किसी एक प्रोवाइडर की CLI ज़रूरी नहीं है"
       ]
     },
     "it": {
       "displayName": "Issue Radar",
-      "description": "Un assistente per il triage delle issue che si ricorda le cose. Sfoglia, filtra e smista le issue di GitHub, le issue di GitLab e i work item di Azure DevOps con etichette suggerite dall’AI e note di indagine per ogni elemento — i risultati restano in un registro locale, così nulla viene indagato due volte.",
+      "description": "Un assistente per il triage delle issue che si ricorda le cose. Sfoglia, filtra e smista le issue di GitHub, le issue di GitLab, i work item di Azure DevOps e le story di Shortcut con etichette suggerite dall’AI e note di indagine per ogni elemento — i risultati restano in un registro locale, così nulla viene indagato due volte.",
       "pageLabel": "Issue Radar",
       "highlights": [
         "Riepiloghi AI ed etichette suggerite per issue e pull request, ognuno con il proprio ragionamento",
@@ -510,12 +514,12 @@
         "Ogni scrittura richiede accesso di triage o di push sul repo; una connessione di sola lettura resta limitata ai suggerimenti",
         "Mette in evidenza i repository a cui hai contribuito di recente, così collegarne uno è questione di un clic",
         "Mette in cache in locale issue, etichette e membri, aggiornandoli su richiesta",
-        "Funziona con GitHub, GitLab e Azure DevOps; richiede sull’host del gateway una CLI autenticata per il provider che colleghi (`gh`, `glab` o `az`) — per l’installazione non serve la CLI di un provider specifico"
+        "Funziona con GitHub, GitLab, Azure DevOps e Shortcut; richiede sull’host del gateway una CLI autenticata per il provider che colleghi (`gh`, `glab` o `az`), o per Shortcut un token API inserito in Issue Radar — per l’installazione non serve la CLI di un provider specifico"
       ]
     },
     "ja": {
       "displayName": "Issue Radar",
-      "description": "覚えているIssueトリアージアシスタント。AIが提案するラベルと項目ごとの調査ノートを使用して、GitHub のIssue、GitLab のIssue、Azure DevOps の作業項目をブラウズ、フィルター、トリアージします。ローカル台帳で調査結果を保持するため、何度も調査されることはありません。",
+      "description": "覚えているIssueトリアージアシスタント。AIが提案するラベルと項目ごとの調査ノートを使用して、GitHub のIssue、GitLab のIssue、Azure DevOps の作業項目、Shortcut のストーリーをブラウズ、フィルター、トリアージします。ローカル台帳で調査結果を保持するため、何度も調査されることはありません。",
       "pageLabel": "Issue Radar",
       "highlights": [
         "Issue とプルリクエストのAI要約と推奨ラベル、それぞれの根拠を表示",
@@ -526,12 +530,12 @@
         "すべての書き込みはリポジトリへのトリアージまたはプッシュアクセスが必要です。読み取り専用接続は提案のみです",
         "最近コントリビューションしたリポジトリをサーフェスするため、1つを接続するのはクリックです",
         "Issue、ラベル、メンバーをローカルにキャッシュし、オンデマンドで更新",
-        "GitHub、GitLab、Azure DevOps で動作します。接続するプロバイダー用の認証済み CLI（`gh`、`glab`、`az`）がゲートウェイホストに必要です。インストール時に特定のプロバイダーの CLI は不要です"
+        "GitHub、GitLab、Azure DevOps、Shortcut で動作します。接続するプロバイダー用の認証済み CLI（`gh`、`glab`、`az`）がゲートウェイホストに、Shortcut の場合は Issue Radar に入力する API トークンが必要です。インストール時に特定のプロバイダーの CLI は不要です"
       ]
     },
     "ko": {
       "displayName": "Issue Radar",
-      "description": "기억하는 이슈 트리아지 어시스턴트입니다. AI가 제안하는 레이블과 항목별 조사 노트로 GitHub 이슈, GitLab 이슈, Azure DevOps 작업 항목을 살펴보고 필터링하고 트리아지하세요 — 조사 결과는 로컬 원장에 보관되므로 같은 내용을 다시 조사하지 않습니다.",
+      "description": "기억하는 이슈 트리아지 어시스턴트입니다. AI가 제안하는 레이블과 항목별 조사 노트로 GitHub 이슈, GitLab 이슈, Azure DevOps 작업 항목, Shortcut 스토리을 살펴보고 필터링하고 트리아지하세요 — 조사 결과는 로컬 원장에 보관되므로 같은 내용을 다시 조사하지 않습니다.",
       "pageLabel": "Issue Radar",
       "highlights": [
         "이슈와 풀 리퀘스트에 대한 AI 요약과 추천 레이블, 각각의 근거 제공",
@@ -542,12 +546,12 @@
         "모든 쓰기에는 저장소의 트리아지 또는 푸시 권한이 필요하며, 읽기 전용 연결은 제안만 가능합니다",
         "최근 기여한 저장소를 보여 주므로 클릭 한 번으로 연결할 수 있습니다",
         "이슈·레이블·멤버를 로컬에 캐시하고 필요할 때 새로 고침",
-        "GitHub, GitLab, Azure DevOps에서 동작하며, 연결하는 제공자에 맞는 인증된 CLI(`gh`, `glab` 또는 `az`)가 게이트웨이 호스트에 필요합니다 — 설치할 때 특정 제공자의 CLI가 반드시 있어야 하는 것은 아닙니다"
+        "GitHub, GitLab, Azure DevOps, Shortcut에서 동작하며, 연결하는 제공자에 맞는 인증된 CLI(`gh`, `glab` 또는 `az`)가 게이트웨이 호스트에, Shortcut은 Issue Radar에 입력하는 API 토큰이 필요합니다 — 설치할 때 특정 제공자의 CLI가 반드시 있어야 하는 것은 아닙니다"
       ]
     },
     "pt": {
       "displayName": "Issue Radar",
-      "description": "Um assistente de triagem de issues com memória. Navegue, filtre e faça a triagem de issues do GitHub, issues do GitLab e work items do Azure DevOps com rótulos sugeridos por IA e notas de investigação por item — com as descobertas guardadas em um registro local, para nada ser investigado duas vezes.",
+      "description": "Um assistente de triagem de issues com memória. Navegue, filtre e faça a triagem de issues do GitHub, issues do GitLab, work items do Azure DevOps e histórias do Shortcut com rótulos sugeridos por IA e notas de investigação por item — com as descobertas guardadas em um registro local, para nada ser investigado duas vezes.",
       "pageLabel": "Issue Radar",
       "highlights": [
         "Resumos e rótulos sugeridos por IA para issues e pull requests, cada um com o raciocínio por trás",
@@ -558,12 +562,12 @@
         "Toda escrita exige acesso de triagem ou de push no repositório; uma conexão somente leitura fica limitada a sugerir",
         "Mostra os repositórios em que você contribuiu recentemente, para conectar um deles com um clique",
         "Guarda issues, rótulos e membros em cache local, atualizados quando você pedir",
-        "Funciona com GitHub, GitLab e Azure DevOps; precisa de uma CLI autenticada do provedor que você conectar (`gh`, `glab` ou `az`) no host do gateway — nenhuma CLI específica é necessária para instalar"
+        "Funciona com GitHub, GitLab, Azure DevOps e Shortcut; precisa de uma CLI autenticada do provedor que você conectar (`gh`, `glab` ou `az`) no host do gateway, ou para o Shortcut um token de API inserido no Issue Radar — nenhuma CLI específica é necessária para instalar"
       ]
     },
     "ru": {
       "displayName": "Issue Radar",
-      "description": "Помощник по разбору задач, который помнит. Просматривай, фильтруй и разбирай задачи GitHub, задачи GitLab и рабочие элементы Azure DevOps с метками, предложенными ИИ, и заметками по разбору каждого элемента — выводы хранятся в локальном журнале, чтобы ничего не приходилось разбирать заново.",
+      "description": "Помощник по разбору задач, который помнит. Просматривай, фильтруй и разбирай задачи GitHub, задачи GitLab, рабочие элементы Azure DevOps и истории Shortcut с метками, предложенными ИИ, и заметками по разбору каждого элемента — выводы хранятся в локальном журнале, чтобы ничего не приходилось разбирать заново.",
       "pageLabel": "Issue Radar",
       "highlights": [
         "ИИ-сводки и предложенные метки для задач и пул-реквестов, каждая с обоснованием",
@@ -574,12 +578,12 @@
         "Для любой записи нужен доступ triage или push к репозиторию; подключение только для чтения остаётся в режиме подсказок",
         "Показывает репозитории с твоим недавним вкладом, так что подключение — один клик",
         "Кэширует задачи, метки и участников локально, обновляя по запросу",
-        "Работает с GitHub, GitLab и Azure DevOps; на хосте шлюза нужен аутентифицированный CLI того провайдера, который вы подключаете (`gh`, `glab` или `az`) — для установки не требуется CLI какого-то одного провайдера"
+        "Работает с GitHub, GitLab, Azure DevOps и Shortcut; на хосте шлюза нужен аутентифицированный CLI того провайдера, который вы подключаете (`gh`, `glab` или `az`), а для Shortcut — API-токен, введённый в Issue Radar — для установки не требуется CLI какого-то одного провайдера"
       ]
     },
     "zh-CN": {
       "displayName": "Issue Radar",
-      "description": "一个记得住事的 issue 分类助手。浏览、筛选并分类 GitHub 与 GitLab 的 issue，以及 Azure DevOps 工作项，用 AI 建议标签，为每个条目留调查笔记 — 发现都记在本地账本里，同一件事不会被重复调查。",
+      "description": "一个记得住事的 issue 分类助手。浏览、筛选并分类 GitHub 与 GitLab 的 issue、Azure DevOps 工作项，以及 Shortcut 故事，用 AI 建议标签，为每个条目留调查笔记 — 发现都记在本地账本里，同一件事不会被重复调查。",
       "pageLabel": "Issue Radar",
       "highlights": [
         "为 issue 和拉取请求生成 AI 摘要与建议标签，每条都附上理由",
@@ -590,7 +594,7 @@
         "任何写操作都需要仓库的 triage 或 push 权限；只读连接只能给建议",
         "列出你最近贡献过的仓库，连接一个只需点一下",
         "在本地缓存 issue、标签和成员，按需刷新",
-        "支持 GitHub、GitLab 和 Azure DevOps；需要网关主机上有所连接服务商的已认证 CLI（`gh`、`glab` 或 `az`）— 安装时并不要求某一家服务商的 CLI"
+        "支持 GitHub、GitLab、Azure DevOps 和 Shortcut；需要网关主机上有所连接服务商的已认证 CLI（`gh`、`glab` 或 `az`），Shortcut 则需要在 Issue Radar 中输入 API 令牌 — 安装时并不要求某一家服务商的 CLI"
       ]
     }
   }

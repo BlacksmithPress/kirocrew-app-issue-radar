@@ -1,0 +1,56 @@
+[
+  {
+    "id": 500000,
+    "name": "Engineering",
+    "states": [
+      {
+        "id": 500001,
+        "name": "Backlog",
+        "type": "backlog",
+        "position": 1
+      },
+      {
+        "id": 500002,
+        "name": "Ready",
+        "type": "unstarted",
+        "position": 2
+      },
+      {
+        "id": 500003,
+        "name": "In Progress",
+        "type": "started",
+        "position": 3
+      },
+      {
+        "id": 500005,
+        "name": "Released",
+        "type": "done",
+        "position": 5
+      },
+      {
+        "id": 500004,
+        "name": "Done",
+        "type": "done",
+        "position": 4
+      }
+    ]
+  },
+  {
+    "id": 600000,
+    "name": "Design",
+    "states": [
+      {
+        "id": 600001,
+        "name": "To Do",
+        "type": "unstarted",
+        "position": 1
+      },
+      {
+        "id": 600002,
+        "name": "Shipped",
+        "type": "done",
+        "position": 2
+      }
+    ]
+  }
+]

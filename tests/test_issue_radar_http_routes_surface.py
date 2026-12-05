@@ -93,6 +93,10 @@ MAIN_ROUTES = [
     ("GET", "/gitlab-hosts", "_handle_gitlab_hosts"),
     ("GET", "/models", "_handle_models"),
     ("GET", "/agents", "_handle_agents"),
+    # Shortcut has no CLI: the Connect panel stores its API token.
+    ("GET", "/shortcut/token", "_handle_get_shortcut_token"),
+    ("PUT", "/shortcut/token", "_handle_put_shortcut_token"),
+    ("DELETE", "/shortcut/token", "_handle_delete_shortcut_token"),
 ]
 TAIL_ROUTES = [
     ("GET", "/crews"),

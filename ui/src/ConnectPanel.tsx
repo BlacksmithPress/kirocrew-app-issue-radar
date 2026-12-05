@@ -38,6 +38,7 @@ import SimpleSelect from './host/SimpleSelect'
 import AzureDevopsLogo from './host/icons/AzureDevopsLogo'
 import GithubLogo from './host/icons/GithubLogo'
 import GitlabLogo from './host/icons/GitlabLogo'
+import ShortcutLogo from './host/icons/ShortcutLogo'
 
 import { i18nT, Trans } from './host/i18n'
 import { fmtDateTimeNumeric } from './host/format'
@@ -166,6 +167,20 @@ function parseAzurePath(path: string): { owner: string; repo: string } | null {
   return { owner, repo: project }
 }
 
+/** `(workspace, scope)` from a Shortcut path. Mirrors the backend's
+ * `shortcut_client.parse_shortcut_repo_url`: the first segment is the workspace,
+ * `/team/<t>` or `/settings/team/<t>` names a team, anything else is the whole
+ * workspace (`all`). */
+export function parseShortcutPath(path: string): { owner: string; repo: string } | null {
+  const parts = path.split('/').filter(Boolean)
+  if (!parts.length) return null
+  const owner = parts[0].toLowerCase()
+  const rest = parts.slice(1, 3).map(p => p.toLowerCase())
+  if (rest[0] === 'team' && parts[2]) return { owner, repo: parts[2] }
+  if (rest[0] === 'settings' && rest[1] === 'team' && parts[3]) return { owner, repo: parts[3] }
+  return { owner, repo: 'all' }
+}
+
 /** The owner/repo of a repo reference, with its ORIGINAL casing intact,
  * or null when the text isn't one.
  *
@@ -210,6 +225,7 @@ export function parseRepoRef(
   // Azure DevOps' path is three levels deep and carries a literal `_git`, so it
   // shares nothing with the `namespace/name` shape below.
   if (provider === 'azure') return parseAzurePath(path)
+  if (provider === 'shortcut') return parseShortcutPath(path)
   // Everything from GitLab's `/-/` routing marker onward is a page within the
   // project, not part of its path, so a pasted issues/MR tab still resolves.
   const marker = path.toLowerCase().indexOf('/-/')
@@ -256,6 +272,13 @@ export function withSchemeIfHostLike(text: string): string {
  * parse. A two-segment Azure name is a project whose default repository carries
  * the project's own name. */
 function publicRepoUrl(provider: ProviderId, fullName: string, host?: string): string {
+  if (provider === 'shortcut') {
+    // `{workspace}/{scope}`: the whole workspace is its own page, a team is
+    // `/team/{scope}`. Both are what the backend parser accepts.
+    const [slug, scope] = fullName.split('/')
+    const base = `https://${providerDefaultHost({ provider })}/${slug}`
+    return !scope || scope === 'all' ? base : `${base}/team/${scope}`
+  }
   if (provider !== 'azure') return `https://${host || providerDefaultHost({ provider })}/${fullName}`
   const azureHost = providerDefaultHost({ provider })
   const parts = fullName.split('/').filter(Boolean)
@@ -289,7 +312,7 @@ export function gitlabHostOptions(configured: readonly unknown[] | undefined): s
  * (repo picker BELOW the provider list, body scrolling). One predicate makes
  * that drift impossible. */
 export function expandsCard(provider: ProviderId | null): boolean {
-  return provider === 'github' || provider === 'gitlab' || provider === 'azure'
+  return provider === 'github' || provider === 'gitlab' || provider === 'azure' || provider === 'shortcut'
 }
 
 interface Provider {
@@ -304,6 +327,7 @@ const PROVIDERS: Provider[] = [
   { id: 'github', label: 'GitHub', icon: <GithubLogo size={18} /> },
   { id: 'gitlab', label: 'GitLab', icon: <GitlabLogo size={18} /> },
   { id: 'azure', label: 'Azure DevOps', icon: <AzureDevopsLogo size={18} /> },
+  { id: 'shortcut', label: 'Shortcut', icon: <ShortcutLogo size={18} /> },
 ]
 
 /** One connect target: either a ticked recent repo or the manually typed URL. */
@@ -594,6 +618,7 @@ function urlPlaceholderFor(provider: SourceProvider, host?: string): string {
     return host && host !== 'gitlab.com' ? example.replace('gitlab.com', host) : example
   }
   if (provider === 'azure') return i18nT('apps.issueRadar.connectPanel.https_dev_azure_com_org_project_git_repo')
+  if (provider === 'shortcut') return i18nT('apps.issueRadar.connectPanel.https_app_shortcut_com_workspace_team')
   return i18nT('apps.issueRadar.connectPanel.https_github_com_owner_repo')
 }
 
@@ -913,7 +938,9 @@ function RecentRepoPicker({
             <span className="text-[11px] font-semibold text-muted uppercase tracking-[.08em] opacity-70">
               {scopeProvider === 'azure'
                 ? i18nT('apps.issueRadar.connectPanel.repositories_in_your_organization')
-                : i18nT('apps.issueRadar.connectPanel.you_contributed_to')}
+                : scopeProvider === 'shortcut'
+                  ? i18nT('apps.issueRadar.connectPanel.your_workspace_and_its_teams')
+                  : i18nT('apps.issueRadar.connectPanel.you_contributed_to')}
             </span>
             <span className="text-[11px] text-muted">{countLabel}</span>
           </>
@@ -1006,18 +1033,25 @@ function ProviderSetupNotice({ detail, onRetry, provider }: {
   detail: string | null; onRetry: () => void; provider: SourceProvider
 }) {
   const terms = providerTerms({ provider } as RepoRef)
+  const shortcut = provider === 'shortcut'
   return (
     <div className="flex flex-col items-start gap-2 text-left pr-2">
       <AlertCircle size={18} className="text-danger flex-shrink-0" />
       <p className="text-[13px] font-semibold text-text">
-        {i18nT('apps.issueRadar.connectPanel.please_set_up_the')} {terms.providerName} {i18nT('apps.issueRadar.connectPanel.cli')}
+        {shortcut
+          ? i18nT('apps.issueRadar.connectPanel.add_your_shortcut_api_token')
+          : <>{i18nT('apps.issueRadar.connectPanel.please_set_up_the')} {terms.providerName} {i18nT('apps.issueRadar.connectPanel.cli')}</>}
       </p>
       <p className="text-[11.5px] text-muted leading-[1.6]">
+        {/* Shortcut has no CLI: its remedy is the API token, entered below. */}
         <Trans
-          i18nKey="apps.issueRadar.connectPanel.reads_through_cli_session"
+          i18nKey={shortcut
+            ? 'apps.issueRadar.connectPanel.shortcut_reads_with_a_token'
+            : 'apps.issueRadar.connectPanel.reads_through_cli_session'}
           values={{ provider: terms.providerName }}
           components={{
             cli: <code>{terms.cli}</code>,
+            secret: <code>{terms.loginCommand}</code>,
             retry: (
               <button
                 onClick={onRetry}
@@ -1029,6 +1063,7 @@ function ProviderSetupNotice({ detail, onRetry, provider }: {
           }}
         />
       </p>
+      {shortcut && <ShortcutTokenForm onSaved={onRetry} />}
       {/* Azure DevOps needs a second step the other two do not: `az` alone
         * cannot talk to Azure DevOps at all until its extension is installed, so
         * a user who follows the sentence above and stops still gets a refusal.
@@ -1049,6 +1084,59 @@ function ProviderSetupNotice({ detail, onRetry, provider }: {
         </details>
       )}
     </div>
+  )
+}
+
+/** Shortcut has no CLI to hold its credential, so the owner pastes the API token
+ * here. The backend keeps it owner-only and never sends it back; a save retries
+ * the read that asked for it. */
+function ShortcutTokenForm({ onSaved }: { onSaved: () => void }) {
+  const [token, setToken] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const id = useId()
+  const save = async () => {
+    if (!token.trim() || saving) return
+    setSaving(true)
+    setError(null)
+    try {
+      await issueRadarApi.putShortcutToken(token.trim())
+      setToken('')
+      onSaved()
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : i18nT('apps.issueRadar.connectPanel.token_not_saved'))
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <form
+      className="flex flex-col gap-1.5 w-full max-w-[320px]"
+      onSubmit={e => { e.preventDefault(); void save() }}
+    >
+      <label htmlFor={id} className="text-[11.5px] text-muted">
+        {i18nT('apps.issueRadar.connectPanel.shortcut_api_token')}
+      </label>
+      <div className="flex gap-2">
+        <input
+          id={id}
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          value={token}
+          onChange={e => setToken(e.target.value)}
+          className="flex-1 min-w-0 h-7 px-2 rounded border border-border bg-surface text-[12px] text-text"
+        />
+        <button
+          type="submit"
+          disabled={!token.trim() || saving}
+          className="h-7 px-3 rounded bg-accent text-white text-[12px] disabled:opacity-50 cursor-pointer"
+        >
+          {i18nT('apps.issueRadar.connectPanel.save_token')}
+        </button>
+      </div>
+      {error && <p role="alert" className="text-[11px] text-danger">{error}</p>}
+    </form>
   )
 }
 
