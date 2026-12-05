@@ -39,17 +39,19 @@ from dataclasses import dataclass
 from typing import Protocol, cast
 from urllib.parse import urlparse
 
-from . import azure_client, github_client, gitlab_client
+from . import azure_client, github_client, gitlab_client, shortcut_client
 from .errors import RepoUrlError
 
 GITHUB = "github"
 GITLAB = "gitlab"
 AZURE = "azure"
-PROVIDERS = (GITHUB, GITLAB, AZURE)
+SHORTCUT = "shortcut"
+PROVIDERS = (GITHUB, GITLAB, AZURE, SHORTCUT)
 
 DEFAULT_PROVIDER = GITHUB
 DEFAULT_HOST = "github.com"
 AZURE_HOST = "dev.azure.com"
+SHORTCUT_HOST = "app.shortcut.com"
 
 # Hosts that are a fixed property of the provider rather than operator input.
 # A pinned host cannot be influenced by a request, which matters because the host
@@ -60,6 +62,7 @@ AZURE_HOST = "dev.azure.com"
 _PINNED_HOSTS = {
     GITHUB: DEFAULT_HOST,
     AZURE: AZURE_HOST,
+    SHORTCUT: SHORTCUT_HOST,
 }
 
 
@@ -101,6 +104,10 @@ class RepoKey:
         """
         if self.provider == AZURE:
             return f"https://{self.host}/{self.owner}/_git/{self.repo}"
+        if self.provider == SHORTCUT:
+            # A Shortcut "repo" is a scope in one workspace: the whole workspace
+            # ("all") or a team. The workspace page is the honest landing page.
+            return f"https://{self.host}/{self.owner}"
         return f"https://{self.host}/{self.owner}/{self.repo}"
 
 
@@ -181,6 +188,8 @@ def _provider_for_url_host(host: str) -> str:
         return GITHUB
     if host in _AZURE_URL_HOSTS or host.endswith(_AZURE_LEGACY_HOST_SUFFIX):
         return AZURE
+    if host == SHORTCUT_HOST:
+        return SHORTCUT
     return GITLAB
 
 
@@ -219,6 +228,9 @@ def parse_repo_url(link: str) -> RepoKey:
         # one are the same identity rather than two cache trees.
         namespace, project_repo = azure_client.parse_azure_repo_url(link)
         return RepoKey(provider=AZURE, host=AZURE_HOST, owner=namespace, repo=project_repo)
+    if resolved == SHORTCUT:
+        slug, scope = shortcut_client.parse_shortcut_repo_url(link)
+        return RepoKey(provider=SHORTCUT, host=SHORTCUT_HOST, owner=slug, repo=scope)
     namespace_host, namespace, project = gitlab_client.parse_gitlab_repo_url(
         link, allowed_hosts=gitlab_client.allowed_hosts()
     )
@@ -398,6 +410,7 @@ _CLIENTS: dict[str, ProviderClient] = {
     GITHUB: cast(ProviderClient, github_client),
     GITLAB: cast(ProviderClient, gitlab_client),
     AZURE: cast(ProviderClient, azure_client),
+    SHORTCUT: cast(ProviderClient, shortcut_client),
 }
 
 
@@ -476,7 +489,24 @@ _TERMS = {
         "provider_name": "Azure DevOps",
         "cli": "az",
     },
+    SHORTCUT: {
+        # Shortcut has no change requests; these nouns only fill the shape.
+        "change_request": "pull request",
+        "change_request_short": "PR",
+        "change_request_sigil": "!",
+        "tracked_item": "story",
+        "tracked_item_plural": "stories",
+        "provider_name": "Shortcut",
+        # No vendor CLI: the owner enters an API token in the Connect panel.
+        "cli": "",
+    },
 }
+
+
+def has_change_requests(key: RepoKey) -> bool:
+    """Whether ``key``'s provider has pull/merge requests (the PR routes, crews
+    and the UI's PR surfaces are off when not)."""
+    return key.provider != SHORTCUT
 
 
 def terms(key: RepoKey) -> dict[str, str]:
@@ -500,6 +530,7 @@ _TRACKED_ITEMS_URL: dict[str, Callable[[RepoKey], str]] = {
     GITHUB: lambda key: f"{key.web_url()}/issues",
     GITLAB: lambda key: f"{key.web_url()}/-/issues",
     AZURE: lambda key: f"https://{key.host}/{key.owner}/_workitems/",
+    SHORTCUT: lambda key: f"https://{key.host}/{key.owner}/stories",
 }
 
 

@@ -1,0 +1,21 @@
+[
+  {
+    "id": 1,
+    "name": "bug",
+    "color": "#D73A4A",
+    "description": "Something broken",
+    "archived": false
+  },
+  {
+    "id": 2,
+    "name": "needs triage",
+    "color": null,
+    "archived": false
+  },
+  {
+    "id": 3,
+    "name": "old",
+    "color": "#000000",
+    "archived": true
+  }
+]

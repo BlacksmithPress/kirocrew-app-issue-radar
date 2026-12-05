@@ -13,7 +13,7 @@ the open-source personal AI agent.
 ## What it is
 
 Issue Radar adds an **Issue Radar** page to Kiro Crew's sidebar. Connect a
-GitHub, GitLab or Azure DevOps repository and the page shows an overview of what
+GitHub, GitLab or Azure DevOps repository, or a Shortcut workspace, and the page shows an overview of what
 needs attention, a list of issues and pull requests with filters, and the full
 conversation of whichever one you open. Each item gets a short AI summary, and an
 issue gets suggested labels; you can label, assign, close, comment, review and
@@ -118,7 +118,21 @@ You need Kiro Crew 0.15.0 or later, on macOS, Linux or Windows, and the
 command-line tool for the service you connect, signed in on the computer Kiro
 Crew runs on: **GitHub CLI** (`gh auth login`) for GitHub, **GitLab CLI**
 (`glab auth login`) for GitLab, or the **Azure CLI** with its DevOps extension
-(`az login`) for Azure DevOps. The AI summaries and investigations use the same
+(`az login`) for Azure DevOps.
+
+For Shortcut there is no command-line tool; Issue Radar uses an API token:
+
+1. In Shortcut, open **Settings → API Tokens** and create a token.
+2. In Issue Radar choose **Connect repo → Shortcut**, paste the token in the
+   **Shortcut API token** field and choose **Save token**. Issue Radar keeps it
+   in its own data folder, readable only by you and hidden from every agent; it
+   never shows, sends back or logs it.
+3. Tick your workspace
+   (every story) or a team, or paste a link such as
+   `https://app.shortcut.com/<workspace>` or
+   `https://app.shortcut.com/<workspace>/team/<team>`.
+
+The AI summaries and investigations use the same
 AI model your chats use: if ordinary chats work, these work.
 
 ## First run
@@ -168,8 +182,9 @@ repository's **Overview**.
   investigation notes.
 - **What leaves your computer:** Issue Radar reads and writes your repositories
   through `gh`, `glab` or `az`, so those requests go to GitHub, GitLab or Azure
-  DevOps with your own sign-in. An AI summary, a label suggestion or an
-  investigation sends the item's text to the AI model your chats use.
+  DevOps with your own sign-in. A Shortcut connection talks to Shortcut's API
+  (`api.app.shortcut.com`) with the API token you saved. An AI summary, a
+  label suggestion or an investigation sends the item's text to the AI model your chats use.
 - **Turn it off:** **Apps → Library**, open the **⋯** menu on Issue Radar, choose
   **Disable**. Your data is kept.
 - **Remove it:** the same menu, **Uninstall**. **Keep app data** is ticked by
@@ -211,6 +226,14 @@ if an update adds that request, its page shows it until you approve it there, an
 until then such a crew waits rather than acting without you. Your approval-mode policy still
 applies, every grant is recorded in the security log, and turning Issue Radar off
 ends every grant.
+
+**A Shortcut story has no pull requests, and Crews are missing.**
+Shortcut has no pull requests, so **Pull Requests**, PR actions and **Crews**
+are hidden for a Shortcut connection. A story in a **Done**-type workflow state
+shows as closed, anything else as open. **Close** moves a story to the first
+Done state of its workflow; **Reopen** to the first Unstarted one. A workspace
+observer gets a read-only connection. **Investigate** still works: the story's
+description is put in the prompt, because no command-line tool can read it.
 
 **Merge was refused.**
 The service enforces your repository's rules. The page shows the reason (for

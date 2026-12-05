@@ -323,6 +323,10 @@
           "refreshing_issues": "Обновление задач…",
           "search": "Искать {{label}}...",
           "search_2": "Искать {{label}}",
+          "story_few": "{{count}} истории",
+          "story_many": "{{count}} историй",
+          "story_one": "{{count}} история",
+          "story_other": "{{count}} истории",
           "time_since_issue_list_last_fetched_from": "Время с последней загрузки списка задач из {{provider}}",
           "tracked_items_are_project_scoped": "Рабочие элементы принадлежат всему проекту {{project}}, поэтому каждый репозиторий в нём показывает этот же список.",
           "updated": "Обновлено",
@@ -711,6 +715,7 @@
         }
       },
       "connectPanel": {
+        "add_your_shortcut_api_token": "Добавь свой API-токен Shortcut",
         "azure_also_needs_the_devops_extension": "Azure DevOps также требует собственное расширение CLI — установите его один раз командой ниже.",
         "check_again": "проверить снова",
         "cli": "CLI",
@@ -720,6 +725,7 @@
         "details": "Подробности",
         "gitlab_instance": "Экземпляр GitLab",
         "gitlab_instances_unavailable_dashboard_settings_didn_t_load": "Не удалось загрузить настройки панели, поэтому список экземпляров GitLab недоступен.",
+        "https_app_shortcut_com_workspace_team": "https://app.shortcut.com/<workspace>/team/<team>",
         "https_dev_azure_com_org_project_git_repo": "https://dev.azure.com/<org>/<project>/_git/<repo>",
         "https_github_com_owner_repo": "https://github.com/<owner>/<repo>",
         "https_gitlab_com_group_project": "https://gitlab.com/<group>/<project>",
@@ -745,9 +751,14 @@
         "select": "Выбрать {{name}}",
         "selection_cleared_those_projects_are_on_the_previous_instance": "Выбор сброшен: эти проекты находятся на предыдущем экземпляре GitLab.",
         "selection_cleared_those_repos_belong_to_the_previous_provider": "Выбор сброшен: эти репозитории принадлежат предыдущему провайдеру.",
+        "shortcut_reads_with_a_token": "Issue Radar читает Shortcut с помощью API-токена. Создай его в Shortcut в разделе Settings → API Tokens и вставь ниже. Он остаётся на этом компьютере, доступен только тебе и скрыт от агентов.",
+        "shortcut_api_token": "API-токен Shortcut",
+        "save_token": "Сохранить токен",
+        "token_not_saved": "Токен не сохранён.",
         "try_again": "Повторить",
         "you_contributed_to": "Вы участвовали в",
-        "reads_through_cli_session": "Issue Radar читает {{provider}} через твой собственный сеанс <cli/>. Установи <cli/> и войди в него, затем <retry/>."
+        "reads_through_cli_session": "Issue Radar читает {{provider}} через твой собственный сеанс <cli/>. Установи <cli/> и войди в него, затем <retry/>.",
+        "your_workspace_and_its_teams": "Ваше рабочее пространство и его команды"
       },
       "connectRepoModal": {
         "close": "Закрыть",
@@ -798,12 +809,13 @@
           "pull_requests_title": "Пул-реквесты",
           "read_only_here_apply_in_provider": "Только чтение — репозитории {{provider}} нельзя изменить из {{productName}}; внесите изменение в {{provider}}",
           "tracked_items_issues": "Задачи",
+          "tracked_items_stories": "Истории",
           "tracked_items_work_items": "Рабочие элементы"
         }
       },
       "manifest": {
         "configuration_1": "Подключи репозиторий и авторизуй CLI провайдера на хосте шлюза: gh для GitHub, glab для GitLab либо az с расширением Azure DevOps.",
-        "description": "Помощник по разбору задач, который помнит. Просматривай, фильтруй и разбирай задачи GitHub, задачи GitLab и рабочие элементы Azure DevOps с метками, предложенными ИИ, и заметками по разбору каждого элемента — выводы хранятся в локальном журнале, чтобы ничего не приходилось разбирать заново.",
+        "description": "Помощник по разбору задач, который помнит. Просматривай, фильтруй и разбирай задачи GitHub, задачи GitLab, рабочие элементы Azure DevOps и истории Shortcut с метками, предложенными ИИ, и заметками по разбору каждого элемента — выводы хранятся в локальном журнале, чтобы ничего не приходилось разбирать заново.",
         "display_name": "Issue Radar",
         "highlight_1": "ИИ-сводки и предложенные метки для задач и пул-реквестов, каждая с обоснованием",
         "highlight_2": "Заметки по разбору каждой задачи хранятся в локальном журнале, чтобы ничего не разбирать заново",
@@ -813,7 +825,7 @@
         "highlight_6": "Для любой записи нужен доступ triage или push к репозиторию; подключение только для чтения остаётся в режиме подсказок",
         "highlight_7": "Показывает репозитории с твоим недавним вкладом, так что подключение — один клик",
         "highlight_8": "Кэширует задачи, метки и участников локально, обновляя по запросу",
-        "highlight_9": "Работает с GitHub, GitLab и Azure DevOps; на хосте шлюза нужен аутентифицированный CLI того провайдера, который вы подключаете (`gh`, `glab` или `az`) — для установки не требуется CLI какого-то одного провайдера",
+        "highlight_9": "Работает с GitHub, GitLab, Azure DevOps и Shortcut; на хосте шлюза нужен аутентифицированный CLI того провайдера, который вы подключаете (`gh`, `glab` или `az`), а для Shortcut — API-токен, введённый в Issue Radar — для установки не требуется CLI какого-то одного провайдера",
         "page_label": "Issue Radar",
         "use_case_1": "Разбирайте задачи и pull request подключённых провайдеров, сохраняя сводки, предлагаемые метки и историю расследований."
       },
@@ -1374,6 +1386,7 @@
         "clear_filters": "Сбросить фильтры",
         "resize_list": "Изменить размер списка",
         "resize_sidebar": "Изменить размер боковой панели",
+        "select_a_story_to_see_its_details": "Выбери историю, чтобы увидеть подробности.",
         "select_a_work_item_to_see_its_details": "Выберите рабочий элемент, чтобы увидеть подробности.",
         "select_an_issue_to_see_its_details": "Выберите задачу для просмотра подробностей.",
         "selected_change_hidden_by_filters": "Выбранный элемент {{subject}} скрыт активными фильтрами.",

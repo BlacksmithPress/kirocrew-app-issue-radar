@@ -150,6 +150,14 @@ from .http_routes.gitlab_groups import (  # noqa: F401
     _provider_error_response,
     _query_group,
 )
+from .http_routes.shortcut_token import (  # noqa: F401
+    _handle_delete_shortcut_token,
+    _token_change_audited,
+    _token_owner,
+    _token_state,
+    _handle_get_shortcut_token,
+    _handle_put_shortcut_token,
+)
 from .http_routes.investigation import (  # noqa: F401
     _handle_get_investigation,
     _handle_put_investigation,
@@ -853,6 +861,16 @@ def _register_on(app: Any) -> None:
     app.router.add_get("/api/apps/issue-radar/gitlab-hosts", _require_enabled(_handle_gitlab_hosts))
     app.router.add_get("/api/apps/issue-radar/models", _require_enabled(_handle_models))
     app.router.add_get("/api/apps/issue-radar/agents", _require_enabled(_handle_agents))
+    # Shortcut has no CLI: its API token is entered in the Connect panel.
+    app.router.add_get(
+        "/api/apps/issue-radar/shortcut/token", _require_enabled(_handle_get_shortcut_token)
+    )
+    app.router.add_put(
+        "/api/apps/issue-radar/shortcut/token", _require_enabled(_handle_put_shortcut_token)
+    )
+    app.router.add_delete(
+        "/api/apps/issue-radar/shortcut/token", _require_enabled(_handle_delete_shortcut_token)
+    )
 
     # Crews (the worker-agent surface) live in their own module but register HERE,
     # so this function stays the single place that lists this app's routes. The

@@ -318,6 +318,9 @@
           "refreshing_issues": "Atualizando issues…",
           "search": "Pesquisar {{label}}…",
           "search_2": "Pesquisar {{label}}",
+          "story_many": "{{count}} histórias",
+          "story_one": "{{count}} história",
+          "story_other": "{{count}} histórias",
           "time_since_issue_list_last_fetched_from": "Tempo desde a última busca da lista de issues no {{provider}}",
           "tracked_items_are_project_scoped": "Os itens de trabalho pertencem a todo o projeto {{project}}, portanto todos os repositórios mostram esta mesma lista.",
           "updated": "Atualizada",
@@ -687,6 +690,7 @@
         }
       },
       "connectPanel": {
+        "add_your_shortcut_api_token": "Adicione seu token de API do Shortcut",
         "azure_also_needs_the_devops_extension": "O Azure DevOps também precisa da sua própria extensão da CLI, instalada uma vez com o comando abaixo.",
         "check_again": "verificar novamente",
         "cli": "CLI",
@@ -696,6 +700,7 @@
         "details": "Detalhes",
         "gitlab_instance": "Instância do GitLab",
         "gitlab_instances_unavailable_dashboard_settings_didn_t_load": "As configurações do painel não foram carregadas, então não é possível listar as instâncias do GitLab.",
+        "https_app_shortcut_com_workspace_team": "https://app.shortcut.com/<workspace>/team/<team>",
         "https_dev_azure_com_org_project_git_repo": "https://dev.azure.com/<org>/<project>/_git/<repo>",
         "https_github_com_owner_repo": "https://github.com/<owner>/<repo>",
         "https_gitlab_com_group_project": "https://gitlab.com/<group>/<project>",
@@ -719,9 +724,14 @@
         "select": "Selecionar {{name}}",
         "selection_cleared_those_projects_are_on_the_previous_instance": "Seleção limpa: esses projetos estão na instância GitLab anterior.",
         "selection_cleared_those_repos_belong_to_the_previous_provider": "Seleção limpa: esses repositórios pertencem ao provedor anterior.",
+        "shortcut_reads_with_a_token": "O Issue Radar lê o Shortcut com um token de API. Crie um no Shortcut em Settings → API Tokens e cole-o abaixo. Ele fica neste computador, legível só por você e oculto dos agentes.",
+        "shortcut_api_token": "Token de API do Shortcut",
+        "save_token": "Salvar token",
+        "token_not_saved": "O token não foi salvo.",
         "try_again": "Tentar novamente",
         "you_contributed_to": "Você contribuiu para",
-        "reads_through_cli_session": "O Issue Radar lê o {{provider}} por meio da sua própria sessão do <cli/>. Instale o <cli/> e entre nele, depois <retry/>."
+        "reads_through_cli_session": "O Issue Radar lê o {{provider}} por meio da sua própria sessão do <cli/>. Instale o <cli/> e entre nele, depois <retry/>.",
+        "your_workspace_and_its_teams": "Seu workspace e as equipes dele"
       },
       "connectRepoModal": {
         "close": "Fechar",
@@ -771,12 +781,13 @@
           "pull_requests_title": "Pull requests",
           "read_only_here_apply_in_provider": "Somente leitura aqui — repositórios do {{provider}} não podem ser alterados no {{productName}}; aplique a alteração no {{provider}}",
           "tracked_items_issues": "Issues",
+          "tracked_items_stories": "Histórias",
           "tracked_items_work_items": "Itens de trabalho"
         }
       },
       "manifest": {
         "configuration_1": "Conecte um repositório e autentique a CLI do provedor no host do gateway: gh para GitHub, glab para GitLab ou az com a extensão do Azure DevOps.",
-        "description": "Um assistente de triagem de issues com memória. Navegue, filtre e faça a triagem de issues do GitHub, issues do GitLab e work items do Azure DevOps com rótulos sugeridos por IA e notas de investigação por item — com as descobertas guardadas em um registro local, para nada ser investigado duas vezes.",
+        "description": "Um assistente de triagem de issues com memória. Navegue, filtre e faça a triagem de issues do GitHub, issues do GitLab, work items do Azure DevOps e histórias do Shortcut com rótulos sugeridos por IA e notas de investigação por item — com as descobertas guardadas em um registro local, para nada ser investigado duas vezes.",
         "display_name": "Issue Radar",
         "highlight_1": "Resumos e rótulos sugeridos por IA para issues e pull requests, cada um com o raciocínio por trás",
         "highlight_2": "Notas de investigação por issue guardadas em um registro local, para nada ser investigado duas vezes",
@@ -786,7 +797,7 @@
         "highlight_6": "Toda escrita exige acesso de triagem ou de push no repositório; uma conexão somente leitura fica limitada a sugerir",
         "highlight_7": "Mostra os repositórios em que você contribuiu recentemente, para conectar um deles com um clique",
         "highlight_8": "Guarda issues, rótulos e membros em cache local, atualizados quando você pedir",
-        "highlight_9": "Funciona com GitHub, GitLab e Azure DevOps; precisa de uma CLI autenticada do provedor que você conectar (`gh`, `glab` ou `az`) no host do gateway — nenhuma CLI específica é necessária para instalar",
+        "highlight_9": "Funciona com GitHub, GitLab, Azure DevOps e Shortcut; precisa de uma CLI autenticada do provedor que você conectar (`gh`, `glab` ou `az`) no host do gateway, ou para o Shortcut um token de API inserido no Issue Radar — nenhuma CLI específica é necessária para instalar",
         "page_label": "Issue Radar",
         "use_case_1": "Faça a triagem de issues e pull requests entre provedores conectados, preservando resumos, rótulos sugeridos e o histórico de investigação."
       },
@@ -1332,6 +1343,7 @@
         "clear_filters": "Limpar filtros",
         "resize_list": "Redimensionar lista",
         "resize_sidebar": "Redimensionar barra lateral",
+        "select_a_story_to_see_its_details": "Selecione uma história para ver os detalhes.",
         "select_a_work_item_to_see_its_details": "Selecione um item de trabalho para ver os detalhes.",
         "select_an_issue_to_see_its_details": "Selecione uma issue para ver os detalhes.",
         "selected_change_hidden_by_filters": "O item {{subject}} selecionado está oculto pelos filtros ativos.",

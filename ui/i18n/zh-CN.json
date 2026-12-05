@@ -308,6 +308,7 @@
           "refreshing_issues": "正在刷新 issues…",
           "search": "搜索 {{label}}…",
           "search_2": "搜索 {{label}}",
+          "story_other": "{{count}} 个故事",
           "time_since_issue_list_last_fetched_from": "距上次从 {{provider}} 获取 issue 列表的时间",
           "tracked_items_are_project_scoped": "工作项属于整个 {{project}} 项目，因此其中的每个仓库都显示同一个列表。",
           "updated": "更新时间",
@@ -639,6 +640,7 @@
         }
       },
       "connectPanel": {
+        "add_your_shortcut_api_token": "添加你的 Shortcut API 令牌",
         "azure_also_needs_the_devops_extension": "Azure DevOps 还需要其专用的 CLI 扩展，使用下面的命令安装一次即可。",
         "check_again": "重新检查",
         "cli": "CLI",
@@ -648,6 +650,7 @@
         "details": "详情",
         "gitlab_instance": "GitLab 实例",
         "gitlab_instances_unavailable_dashboard_settings_didn_t_load": "未能加载仪表板设置，因此无法列出 GitLab 实例。",
+        "https_app_shortcut_com_workspace_team": "https://app.shortcut.com/<workspace>/team/<team>",
         "https_dev_azure_com_org_project_git_repo": "https://dev.azure.com/<org>/<project>/_git/<repo>",
         "https_github_com_owner_repo": "https://github.com/<owner>/<repo>",
         "https_gitlab_com_group_project": "https://gitlab.com/<group>/<project>",
@@ -667,9 +670,14 @@
         "select": "选择 {{name}}",
         "selection_cleared_those_projects_are_on_the_previous_instance": "已清除选择：这些项目位于之前的 GitLab 实例上。",
         "selection_cleared_those_repos_belong_to_the_previous_provider": "已清除选择：这些仓库属于之前的提供方。",
+        "shortcut_reads_with_a_token": "Issue Radar 使用 API 令牌读取 Shortcut。请在 Shortcut 的 Settings → API Tokens 中创建令牌，并粘贴到下方。令牌保存在这台电脑上，只有你能读取，代理看不到。",
+        "shortcut_api_token": "Shortcut API 令牌",
+        "save_token": "保存令牌",
+        "token_not_saved": "令牌未保存。",
         "try_again": "重试",
         "you_contributed_to": "你参与贡献过",
-        "reads_through_cli_session": "Issue Radar 通过你自己的 <cli/> 会话读取 {{provider}}。请安装并登录 <cli/>，然后<retry/>。"
+        "reads_through_cli_session": "Issue Radar 通过你自己的 <cli/> 会话读取 {{provider}}。请安装并登录 <cli/>，然后<retry/>。",
+        "your_workspace_and_its_teams": "你的工作区及其团队"
       },
       "connectRepoModal": {
         "close": "关闭",
@@ -717,12 +725,13 @@
           "pull_requests_title": "拉取请求",
           "read_only_here_apply_in_provider": "此处为只读 — {{provider}} 仓库无法从 {{productName}} 修改；请在 {{provider}} 中进行更改",
           "tracked_items_issues": "Issues",
+          "tracked_items_stories": "故事",
           "tracked_items_work_items": "工作项"
         }
       },
       "manifest": {
         "configuration_1": "连接仓库，并在网关主机上认证服务商 CLI：GitHub 使用 gh，GitLab 使用 glab，Azure DevOps 使用带扩展的 az。",
-        "description": "一个记得住事的 issue 分类助手。浏览、筛选并分类 GitHub 与 GitLab 的 issue，以及 Azure DevOps 工作项，用 AI 建议标签，为每个条目留调查笔记 — 发现都记在本地账本里，同一件事不会被重复调查。",
+        "description": "一个记得住事的 issue 分类助手。浏览、筛选并分类 GitHub 与 GitLab 的 issue、Azure DevOps 工作项，以及 Shortcut 故事，用 AI 建议标签，为每个条目留调查笔记 — 发现都记在本地账本里，同一件事不会被重复调查。",
         "display_name": "Issue Radar",
         "highlight_1": "为 issue 和拉取请求生成 AI 摘要与建议标签，每条都附上理由",
         "highlight_2": "每个 issue 的调查笔记都存在本地账本里，同一件事不会被重复调查",
@@ -732,7 +741,7 @@
         "highlight_6": "任何写操作都需要仓库的 triage 或 push 权限；只读连接只能给建议",
         "highlight_7": "列出你最近贡献过的仓库，连接一个只需点一下",
         "highlight_8": "在本地缓存 issue、标签和成员，按需刷新",
-        "highlight_9": "支持 GitHub、GitLab 和 Azure DevOps；需要网关主机上有所连接服务商的已认证 CLI（`gh`、`glab` 或 `az`）— 安装时并不要求某一家服务商的 CLI",
+        "highlight_9": "支持 GitHub、GitLab、Azure DevOps 和 Shortcut；需要网关主机上有所连接服务商的已认证 CLI（`gh`、`glab` 或 `az`），Shortcut 则需要在 Issue Radar 中输入 API 令牌 — 安装时并不要求某一家服务商的 CLI",
         "page_label": "Issue Radar",
         "use_case_1": "对已连接服务商中的 issue 和拉取请求进行分类，同时保留摘要、建议标签和调查历史。"
       },
@@ -1248,6 +1257,7 @@
         "clear_filters": "清除筛选",
         "resize_list": "调整列表大小",
         "resize_sidebar": "调整侧边栏大小",
+        "select_a_story_to_see_its_details": "选择一个故事以查看其详情。",
         "select_a_work_item_to_see_its_details": "选择一个工作项以查看详情。",
         "select_an_issue_to_see_its_details": "选择一个 issue 查看其详情。",
         "selected_change_hidden_by_filters": "所选 {{subject}} 已被当前筛选条件隐藏。",

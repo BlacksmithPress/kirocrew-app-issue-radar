@@ -313,6 +313,8 @@
           "refreshing_issues": "ইস্যু রিফ্রেশ হচ্ছে…",
           "search": "{{label}} খোঁজো…",
           "search_2": "{{label}} খোঁজো",
+          "story_one": "{{count}}টি স্টোরি",
+          "story_other": "{{count}}টি স্টোরি",
           "time_since_issue_list_last_fetched_from": "{{provider}} থেকে ইস্যু তালিকা সর্বশেষ আনার পর কত সময় হয়েছে",
           "tracked_items_are_project_scoped": "ওয়ার্ক আইটেমগুলি সম্পূর্ণ {{project}} প্রকল্পের, তাই এর প্রতিটি রিপোজিটরি একই তালিকা দেখায়।",
           "updated": "আপডেট হয়েছে",
@@ -663,6 +665,7 @@
         }
       },
       "connectPanel": {
+        "add_your_shortcut_api_token": "তোমার Shortcut API টোকেন যোগ করো",
         "azure_also_needs_the_devops_extension": "Azure DevOps-এর নিজস্ব CLI এক্সটেনশনও প্রয়োজন, যা নীচের কমান্ড দিয়ে একবার ইনস্টল করুন।",
         "check_again": "আবার পরীক্ষা করুন",
         "cli": "CLI",
@@ -672,6 +675,7 @@
         "details": "বিস্তারিত",
         "gitlab_instance": "GitLab ইনস্ট্যান্স",
         "gitlab_instances_unavailable_dashboard_settings_didn_t_load": "তোমার ড্যাশবোর্ড সেটিংস লোড হয়নি, তাই GitLab ইনস্ট্যান্স তালিকাভুক্ত করা যাচ্ছে না।",
+        "https_app_shortcut_com_workspace_team": "https://app.shortcut.com/<workspace>/team/<team>",
         "https_dev_azure_com_org_project_git_repo": "https://dev.azure.com/<org>/<project>/_git/<repo>",
         "https_github_com_owner_repo": "https://github.com/<owner>/<repo>",
         "https_gitlab_com_group_project": "https://gitlab.com/<group>/<project>",
@@ -693,9 +697,14 @@
         "select": "{{name}} বেছে নাও",
         "selection_cleared_those_projects_are_on_the_previous_instance": "নির্বাচন মুছে ফেলা হয়েছে: সেই প্রজেক্টগুলি আগের GitLab ইনস্ট্যান্সে আছে।",
         "selection_cleared_those_repos_belong_to_the_previous_provider": "নির্বাচন মুছে ফেলা হয়েছে: সেই রিপোজিটরিগুলি আগের প্রোভাইডারের অন্তর্গত।",
+        "shortcut_reads_with_a_token": "Issue Radar একটি API টোকেন দিয়ে Shortcut পড়ে। Shortcut-এ Settings → API Tokens-এ একটি টোকেন বানাও, তারপর নিচে পেস্ট করো। এটি এই কম্পিউটারেই থাকে, শুধু তুমি পড়তে পারো, এজেন্টরা দেখতে পায় না।",
+        "shortcut_api_token": "Shortcut API টোকেন",
+        "save_token": "টোকেন সংরক্ষণ করো",
+        "token_not_saved": "টোকেন সংরক্ষণ হয়নি।",
         "try_again": "আবার চেষ্টা করো",
         "you_contributed_to": "আপনি অবদান রেখেছেন এতে",
-        "reads_through_cli_session": "Issue Radar তোমার নিজের <cli/> সেশনের মাধ্যমে {{provider}} পড়ে। <cli/> ইনস্টল করে সাইন ইন করো, তারপর <retry/>।"
+        "reads_through_cli_session": "Issue Radar তোমার নিজের <cli/> সেশনের মাধ্যমে {{provider}} পড়ে। <cli/> ইনস্টল করে সাইন ইন করো, তারপর <retry/>।",
+        "your_workspace_and_its_teams": "তোমার ওয়ার্কস্পেস ও তার টিমগুলো"
       },
       "connectRepoModal": {
         "close": "বন্ধ করুন",
@@ -744,12 +753,13 @@
           "pull_requests_title": "পুল রিকোয়েস্ট",
           "read_only_here_apply_in_provider": "এখানে শুধু পড়া যায় — {{provider}} রিপোজিটরি {{productName}} থেকে পরিবর্তন করা যায় না; পরিবর্তনটি {{provider}}-এ করুন",
           "tracked_items_issues": "ইস্যু",
+          "tracked_items_stories": "স্টোরি",
           "tracked_items_work_items": "ওয়ার্ক আইটেম"
         }
       },
       "manifest": {
         "configuration_1": "একটি repository সংযুক্ত করে gateway host-এ provider CLI প্রমাণীকরণ করো: GitHub-এর জন্য gh, GitLab-এর জন্য glab, অথবা Azure DevOps extension-সহ az।",
-        "description": "মনে রাখে এমন একটি ইস্যু ট্রায়াজ সহকারী। AI-প্রস্তাবিত লেবেল আর প্রতিটি আইটেমের অনুসন্ধান নোট নিয়ে GitHub ইস্যু, GitLab ইস্যু ও Azure DevOps ওয়ার্ক আইটেম ঘেঁটে দেখো, ছাঁকো ও ট্রায়াজ করো — ফলাফল একটি লোকাল লেজারে রাখা থাকে, তাই একই জিনিস দুবার অনুসন্ধান করতে হয় না।",
+        "description": "মনে রাখে এমন একটি ইস্যু ট্রায়াজ সহকারী। AI-প্রস্তাবিত লেবেল আর প্রতিটি আইটেমের অনুসন্ধান নোট নিয়ে GitHub ইস্যু, GitLab ইস্যু, Azure DevOps ওয়ার্ক আইটেম ও Shortcut স্টোরি ঘেঁটে দেখো, ছাঁকো ও ট্রায়াজ করো — ফলাফল একটি লোকাল লেজারে রাখা থাকে, তাই একই জিনিস দুবার অনুসন্ধান করতে হয় না।",
         "display_name": "Issue Radar",
         "highlight_1": "ইস্যু ও পুল রিকোয়েস্টের জন্য AI সারসংক্ষেপ ও প্রস্তাবিত লেবেল, প্রতিটির সঙ্গে তার যুক্তি",
         "highlight_2": "প্রতি ইস্যুর অনুসন্ধান নোট একটি লোকাল লেজারে রাখা থাকে, তাই একই জিনিস দুবার অনুসন্ধান করতে হয় না",
@@ -759,7 +769,7 @@
         "highlight_6": "প্রতিটি লেখার জন্য রিপোতে triage বা push অ্যাক্সেস দরকার; শুধু-পঠন সংযোগ কেবল প্রস্তাব দিতে পারে",
         "highlight_7": "তুমি সম্প্রতি যেসব রিপোজিটরিতে কাজ করেছ সেগুলো সামনে আনে, তাই যোগ করতে এক ক্লিকই যথেষ্ট",
         "highlight_8": "ইস্যু, লেবেল ও সদস্যদের লোকালে ক্যাশ করে রাখে, দরকারমতো রিফ্রেশ হয়",
-        "highlight_9": "GitHub, GitLab ও Azure DevOps-এর সঙ্গে কাজ করে; গেটওয়ে হোস্টে তুমি যে প্রোভাইডার যুক্ত করছ তার জন্য একটি অথেনটিকেটেড CLI (`gh`, `glab` বা `az`) দরকার — ইনস্টল করতে কোনো নির্দিষ্ট প্রোভাইডারের CLI লাগে না",
+        "highlight_9": "GitHub, GitLab, Azure DevOps ও Shortcut-এর সঙ্গে কাজ করে; গেটওয়ে হোস্টে তুমি যে প্রোভাইডার যুক্ত করছ তার জন্য একটি অথেনটিকেটেড CLI (`gh`, `glab` বা `az`) দরকার, Shortcut-এর জন্য Issue Radar-এ দেওয়া একটি API টোকেন — ইনস্টল করতে কোনো নির্দিষ্ট প্রোভাইডারের CLI লাগে না",
         "page_label": "Issue Radar",
         "use_case_1": "সংযুক্ত provider-এর issue ও pull request triage করুন এবং summary, প্রস্তাবিত label ও investigation history ধরে রাখুন।"
       },
@@ -1290,6 +1300,7 @@
         "clear_filters": "ফিল্টার সাফ করুন",
         "resize_list": "তালিকার আকার বদলান",
         "resize_sidebar": "সাইডবারের আকার বদলান",
+        "select_a_story_to_see_its_details": "বিবরণ দেখতে একটি স্টোরি বেছে নাও।",
         "select_a_work_item_to_see_its_details": "বিশদ দেখতে একটি ওয়ার্ক আইটেম নির্বাচন করুন।",
         "select_an_issue_to_see_its_details": "বিবরণ দেখতে একটি ইস্যু বেছে নিন।",
         "selected_change_hidden_by_filters": "নির্বাচিত {{subject}} সক্রিয় ফিল্টার দ্বারা লুকানো রয়েছে।",

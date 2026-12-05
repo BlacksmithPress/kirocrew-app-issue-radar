@@ -313,6 +313,8 @@
           "refreshing_issues": "Refreshing issues…",
           "search": "Search {{label}}…",
           "search_2": "Search {{label}}",
+          "story_one": "{{count}} story",
+          "story_other": "{{count}} stories",
           "time_since_issue_list_last_fetched_from": "Time since the issue list was last fetched from {{provider}}",
           "tracked_items_are_project_scoped": "Work items belong to the whole {{project}} project, so every repository in it shows this same list.",
           "updated": "Updated",
@@ -663,6 +665,7 @@
         }
       },
       "connectPanel": {
+        "add_your_shortcut_api_token": "Add your Shortcut API token",
         "azure_also_needs_the_devops_extension": "Azure DevOps also needs its own CLI extension, installed once with the command below.",
         "check_again": "check again",
         "cli": "CLI",
@@ -672,6 +675,7 @@
         "details": "Details",
         "gitlab_instance": "GitLab instance",
         "gitlab_instances_unavailable_dashboard_settings_didn_t_load": "Your dashboard settings didn't load, so GitLab instances can't be listed.",
+        "https_app_shortcut_com_workspace_team": "https://app.shortcut.com/<workspace>/team/<team>",
         "https_dev_azure_com_org_project_git_repo": "https://dev.azure.com/<org>/<project>/_git/<repo>",
         "https_github_com_owner_repo": "https://github.com/<owner>/<repo>",
         "https_gitlab_com_group_project": "https://gitlab.com/<group>/<project>",
@@ -693,9 +697,14 @@
         "select": "Select {{name}}",
         "selection_cleared_those_projects_are_on_the_previous_instance": "Selection cleared: those projects are on the previous GitLab instance.",
         "selection_cleared_those_repos_belong_to_the_previous_provider": "Selection cleared: those repos belong to the previous provider.",
+        "shortcut_reads_with_a_token": "Issue Radar reads Shortcut with an API token. Create one in Shortcut under Settings → API Tokens and paste it below. It stays on this computer, readable only by you and hidden from agents.",
+        "shortcut_api_token": "Shortcut API token",
+        "save_token": "Save token",
+        "token_not_saved": "The token was not saved.",
         "try_again": "Try again",
         "you_contributed_to": "You contributed to",
-        "reads_through_cli_session": "Issue Radar reads {{provider}} through your own <cli/> session. Install and sign in to <cli/>, then <retry/>."
+        "reads_through_cli_session": "Issue Radar reads {{provider}} through your own <cli/> session. Install and sign in to <cli/>, then <retry/>.",
+        "your_workspace_and_its_teams": "Your workspace and its teams"
       },
       "connectRepoModal": {
         "close": "Close",
@@ -744,12 +753,13 @@
           "pull_requests_title": "Pull Requests",
           "read_only_here_apply_in_provider": "Read-only here — {{provider}} repositories can't be changed from {{productName}}; apply the change in {{provider}}",
           "tracked_items_issues": "Issues",
+          "tracked_items_stories": "Stories",
           "tracked_items_work_items": "Work Items"
         }
       },
       "manifest": {
         "configuration_1": "Connect a repository and authenticate its provider CLI on the gateway host: gh for GitHub, glab for GitLab, or az with the Azure DevOps extension.",
-        "description": "An issue triage assistant that remembers. Browse, filter, and triage GitHub issues, GitLab issues, and Azure DevOps work items with AI-suggested labels and per-item investigation notes — with findings kept in a local ledger so nothing gets re-investigated.",
+        "description": "An issue triage assistant that remembers. Browse, filter, and triage GitHub issues, GitLab issues, Azure DevOps work items, and Shortcut stories with AI-suggested labels and per-item investigation notes — with findings kept in a local ledger so nothing gets re-investigated.",
         "display_name": "Issue Radar",
         "highlight_1": "AI summaries and suggested labels for issues and pull requests, each with its reasoning",
         "highlight_2": "Per-issue investigation notes kept in a local ledger so nothing gets re-investigated",
@@ -759,7 +769,7 @@
         "highlight_6": "Every write needs triage or push access on the repo; a read-only connection stays suggest-only",
         "highlight_7": "Surfaces repositories you have recently contributed to, so connecting one is a click",
         "highlight_8": "Caches issues, labels, and members locally, refreshed on demand",
-        "highlight_9": "Works with GitHub, GitLab, and Azure DevOps; needs an authenticated CLI for the provider you connect (`gh`, `glab`, or `az`) on the gateway host — no single provider's CLI is required to install",
+        "highlight_9": "Works with GitHub, GitLab, Azure DevOps, and Shortcut; needs an authenticated CLI for the provider you connect (`gh`, `glab`, or `az`) on the gateway host, or for Shortcut an API token you enter in Issue Radar — no single provider's CLI is required to install",
         "page_label": "Issue Radar",
         "use_case_1": "Triage issues and pull requests across connected providers while retaining summaries, suggested labels, and investigation history."
       },
@@ -1290,6 +1300,7 @@
         "clear_filters": "Clear filters",
         "resize_list": "Resize list",
         "resize_sidebar": "Resize sidebar",
+        "select_a_story_to_see_its_details": "Select a story to see its details.",
         "select_a_work_item_to_see_its_details": "Select a work item to see its details.",
         "select_an_issue_to_see_its_details": "Select an issue to see its details.",
         "selected_change_hidden_by_filters": "The selected {{subject}} is hidden by the active filters.",

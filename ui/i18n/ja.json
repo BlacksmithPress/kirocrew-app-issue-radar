@@ -308,6 +308,7 @@
           "refreshing_issues": "Issueを更新中…",
           "search": "{{label}} を検索…",
           "search_2": "{{label}} を検索",
+          "story_other": "{{count}}件のストーリー",
           "time_since_issue_list_last_fetched_from": "Issueリストが最後に {{provider}} から取得されてからの時間",
           "tracked_items_are_project_scoped": "作業項目は {{project}} プロジェクト全体に属するため、その中のどのリポジトリでも同じ一覧が表示されます。",
           "updated": "更新",
@@ -639,6 +640,7 @@
         }
       },
       "connectPanel": {
+        "add_your_shortcut_api_token": "Shortcut API トークンを追加してください",
         "azure_also_needs_the_devops_extension": "Azure DevOps には専用の CLI 拡張機能も必要です。下のコマンドで一度インストールしてください。",
         "check_again": "もう一度確認",
         "cli": "CLI",
@@ -648,6 +650,7 @@
         "details": "詳細",
         "gitlab_instance": "GitLab インスタンス",
         "gitlab_instances_unavailable_dashboard_settings_didn_t_load": "ダッシュボードの設定を読み込めなかったため、GitLab インスタンスを一覧表示できません。",
+        "https_app_shortcut_com_workspace_team": "https://app.shortcut.com/<workspace>/team/<team>",
         "https_dev_azure_com_org_project_git_repo": "https://dev.azure.com/<org>/<project>/_git/<repo>",
         "https_github_com_owner_repo": "https://github.com/<owner>/<repo>",
         "https_gitlab_com_group_project": "https://gitlab.com/<group>/<project>",
@@ -667,9 +670,14 @@
         "select": "{{name}} を選択",
         "selection_cleared_those_projects_are_on_the_previous_instance": "選択を解除しました: これらのプロジェクトは以前の GitLab インスタンスにあります。",
         "selection_cleared_those_repos_belong_to_the_previous_provider": "選択を解除しました: これらのリポジトリは以前のプロバイダーに属しています。",
+        "shortcut_reads_with_a_token": "Issue Radar は API トークンで Shortcut を読み取ります。Shortcut の Settings → API Tokens でトークンを作成し、下に貼り付けてください。トークンはこのコンピューターに保存され、あなただけが読め、エージェントからは見えません。",
+        "shortcut_api_token": "Shortcut API トークン",
+        "save_token": "トークンを保存",
+        "token_not_saved": "トークンは保存されませんでした。",
         "try_again": "再試行",
         "you_contributed_to": "コントリビューションしたリポジトリ:",
-        "reads_through_cli_session": "Issue Radar は、あなた自身の <cli/> セッションを通じて {{provider}} を読み取ります。<cli/> をインストールしてサインインし、<retry/>してください。"
+        "reads_through_cli_session": "Issue Radar は、あなた自身の <cli/> セッションを通じて {{provider}} を読み取ります。<cli/> をインストールしてサインインし、<retry/>してください。",
+        "your_workspace_and_its_teams": "ワークスペースとそのチーム"
       },
       "connectRepoModal": {
         "close": "クローズ",
@@ -717,12 +725,13 @@
           "pull_requests_title": "プルリクエスト",
           "read_only_here_apply_in_provider": "ここでは読み取り専用です — {{provider}} のリポジトリは {{productName}} から変更できません。{{provider}} で変更してください",
           "tracked_items_issues": "Issue",
+          "tracked_items_stories": "ストーリー",
           "tracked_items_work_items": "作業項目"
         }
       },
       "manifest": {
         "configuration_1": "リポジトリを接続し、ゲートウェイホストでプロバイダーの CLI を認証します。GitHub は gh、GitLab は glab、Azure DevOps は拡張機能を追加した az を使用します。",
-        "description": "覚えているIssueトリアージアシスタント。AIが提案するラベルと項目ごとの調査ノートを使用して、GitHub のIssue、GitLab のIssue、Azure DevOps の作業項目をブラウズ、フィルター、トリアージします。ローカル台帳で調査結果を保持するため、何度も調査されることはありません。",
+        "description": "覚えているIssueトリアージアシスタント。AIが提案するラベルと項目ごとの調査ノートを使用して、GitHub のIssue、GitLab のIssue、Azure DevOps の作業項目、Shortcut のストーリーをブラウズ、フィルター、トリアージします。ローカル台帳で調査結果を保持するため、何度も調査されることはありません。",
         "display_name": "Issue Radar",
         "highlight_1": "Issue とプルリクエストのAI要約と推奨ラベル、それぞれの根拠を表示",
         "highlight_2": "Issue ごとの調査ノートをローカル台帳に保持するため、何度も調査されることはありません",
@@ -732,7 +741,7 @@
         "highlight_6": "すべての書き込みはリポジトリへのトリアージまたはプッシュアクセスが必要です。読み取り専用接続は提案のみです",
         "highlight_7": "最近コントリビューションしたリポジトリをサーフェスするため、1つを接続するのはクリックです",
         "highlight_8": "Issue、ラベル、メンバーをローカルにキャッシュし、オンデマンドで更新",
-        "highlight_9": "GitHub、GitLab、Azure DevOps で動作します。接続するプロバイダー用の認証済み CLI（`gh`、`glab`、`az`）がゲートウェイホストに必要です。インストール時に特定のプロバイダーの CLI は不要です",
+        "highlight_9": "GitHub、GitLab、Azure DevOps、Shortcut で動作します。接続するプロバイダー用の認証済み CLI（`gh`、`glab`、`az`）がゲートウェイホストに、Shortcut の場合は Issue Radar に入力する API トークンが必要です。インストール時に特定のプロバイダーの CLI は不要です",
         "page_label": "Issue Radar",
         "use_case_1": "接続済みプロバイダーの Issue とプルリクエストをトリアージしながら、要約、推奨ラベル、調査履歴を保持します。"
       },
@@ -1248,6 +1257,7 @@
         "clear_filters": "フィルターをクリア",
         "resize_list": "リストのサイズを変更",
         "resize_sidebar": "サイドバーのサイズを変更",
+        "select_a_story_to_see_its_details": "ストーリーを選択すると詳細が表示されます。",
         "select_a_work_item_to_see_its_details": "作業項目を選択すると詳細が表示されます。",
         "select_an_issue_to_see_its_details": "詳細を表示する Issue を選択してください。",
         "selected_change_hidden_by_filters": "選択した {{subject}} はアクティブなフィルターによって非表示になっています。",

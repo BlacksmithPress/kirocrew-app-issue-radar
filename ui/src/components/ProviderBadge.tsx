@@ -14,9 +14,10 @@
 import AzureDevopsLogo from '../host/icons/AzureDevopsLogo'
 import GithubLogo from '../host/icons/GithubLogo'
 import GitlabLogo from '../host/icons/GitlabLogo'
+import ShortcutLogo from '../host/icons/ShortcutLogo'
 import { i18nT } from '../host/i18n'
 import { type RepoRef } from '../api'
-import { providerKeyOf, providerTerms } from '../lib/links'
+import { providerKeyOf, providerTerms, SHORTCUT_HOST } from '../lib/links'
 
 /** Brand mark per provider id.
  *
@@ -28,6 +29,7 @@ const LOGO_BY_PROVIDER = {
   github: GithubLogo,
   gitlab: GitlabLogo,
   azure: AzureDevopsLogo,
+  shortcut: ShortcutLogo,
 } as const
 
 /** The provider's brand mark for `repoRef`.
@@ -63,7 +65,7 @@ export function ProviderLogo({
  * Server (the self-hosted product) is a different URL shape the backend does not
  * accept — so without it every Azure row would grow a permanent
  * "dev.azure.com" chip claiming a self-managed instance that cannot exist. */
-const DEFAULT_HOSTS = new Set(['github.com', 'gitlab.com', 'dev.azure.com', ''])
+const DEFAULT_HOSTS = new Set(['github.com', 'gitlab.com', 'dev.azure.com', SHORTCUT_HOST, ''])
 
 /** True when this ref lives on a self-managed instance worth naming.
  *

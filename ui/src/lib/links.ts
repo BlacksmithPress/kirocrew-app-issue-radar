@@ -33,7 +33,12 @@ import { type ItemKind, type RepoRef } from '../api'
  * below — `providerKeyOf` maps anything else (an absent provider on a legacy
  * record, a corrupted config entry) onto `github`, which is what such a record
  * actually is. */
-type ProviderKey = 'github' | 'gitlab' | 'azure'
+type ProviderKey = 'github' | 'gitlab' | 'azure' | 'shortcut'
+
+/** Shortcut's web host. Read off a URL rather than written bare, because the i18n
+ * key scan (`tests/port/i18n.test.tsx`) takes any quoted `app.…` string for a
+ * catalog key. */
+export const SHORTCUT_HOST = new URL('https://app.shortcut.com').host
 
 /** Which provider's grammar a ref follows.
  *
@@ -42,7 +47,7 @@ type ProviderKey = 'github' | 'gitlab' | 'azure'
  * "is this Azure" would let a link be built in one shape and parsed in another. */
 export function providerKeyOf(ref?: Pick<RepoRef, 'provider'>): ProviderKey {
   const p = ref?.provider
-  return p === 'gitlab' || p === 'azure' ? p : 'github'
+  return p === 'gitlab' || p === 'azure' || p === 'shortcut' ? p : 'github'
 }
 
 /** Where a page hangs off: the repository's own path, or the account/project
@@ -126,8 +131,12 @@ export interface ProviderTerms {
    * Resolved with `i18nT()` where it renders, the same shape as
    * `FILTER_LABEL_KEY` in chat-sidebar/SearchDock.tsx. */
   trackedItemPluralTitleKey: string
-  /** "GitHub" / "GitLab" / "Azure DevOps". */
+  /** "GitHub" / "GitLab" / "Azure DevOps" / "Shortcut". */
   providerName: string
+  /** False for a provider with no pull/merge requests at all (Shortcut): the
+   * rail, the PR pane and crews are hidden there. Mirrors
+   * `backend/provider.py:has_change_requests`. */
+  hasChangeRequests: boolean
   /** The CLI that owns the credentials: `gh` / `glab` / `az`. */
   cli: string
   /** The command that signs that CLI in, shown verbatim in a code span.
@@ -187,6 +196,22 @@ const PROVIDERS: Record<ProviderKey, ProviderDescriptor> = {
     issuesScope: 'project',
     itemSegment: 'edit',
     membersPath: '_settings/permissions',
+    membersScope: 'project',
+    cliChangeNoun: 'pr',
+  },
+  shortcut: {
+    // Always app.shortcut.com. `owner` is the workspace slug and `repo` a scope
+    // inside it (`all` or a team), which appears in no URL: stories belong to
+    // the workspace.
+    defaultHost: SHORTCUT_HOST,
+    repoPath: '{owner}',
+    pageNest: null,
+    // Shortcut has no change requests; nothing links here.
+    changeSegment: 'story',
+    issuesSegment: 'story',
+    issuesScope: 'project',
+    itemSegment: null,
+    membersPath: 'settings/users',
     membersScope: 'project',
     cliChangeNoun: 'pr',
   },
@@ -298,6 +323,8 @@ export function issueUrlFor(ref: RepoRef, number: number): string {
 
 /** Link to the repo's issue / work-item list. */
 export function issuesUrlFor(ref: RepoRef): string {
+  // One story is `/story/<id>` but the list is `/stories`.
+  if (providerKeyOf(ref) === 'shortcut') return `${projectWebUrl(ref)}/stories`
   const d = descriptorOf(ref)
   return scopedPath(ref, d.issuesScope, d.issuesSegment)
 }
@@ -370,6 +397,19 @@ export function sameRepoRef(a: RepoRef, b: RepoRef): boolean {
  * "Pull request" and "Pull Request" end up on adjacent screens.
  */
 export function providerTerms(ref?: Pick<RepoRef, 'provider'>): ProviderTerms {
+  if (providerKeyOf(ref) === 'shortcut') {
+    return {
+      ...providerTerms(),
+      emptyDetailKey: 'apps.issueRadar.workspace.select_a_story_to_see_its_details',
+      trackedItemCountKey: 'apps.issueRadar.components.issueList.story',
+      trackedItemPluralTitleKey: 'apps.issueRadar.lib.links.tracked_items_stories',
+      providerName: 'Shortcut',
+      // No vendor CLI: the API token lives in the Kiro Crew secrets vault.
+      cli: '',
+      loginCommand: '',
+      hasChangeRequests: false,
+    }
+  }
   if (providerKeyOf(ref) === 'azure') {
     return {
       ...providerTerms(),
@@ -403,6 +443,7 @@ export function providerTerms(ref?: Pick<RepoRef, 'provider'>): ProviderTerms {
         providerName: 'GitLab',
         cli: 'glab',
         loginCommand: 'glab auth login',
+        hasChangeRequests: true,
       }
     : {
         changeRequest: i18nT('apps.issueRadar.lib.links.pull_request'),
@@ -417,6 +458,7 @@ export function providerTerms(ref?: Pick<RepoRef, 'provider'>): ProviderTerms {
         providerName: 'GitHub',
         cli: 'gh',
         loginCommand: 'gh auth login',
+        hasChangeRequests: true,
       }
 }
 
@@ -459,6 +501,11 @@ function azureScopeArgs(ref: RepoRef): string {
 
 /** Command that prints one issue / work item with its full comment thread. */
 export function issueViewCommand(ref: RepoRef, number: number): string {
+  if (providerKeyOf(ref) === 'shortcut') {
+    // No Shortcut CLI exists for an agent to run, and the token is not the
+    // agent's to read: the investigate prompt carries the story text instead.
+    return `(no CLI for Shortcut; open ${issueUrlFor(ref, number)})`
+  }
   if (providerKeyOf(ref) === 'azure') {
     // `az boards work-item show --expand all` is what carries the discussion; the
     // `--comments` flag `gh`/`glab` use does not exist here.

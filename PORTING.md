@@ -347,6 +347,16 @@ refusal), never run some other way, and `register_routes` names the gap in
     keys (`ctx.chat_slots.get`), so a gh-autofix session's chat link shows as
     "unknown". A usage and liveness read the operator grants an app over another
     program's sessions would close this.
+12. **The Shortcut API token is the app's own file, not a vault secret.** Shortcut
+    has no vendor CLI to hold the credential, and App Kit has no seam that hands an
+    app a secret from the owner's vault (`permissions.secrets` is parsed for the
+    store listing only). So the owner pastes the token in the Connect panel
+    (`PUT /shortcut/token`, owner only, audit-or-deny), and
+    `shortcut_transport.save_token` keeps it owner-only in `<data dir>/secrets/`,
+    which `app.json` declares in `credentialMasks` so every agent sandbox has it
+    masked. No route answers it back. A grant seam modelled on cron script secret
+    grants (the owner approves a named secret for the app) would let it move to the
+    vault.
 
 ## UI
 
