@@ -8473,8 +8473,72 @@ function ts$1(iso) {
 	return isNaN(t) ? 0 : t;
 }
 function OverviewView() {
-	const { issues, sortedRepoLabels, countByLabel, me, openIssues, setSelectedIssue, toggleLabel, toggleAssignedToMe, assignedToMe, refresh, refreshing, issuesLoading, issuesError, needsTriage, isGoodFirstIssue, active } = useIssueRadar();
+	const { issues: listIssues, repoLabels, stateFilter, setStateFilter, refreshPrefs, me, openIssues, setSelectedIssue, toggleLabel, toggleAssignedToMe, assignedToMe, refresh: refreshList, refreshing: listRefreshing, issuesLoading: listLoading, issuesError: listError, needsTriage, isGoodFirstIssue, active } = useIssueRadar();
 	const terms = providerTerms(active);
+	const readsOwnList = stateFilter !== "open";
+	const qc = useQueryClient();
+	const scopeKey = repoScopeKey(active);
+	const openKey = [
+		"issue-radar",
+		"issues",
+		scopeKey,
+		"open"
+	];
+	const openQuery = useQuery({
+		queryKey: openKey,
+		queryFn: () => issueRadarApi.issues(active, {
+			state: "open",
+			poll: qc.getQueryData(openKey) !== void 0
+		}),
+		enabled: readsOwnList,
+		refetchInterval: refreshPrefs.listPollMs,
+		refetchIntervalInBackground: refreshPrefs.pollInBackground,
+		staleTime: refreshPrefs.staleTimeMs
+	});
+	const openRefresh = useMutation({
+		mutationFn: async ({ repo }) => {
+			const [iss, lab] = await Promise.all([issueRadarApi.issues(repo, {
+				refresh: true,
+				state: "open"
+			}), issueRadarApi.labels(repo, { refresh: true })]);
+			return {
+				iss,
+				lab
+			};
+		},
+		onSuccess: ({ iss, lab }, { scope }) => {
+			qc.setQueryData([
+				"issue-radar",
+				"issues",
+				scope,
+				"open"
+			], iss);
+			qc.setQueryData([
+				"issue-radar",
+				"labels",
+				scope
+			], lab);
+			qc.invalidateQueries({ queryKey: [
+				"issue-radar",
+				"members",
+				scope
+			] });
+		}
+	});
+	const resetOpenRefresh = openRefresh.reset;
+	useEffect(() => {
+		resetOpenRefresh();
+	}, [scopeKey, resetOpenRefresh]);
+	const ownIssues = useMemo(() => asArray(openQuery.data?.issues), [openQuery.data]);
+	const issues = readsOwnList ? ownIssues : listIssues;
+	const issuesLoading = readsOwnList ? openQuery.isLoading : listLoading;
+	const refreshError = openQuery.dataUpdatedAt > openRefresh.submittedAt ? null : openRefresh.error;
+	const issuesError = readsOwnList ? openQuery.error ?? refreshError : listError;
+	const refresh = readsOwnList ? () => openRefresh.mutate({
+		repo: active,
+		scope: scopeKey
+	}) : refreshList;
+	const refreshing = readsOwnList ? openRefresh.isPending : listRefreshing;
 	const stats = useMemo(() => {
 		let untriaged = 0, unanswered = 0, unassigned = 0, stale = 0, fresh = 0, mine = 0;
 		const ageBuckets = [
@@ -8551,16 +8615,27 @@ function OverviewView() {
 		}
 	];
 	const needsAttention = useMemo(() => issues.filter((i) => needsTriage(i) || i.comments === 0).sort((a, b) => ts$1(b.created_at) - ts$1(a.created_at)).slice(0, 9), [issues, needsTriage]);
-	const topLabels = useMemo(() => sortedRepoLabels.map((l) => ({
-		...l,
-		count: countByLabel.get(l.name) ?? 0
-	})).filter((l) => l.count > 0).slice(0, 8), [sortedRepoLabels, countByLabel]);
+	const topLabels = useMemo(() => {
+		const countByLabel = /* @__PURE__ */ new Map();
+		for (const i of issues) for (const name of i.labels) countByLabel.set(name, (countByLabel.get(name) ?? 0) + 1);
+		return repoLabels.map((l) => ({
+			...l,
+			count: countByLabel.get(l.name) ?? 0
+		})).filter((l) => l.count > 0).sort((a, b) => b.count - a.count).slice(0, 8);
+	}, [repoLabels, issues]);
 	const maxLabel = topLabels[0]?.count ?? 1;
 	const recentlyUpdated = useMemo(() => [...issues].sort((a, b) => ts$1(b.updated_at) - ts$1(a.updated_at)).slice(0, 6), [issues]);
 	const hotspots = useMemo(() => [...issues].sort((a, b) => b.comments - a.comments || (b.thumbs_up ?? 0) - (a.thumbs_up ?? 0)).slice(0, 6), [issues]);
+	const showOpen = () => {
+		if (readsOwnList) setStateFilter("open");
+	};
+	const openList = () => {
+		showOpen();
+		openIssues();
+	};
 	const openDetail = (n) => {
 		setSelectedIssue(n);
-		openIssues();
+		openList();
 	};
 	if (issuesLoading && open === 0) return /* @__PURE__ */ jsx("div", {
 		className: "h-full flex items-center justify-center text-muted text-[14px]",
@@ -8591,7 +8666,10 @@ function OverviewView() {
 			/* @__PURE__ */ jsxs("div", {
 				className: "flex items-start gap-3",
 				children: [me ? /* @__PURE__ */ jsxs("button", {
-					onClick: toggleAssignedToMe,
+					onClick: () => {
+						showOpen();
+						toggleAssignedToMe();
+					},
 					className: `flex-1 text-left rounded-xl border bg-bg-elevated shadow-sm p-4 flex items-center gap-4 cursor-pointer transition-colors ${assignedToMe ? "border-accent" : "border-border hover:border-border-strong"}`,
 					children: [/* @__PURE__ */ jsx("div", {
 						className: "text-[26px] font-bold text-accent leading-none tabular-nums",
@@ -8624,7 +8702,7 @@ function OverviewView() {
 			/* @__PURE__ */ jsx("div", {
 				className: "grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3",
 				children: tiles.map((t) => /* @__PURE__ */ jsxs("button", {
-					onClick: openIssues,
+					onClick: openList,
 					className: "text-left rounded-xl border border-border bg-bg-elevated shadow-sm p-4 hover:border-border-strong cursor-pointer transition-colors",
 					children: [
 						/* @__PURE__ */ jsx("div", {
@@ -8708,7 +8786,10 @@ function OverviewView() {
 						children: /* @__PURE__ */ jsx("div", {
 							className: "flex flex-col gap-2.5",
 							children: topLabels.map((l) => /* @__PURE__ */ jsxs("button", {
-								onClick: () => toggleLabel(l.name),
+								onClick: () => {
+									showOpen();
+									toggleLabel(l.name);
+								},
 								"aria-label": i18nT("apps.issueRadar.views.overviewView.filter_by_label", { name: l.name }),
 								className: "text-left cursor-pointer",
 								children: [/* @__PURE__ */ jsxs("div", {
