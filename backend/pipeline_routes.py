@@ -22,10 +22,10 @@ from typing import Any, Awaitable, Callable
 
 from aiohttp import web
 
-from ._host import is_app_enabled
-
+from . import _host
 from . import pipeline_fold as fold
 from . import provider, store
+from ._host import is_app_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -44,8 +44,9 @@ Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 def _require_enabled(handler: Handler) -> Handler:
     """Deny requests while the app is disabled.
 
-    ``is_app_enabled`` reads installed.json synchronously, so it runs off the
-    event loop.
+    ``is_app_enabled`` (``ctx.lifecycle.is_enabled``) reads the app's install record
+    synchronously, so it runs off the event loop; a gateway that cannot say reads
+    as disabled.
     """
 
     @wraps(handler)
@@ -293,7 +294,10 @@ async def _handle_item_sessions(request: web.Request) -> web.StreamResponse:
     queue entry's ``previous_slots``. That is not a refinement: on the real trail
     one retried item reads 187 credits from its current slot alone against 4059
     across all three, so reporting only the live session would understate the
-    expensive items by an order of magnitude.
+    expensive items by an order of magnitude. Each slot's turns come from the
+    gateway's ``GET /api/usage/turns`` with this app's token
+    (``fold.read_slot_usage``), which answers only this app's own rows; a usage
+    read the gateway does not answer is a 503, never a partial total.
 
     ``owner``/``repo`` are REQUIRED and select which repository's queue shard the
     slots come from. They matter most here of anywhere: issue numbers are
@@ -313,9 +317,12 @@ async def _handle_item_sessions(request: web.Request) -> web.StreamResponse:
     if unconnected is not None:
         return unconnected
     try:
-        rows = await asyncio.to_thread(fold.list_item_sessions, int(raw), repo=_repo_key(*scope))
+        slots = await asyncio.to_thread(fold.item_slots, int(raw), repo=_repo_key(*scope))
+        usage = await fold.read_slot_usage(list(slots))
     except fold.QueueMigrationPending as exc:
         return web.json_response({"error": str(exc), "code": "queue_migration_pending"}, status=503)
+    except fold.UsageUnavailable as exc:
+        return web.json_response({"error": str(exc), "code": "unreadable"}, status=503)
     except fold.FoldError as exc:
         return web.json_response({"error": str(exc), "code": "bad_item"}, status=400)
     except OSError:
@@ -324,6 +331,7 @@ async def _handle_item_sessions(request: web.Request) -> web.StreamResponse:
             {"error": "a pipeline data source could not be read", "code": "unreadable"},
             status=503,
         )
+    rows = fold.session_rows(slots, usage)
     payload: dict[str, Any] = {
         "number": int(raw),
         "count": len(rows),
@@ -345,23 +353,34 @@ async def _handle_live_slots(request: web.Request) -> web.Response:
 
     The sessions table links a session's key to the chat page only while the slot
     still exists. The built-in page asked the dashboard's own slot list
-    (``GET /api/chat/slots``), which is outside an installed app's API grant, so
-    this answers the same question for the keys the caller already holds -- read
-    from the gateway state every route handler reaches (``request.app["state"]``),
-    never written. No state on the application answers "unknown" (503), which the
-    table renders as such rather than as retired.
+    (``GET /api/chat/slots``), which is outside an installed app's API grant, and
+    the one public seam that answers "is this slot live" (``ctx.chat_slots.get``)
+    answers only for this app's own slot keys. So the route answers when every key
+    asked is one of this app's; for any other key, or with no seam or no dashboard
+    state, it answers "unknown" (503), which the table renders as such rather than
+    as retired. Never written.
     """
     keys = [k for k in request.query.getall("key", []) if isinstance(k, str) and k]
     if len(keys) > LIVE_SLOTS_MAX_KEYS:
         return _bad_request(f"at most {LIVE_SLOTS_MAX_KEYS} keys", "too_many_keys")
-    state = request.app.get("state")
-    slots = getattr(state, "_slots", None)
-    if not isinstance(slots, dict):
-        return web.json_response(
-            {"error": "the gateway's session list is unavailable", "code": "unavailable"},
-            status=503,
-        )
-    live = [key for key in dict.fromkeys(keys) if key in slots]
+    unavailable = web.json_response(
+        {"error": "the gateway's session list is unavailable", "code": "unavailable"},
+        status=503,
+    )
+    seam = _host.chat_slots()
+    state = _host.dashboard_state(request)
+    if seam is None or state is None:
+        return unavailable
+    live: list[str] = []
+    try:
+        for key in dict.fromkeys(keys):
+            if not seam.is_own_key(key):
+                return unavailable
+            if seam.get(state, key) is not None:
+                live.append(key)
+    except Exception:  # noqa: BLE001 - an unanswerable read is "unknown", never "retired"
+        logger.warning("pipeline live-slot read failed", exc_info=True)
+        return unavailable
     return web.json_response({"live": live})
 
 

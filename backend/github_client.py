@@ -21,13 +21,19 @@ import sys as _sys
 from typing import TYPE_CHECKING
 
 from . import _facade_mirror
-from ._host import github_runner
 
 # Bound here as well: ``__all__`` names the two error classes, and a test patches
 # ``probe_open_list`` with ``**kwargs``, which a mirrored facade must treat as create=True.
 from .errors import PrSearchError  # noqa: F401
 from .errors import RepoUrlError  # noqa: F401
 from .github_client_repo_reads import probe_open_list  # noqa: F401
+
+# Owner/repo URL parsing lives in ``github_repo_url``; re-exported here because
+# this module is its long-standing import location (~26 internal call sites,
+# routes.py, provider.py, and the tests all reach it as
+# ``github_client.parse_github_repo_url``). It raises ``errors.RepoUrlError``, so
+# existing ``except`` clauses keep catching it.
+from .github_repo_url import parse_github_repo_url  # noqa: F401
 
 # This module is the facade of Issue Radar's GitHub client, and every name is reached through it
 # as ``backend.github_client.<name>``: a read is served by the
@@ -54,14 +60,6 @@ __all__ = [
 ]
 
 logger = logging.getLogger(__name__)
-
-
-# Owner/repo URL parsing lives in the shared runner; re-exported here because
-# this module is its long-standing import location (~26 internal call sites,
-# routes.py, provider.py, and the tests all reach it as
-# ``github_client.parse_github_repo_url``). ``errors.RepoUrlError`` is an alias
-# of the runner's class, so existing ``except`` clauses keep catching it.
-parse_github_repo_url = github_runner.parse_github_repo_url
 
 
 #: Owner modules, lowest layer first: the first holder of a name answers its reads.
@@ -101,7 +99,6 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
     )
     from .github_client_cli import (  # noqa: F401
         _GH_AUTH_MARKERS,
-        _GH_OVERRIDE_ENV,
         GH_PAGINATE_TIMEOUT_SEC,
         GH_TIMEOUT_SEC,
         GhCliError,
@@ -109,7 +106,6 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         GhMergeRefusedError,
         GhPermissionError,
         GhSetupError,
-        _gh_bin,
         _gh_run,
         _raise_if_auth_failure,
         _run_gh_api,

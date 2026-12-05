@@ -17,6 +17,9 @@
   gateway's: the host's own scrubber and audit sink, an owner gate with the
   host's predicate, and a data directory under the test's data home. A test
   that models a gateway without one of them replaces it.
+* Credential redaction is published ON for every test, as Kiro Crew's own floor
+  does (``_published_redaction_verdict_on``): the owner's setting defaults to off
+  since Kiro Crew #37408, and the suites assert what the redacting seams remove.
 """
 
 from __future__ import annotations
@@ -135,6 +138,16 @@ def _isolated_home(tmp_path: Path, _floor_monkeypatch: pytest.MonkeyPatch):
     _floor_monkeypatch.setenv("KIROCREW_WORKSPACE", str(tmp_path / "kirocrew-workspace"))
     yield home
     _retire_crew_log_workers()
+
+
+@pytest.fixture(autouse=True)
+def _published_redaction_on():
+    """Every test starts and ends with credential redaction published ON."""
+    from kiro_crew import redaction_seams
+
+    redaction_seams.publish(False)
+    yield
+    redaction_seams.publish(False)
 
 
 @pytest.fixture(autouse=True)

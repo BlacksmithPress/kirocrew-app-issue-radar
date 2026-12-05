@@ -1,9 +1,10 @@
 """Supervision of running crews: every path that decides whether a crew takes another turn.
 
 Trust reconciliation against a stop that lands at the same time, the signal wake,
-the per-cycle watchdog, the slot-close and app-disable hooks, and the revocation of
-a crew's execution and grants. Callers reach every name here through
-:mod:`backend.crew_runtime`.
+the per-cycle watchdog, the slot-close hooks, the app's shutdown stop, and the
+revocation of a crew's execution and grants. Slots, loops and trust go through
+``ctx.chat_slots`` (:mod:`backend.crew_slots`), grants through the worker
+auto-approve seam. Callers reach every name here through :mod:`backend.crew_runtime`.
 """
 
 from __future__ import annotations
@@ -14,22 +15,18 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from ._host import teardown
 from ._host import is_app_enabled
-from ._host import register_slot_close_hook, register_slot_close_undo_hook
-from ._host import CONSECUTIVE_FAILURE_REASON, SESSION_START_FAILURE_REASON
 
-from . import crew_model, crew_store, provider, store
-from .crew_runtime_prompt import compose_turn_prompt_async
+from . import crew_model, crew_slots, crew_store, provider, store
+from .crew_runtime_prompt import BRIEF_SENTINEL, compose_turn_prompt_async
 from .crew_runtime_session import (
     APP_NAME,
-    _autonudge_instance,
-    _call_if_present,
     _current_crew,
     _record_model_hold,
     _rehydrate,
     _slot_key,
     _turn_model_items,
+    arm_crew_loop,
     dispatch_crew_turn,
     ensure_crew_session,
     is_live,
@@ -42,32 +39,36 @@ from .crew_runtime_session import (
 logger = logging.getLogger("kirocrew.app.issue-radar")
 
 
-#: Every crew's slot key starts with this. It is what identifies a crew session in
-#: the gateway's slot registry when no crew RECORD is available to ask — which is
-#: the case in :func:`revoke_crew_grants`, whose job includes catching a session
-#: whose record is already gone.
-_CREW_SLOT_PREFIX = "crew-"
-
-
 def _is_crew_slot_key(key: str) -> bool:
     """Whether *key* names a CREW session, by id shape and not by prefix alone.
 
-    The prefix on its own is a claim about a namespace this app does not own: a
-    person may name an ordinary chat tab ``crew-notes``, and the app has no right
-    to touch that tab's auto-nudge loop just because the string starts the same
-    way. Validating the SUFFIX against the store's own id grammar is the same rule
-    the record enumerator already follows (``is_crew_id(path.stem)`` rather than
-    excluding known sibling filenames), applied to the one identifier that arrives
-    from the slot registry instead of from disk.
-
-    Where a slot object is in hand, ``_app == APP_NAME`` is the stronger check and
-    is used in addition; a nudge LOOP carries no owning app, so this grammar is
-    the only thing standing between "disable Issue Radar" and silently stopping an
-    unrelated monitoring loop the user set up by hand.
+    A crew slot is ``issue-radar-<id>``, or ``crew-<id>`` for a crew the built-in
+    created. The prefix on its own is a claim about a namespace: validating the SUFFIX
+    against the store's own id grammar is the same rule the record enumerator follows
+    (``is_crew_id(path.stem)``), applied to the one identifier that arrives from the
+    slot registry instead of from disk. ``ctx.chat_slots`` lists only this app's own
+    slots and loops, so this narrows what the seam already scoped.
     """
-    if not str(key).startswith(_CREW_SLOT_PREFIX):
+    return crew_store.is_crew_id(crew_slots.crew_id_from_key(key))
+
+
+def _revoke_trust(state: Any, slot: Any) -> bool:
+    """Take a person's interactive trust off the crew's *slot* (``ctx.chat_slots.revoke_trust``).
+
+    Only removes, and is recorded by the gateway when it took a held trust away.
+    Whether the slot held it. Never raises: a refusal (a slot bound to a session that
+    is not its own) leaves the slot as it is, and the watchdog asks again next pass.
+    """
+    seam = crew_slots.chat_slots()
+    if seam is None:
         return False
-    return crew_store.is_crew_id(str(key)[len(_CREW_SLOT_PREFIX) :])
+    try:
+        return bool(seam.revoke_trust(state, slot))
+    except Exception:  # noqa: BLE001 - a revocation must not break the stop around it
+        logger.warning(
+            "issue-radar: could not revoke trust on %s", getattr(slot, "key", "?"), exc_info=True
+        )
+        return False
 
 
 async def revoke_crew_execution(state: Any, crew: dict[str, Any], reason: str = "") -> bool:
@@ -75,9 +76,9 @@ async def revoke_crew_execution(state: Any, crew: dict[str, Any], reason: str = 
 
     The inverse of :func:`sync_trust` plus the loop, and it exists as ONE function
     because stopping a crew means clearing two grants that the crew RECORD does not
-    express: the autonudge loop is a live timer owned by another service, and
-    ``slot._trust_scope`` plus its ``SafetyOverride`` grant are in-memory. Writing
-    ``enabled``/``paused_reason``/``retired_at`` changes neither of them.
+    express: the autonudge loop is a live timer owned by another service, and the
+    slot's scoped grant is in-memory. Writing ``enabled``/``paused_reason``/
+    ``retired_at`` changes neither of them.
 
     That gap is a real window, not a tidiness point. Until something revokes, an
     idle timer that fires runs one more turn — auto-approved and unattended — on a
@@ -95,7 +96,7 @@ async def revoke_crew_execution(state: Any, crew: dict[str, Any], reason: str = 
     """
     _note_revocation(str(crew.get("id") or ""))
     slot_key = _slot_key(crew)
-    slot = state.get_slot(slot_key) if hasattr(state, "get_slot") else None
+    slot = crew_slots.live_slot(state, slot_key)
     # The seam probes the grant without expiring it, so no ``scope_expired`` SEL
     # event is forged for a grant this call is about to revoke anyway.
     revoked = release_grant(str(crew.get("id") or ""), slot)
@@ -103,21 +104,18 @@ async def revoke_crew_execution(state: Any, crew: dict[str, Any], reason: str = 
         if release_slot_grant(slot):
             revoked = True
         # Also clear an interactive grant a human may have clicked onto this slot.
-        # "Stop this crew" has to mean stopped, and unlike :func:`sync_trust` — which
-        # runs unprompted every cycle and so must leave a human's choice alone — this
+        # "Stop this crew" has to mean stopped, and unlike :func:`sync_trust` (which
+        # runs unprompted every cycle and so must leave a human's choice alone) this
         # runs only because a human or the watchdog decided the crew must not run.
-        if getattr(slot, "_trust", False):
-            from ._host import revoke_slot_trust
-
-            revoke_slot_trust(state, slot)
+        if _revoke_trust(state, slot):
             revoked = True
-    svc = _autonudge_instance() if _autonudge_instance is not None else None
-    if svc is not None:
+    nudges = crew_slots.nudges(state)
+    if nudges is not None:
         try:
-            loop = svc.get_by_slot(slot_key)
+            loop = nudges.get_by_slot(slot_key)
             if loop is not None and loop.active:
-                await svc.update(loop.id, active=False)
-                revoked = True
+                if await nudges.update(str(loop.id), active=False) is not None:
+                    revoked = True
         except Exception:  # pragma: no cover - cleanup must not raise
             logger.warning(
                 "issue-radar crew %s: could not deactivate its loop (%s)",
@@ -279,7 +277,7 @@ async def wake_crew(
             # Live, but the record may still have downgraded ``unattended``. Look the
             # slot up rather than carry it out of the body: this must run on every
             # exit, including the ones that never resolved a slot at all.
-            slot = state.get_slot(_slot_key(current)) if hasattr(state, "get_slot") else None
+            slot = crew_slots.live_slot(state, _slot_key(current))
             if slot is not None:
                 await _reconcile_trust(state, slot, current)
 
@@ -298,8 +296,8 @@ async def _wake_crew_body(
     Two writes, both needed. The armed loop's message is refreshed so an idle-timer
     fire that lands later carries the CURRENT snapshot instead of the one composed
     at launch; and the prompt is dispatched immediately, because the whole point of
-    the sweep is that the crew does not wait out an idle gap after CI turns red.
-    ``enqueue_or_run_prompt`` queues instead of racing when the crew is mid-turn.
+    the sweep is that the crew does not wait out an idle gap after CI turns red. A
+    crew mid-turn drops the wake rather than queueing it.
 
     The ``crew`` argument is the sweep's snapshot and a pause writes only to the
     store, so liveness is re-read from the store before the grant and again before
@@ -309,9 +307,9 @@ async def _wake_crew_body(
     Called only through :func:`wake_crew`, whose ``finally`` is what makes those
     checks cover the paths this function returns on without reaching the dispatch.
     """
-    slot = state.get_slot(_slot_key(crew))
+    slot = crew_slots.live_slot(state, _slot_key(crew))
     if slot is None:
-        slot = await _rehydrate(state, str(crew.get("slot_key") or ""))
+        slot = await _rehydrate(state, _slot_key(crew))
     if slot is None:
         logger.info(
             "issue-radar crew %s: no session to wake (%s)", crew.get("id"), reason or "signal"
@@ -330,19 +328,12 @@ async def _wake_crew_body(
         return False
     crew = at_grant
     await _reconcile_trust(state, slot, crew)
-    prompt = await compose_turn_prompt_async(slot, owner, repo, crew, root, key)
-    svc = _autonudge_instance() if _autonudge_instance is not None else None
-    if svc is not None:
-        loop = svc.get_by_slot(slot.key)
-        if loop is not None:
-            try:
-                await svc.update(loop.id, message=prompt)
-            except Exception:  # pragma: no cover - refresh is best-effort
-                logger.debug("issue-radar: nudge refresh failed", exc_info=True)
+    prompt = await compose_turn_prompt_async(state, slot, owner, repo, crew, root, key)
+    await _drop_brief_from_loop(state, slot, owner, repo, crew, root, key, prompt)
     # Read here, BEFORE the dispatch-time re-read below, so that re-read stays the
     # last await before the turn. The model is chosen from it synchronously there.
-    turn_items = await _turn_model_items(slot, owner, repo, crew, root)
-    if getattr(slot, "running", False):
+    turn_items = await _turn_model_items(state, slot, owner, repo, crew, root)
+    if crew_slots.is_running(state, slot):
         # DROPPED, not queued — the same call autonudge's own fire path makes, and
         # for a stronger reason here: a queued prompt can carry the whole brief, so
         # a crew that stayed busy across three sweeps would come back to three
@@ -387,7 +378,7 @@ async def _wake_crew_body(
     # queued prompt: a queued wake would run outside the consumption bookkeeping
     # that a carried mention ask relies on, and the sweep would ask it again.
     # Nothing awaits from here to the dispatch, so the check holds there.
-    if getattr(slot, "running", False):
+    if crew_slots.is_running(state, slot):
         logger.info("issue-radar crew %s: mid-turn at dispatch, wake dropped", crew.get("id"))
         return False
     # The model this turn runs on, from the ledger read above and the record just
@@ -397,7 +388,6 @@ async def _wake_crew_body(
         crew_model.apply_turn_model(state, slot, at_dispatch, turn_items)
     tagged = f"[crew wake: {reason}]\n{prompt}" if reason else prompt
     started = dispatch_crew_turn(state, slot, tagged)
-    _call_if_present(state, "push_slots_update")
     # A hand pick the switch just saw goes on the record, as the watchdog pass
     # does, so the crew page (which shows only a recorded hold) can offer the way
     # out. After the dispatch, so nothing awaits between the switch and the turn.
@@ -408,9 +398,44 @@ async def _wake_crew_body(
         "issue-radar crew %s woken (%s): turn %s",
         crew.get("id"),
         reason or "signal",
-        "started" if started else "queued",
+        "started" if started else "not started",
     )
     return bool(started)
+
+
+async def _drop_brief_from_loop(
+    state: Any,
+    slot: Any,
+    owner: str,
+    repo: str,
+    crew: dict[str, Any],
+    root: Path | None,
+    key: provider.RepoKey | None,
+    prompt: str,
+) -> None:
+    """Re-arm the crew's loop when its stored message still carries a brief the session holds.
+
+    An idle-timer fire sends the loop's stored message, composed when the loop was
+    armed. At launch the session has no brief, so that message carries the whole
+    brief, and once the session holds it every idle fire would send it again: the
+    cost the presence check exists to avoid. ``ctx.chat_slots`` offers no update of a
+    loop's message, so the loop is armed again with *prompt*, replacing the one
+    there. Only for that case: a re-arm is a fresh loop (its failure count starts
+    over), so a wake that only moved the snapshot leaves the loop alone, and the
+    idle turn reads the ledger itself at the top of each turn.
+    """
+    if BRIEF_SENTINEL in prompt:
+        return
+    nudges = crew_slots.nudges(state)
+    loop = nudges.get_by_slot(str(slot.key)) if nudges is not None else None
+    if loop is None or not getattr(loop, "active", False):
+        return
+    if BRIEF_SENTINEL not in str(getattr(loop, "message", "") or ""):
+        return
+    try:
+        await arm_crew_loop(state, slot, owner, repo, crew, root, key, prompt=prompt)
+    except Exception:  # pragma: no cover - refresh is best-effort
+        logger.debug("issue-radar: nudge refresh failed", exc_info=True)
 
 
 # ── the watchdog (one pass per poll cycle) ──────────────────────────────────
@@ -431,9 +456,10 @@ async def _on_slot_closed(slot_key: str, root: Path | None = None) -> None:
     away, the roster already shows ``paused_reason``, and the existing pause route
     already resumes it. An autonomous worker that stops has to SAY it stopped.
 
-    Reached only from a deliberate ✕ (see ``apps.teardown.notify_slot_closed``),
-    never from idle archival — so this cannot mistake a crew that was merely quiet
-    for one the user asked to stop.
+    Reached only from a deliberate close of the tab (or ``ctx.chat_slots.archive``),
+    through the close hook ``ctx.chat_slots.set_close_hooks`` registers, never from
+    idle archival, so this cannot mistake a crew that was merely quiet for one the
+    user asked to stop. A hook that raises fails the close, so the tab stays.
     """
     found = await asyncio.to_thread(_crew_for_slot_key, slot_key, root)
     if found is None:
@@ -513,7 +539,7 @@ def _crew_for_slot_key(
             if not owner or not repo:
                 continue
             for crew in crew_store.list_crews(owner, repo, root=scope, include_retired=True):
-                if str(crew.get("slot_key") or "") == slot_key:
+                if crew_store.crew_slot_key(crew) == slot_key:
                     # The SCOPE comes back too: the pause has to be written where
                     # the crew actually lives. Writing it under the hook's own root
                     # would file the pause in a different provider's store and leave
@@ -549,68 +575,45 @@ def _lookup_scopes(root: Path | None) -> list[Path | None]:
 
 
 def install_slot_close_hook(root: Path | None = None) -> None:
-    """Register the dismissal hook. Idempotent; safe to call every cycle.
+    """Register the dismissal hook and its undo. Idempotent; safe to call every cycle.
 
-    Called from the watchdog rather than once at import, for the same reason the
-    watchdog re-establishes trust: the registry is process memory, so a gateway
-    restart empties it and a one-shot registration would leave the ✕ silently
-    ignored for the rest of that process's life.
+    ``ctx.chat_slots.set_close_hooks``, which calls the pair only for a slot stamped
+    with this app's name. Called from the watcher and the watchdog rather than once at
+    import, for the same reason the watchdog re-establishes trust: the registry is
+    process memory, so a gateway restart empties it and a one-shot registration would
+    leave the close silently ignored for the rest of that process's life. Registered
+    TOGETHER, never separately: the pause is only safe to take because it can be taken
+    back, so a process that can pause but not resume is the half-applied state the
+    pair exists to avoid.
     """
-    register_slot_close_hook(APP_NAME, partial(_on_slot_closed, root=root))
-    # Registered TOGETHER with the close hook, never separately: the pause is only
-    # safe to take because it can be taken back, so a process that can pause but
-    # not resume is the half-applied state this pair exists to avoid.
-    register_slot_close_undo_hook(APP_NAME, partial(_on_slot_close_undone, root=root))
+    seam = crew_slots.chat_slots()
+    if seam is None:
+        return
+    seam.set_close_hooks(
+        partial(_on_slot_closed, root=root), partial(_on_slot_close_undone, root=root)
+    )
 
 
 async def on_app_disabled(state: Any, app_name: str = "") -> int:
-    """The operator switched Issue Radar off: STOP the crews now, in the request.
+    """The app is stopping (disabled, updated, or the gateway exiting): STOP the crews now.
 
-    THE FIRST LINE. Turning an app off is a human saying stop, and it has to mean
-    stopped by the time the disable returns — not stopped within a poll interval.
-    The sweep in ``watch.py`` suspends crews too, but it wakes on
-    ``POLL_INTERVAL_SEC``, so on its own it left up to a full minute in which an
-    already-armed nudge could fire a whole auto-approved turn for an app the
-    operator had just disabled. Same reasoning, and the same shape, as pause and
-    retire revoking inline before they answer (:func:`revoke_crew_execution`).
+    Called from the app's own ``on_shutdown`` (:func:`on_app_shutdown`), which the
+    gateway runs inside a disable's teardown, before ``enabled`` is written, so a
+    disable has stopped the crews by the time it returns rather than within a poll
+    interval: an already-armed nudge must not fire a whole auto-approved turn for an
+    app the operator just switched off. ``app_name`` is accepted and unused.
 
-    Registered rather than called: core must be able to stop an app's work without
-    importing the app, so this is handed to the hook registry in
-    ``apps/teardown.py`` by :func:`install_app_disable_hook`, exactly as the
-    dismissal hook is. ``app_name`` is accepted and unused so the registry may pass
-    the disabled app's name; the registration is already per-app, so there is
-    nothing to filter on here.
-
-    Ordering note for a reader tracing the window: core's teardown runs BEFORE the
-    ``enabled`` flag is written, so this revokes while the app is still nominally
-    on. That is deliberate and it is why nothing here consults ``is_app_enabled`` —
-    a hook that waited for the flag would reintroduce the gap it closes.
+    Nothing here consults ``is_app_enabled``: the flag is written after this runs,
+    and a stop that waited for it would reintroduce the gap it closes. A stop on an
+    update or an exit is undone by the watchdog's next pass after the app starts again,
+    which re-establishes the grants and arms the loops of every live crew.
     """
     return await suspend_crews(state)
 
 
-def install_app_disable_hook(state: Any) -> bool:
-    """Ask to be told the moment the app is disabled. Returns whether a seam exists.
-
-    Idempotent and safe every cycle, for the reason
-    :func:`install_slot_close_hook` documents: the registry is process memory, so a
-    gateway restart empties it.
-
-    Feature-detected with ``getattr`` rather than an import, because this app must
-    keep working against a core build that has no such registry — and there the
-    ``watch.py`` sweep is the only suspension there is, which is the pre-hook
-    behaviour rather than a regression. The caller reports a missing seam once (see
-    ``watch._watch_loop``); this function stays quiet so the per-cycle
-    re-registration cannot turn a known limitation into a log flood.
-    """
-    # ``getattr`` rather than importing the name directly: the lookup happens per
-    # call, so a gateway whose teardown module predates this seam degrades to the
-    # ``watch.py`` sweep instead of failing at import time.
-    register = getattr(teardown, "register_app_disable_hook", None)
-    if register is None:
-        return False
-    register(APP_NAME, partial(on_app_disabled, state))
-    return True
+async def on_app_shutdown() -> int:
+    """The app's shutdown callback: :func:`on_app_disabled` on the gateway's dashboard state."""
+    return await on_app_disabled(crew_slots.dashboard_state())
 
 
 async def refresh_crew_loop_message(
@@ -621,25 +624,25 @@ async def refresh_crew_loop_message(
     root: Path | None = None,
     key: provider.RepoKey | None = None,
 ) -> bool:
-    """Recompose the armed loop's cached prompt from ``crew``. Best-effort.
+    """Recompose the armed loop's stored prompt from ``crew``. Best-effort.
 
-    An idle-timer fire sends the loop's stored message, composed at launch or at
-    the last wake. A record edit that changes what a turn is told (the operator's
-    ``extra_prompt``, or ``auto_merge`` and with it the merge rule) reaches
-    neither, so the crew update route calls this and the
-    next timer turn carries the edit. Returns whether a loop was updated.
+    An idle-timer fire sends the loop's stored message, composed when it was armed. A
+    record edit that changes what a turn is told (the operator's ``extra_prompt``, or
+    ``auto_merge`` and with it the merge rule) reaches neither, so the crew update
+    route calls this and the next timer turn carries the edit. ``ctx.chat_slots``
+    offers no update of a loop's message, so a running loop is armed again with the
+    new prompt, replacing it; a stopped loop is left for the watchdog. Returns whether
+    a loop was re-armed.
     """
-    svc = _autonudge_instance() if _autonudge_instance is not None else None
-    slot = state.get_slot(_slot_key(crew)) if hasattr(state, "get_slot") else None
-    if svc is None or slot is None:
+    slot = crew_slots.live_slot(state, _slot_key(crew))
+    nudges = crew_slots.nudges(state)
+    if slot is None or nudges is None:
         return False
     try:
-        loop = svc.get_by_slot(_slot_key(crew))
-        if loop is None:
+        loop = nudges.get_by_slot(_slot_key(crew))
+        if loop is None or not getattr(loop, "active", False):
             return False
-        prompt = await compose_turn_prompt_async(slot, owner, repo, crew, root, key)
-        await svc.update(loop.id, message=prompt)
-        return True
+        return await arm_crew_loop(state, slot, owner, repo, crew, root, key)
     except Exception:  # pragma: no cover - refresh is best-effort
         logger.warning(
             "issue-radar crew %s: loop message refresh failed", crew.get("id"), exc_info=True
@@ -667,24 +670,25 @@ async def watchdog_cycle(
       scope key, so a crew whose slot the gateway does not hold is rehydrated
       first — an armed loop fires against the slot key regardless, and it must land
       on a trusted session.
-    * **The loop.** A crew whose autonudge loop is missing or deactivated has no
-      clock at all; the sweep still wakes it on a signal, but it would never pick up
-      new work again. Re-arming here makes "enabled" mean enabled. The exception
-      is a loop that stood down because its own turns kept failing: that one
-      pauses the crew instead (:func:`_pause_stood_down_crew`).
+    * **The loop.** A crew whose autonudge loop is missing or stopped has no clock
+      at all; the sweep still wakes it on a signal, but it would never pick up new
+      work again. Arming one here makes "enabled" mean enabled, and it is how a loop
+      that reached the owner's runtime ceiling (``ctx.chat_slots.arm_nudge`` bounds
+      every app loop there) gets a fresh run: a stopped loop is armed again, not
+      revived, since the seam never resets a spent bound. The exception is a loop
+      that stood down because its own turns kept failing: that one pauses the crew
+      instead (:func:`_pause_stood_down_crew`).
     * **Revocation.** A crew that was disabled, retired or paused while its slot was
       resident keeps its trust until something takes it away. The BACKSTOP, not the
       first line: pause and retire revoke inline before they answer, and this cycle
       catches what they cannot — a record edited directly, and a restart that
       re-arms a loop for a crew that is not live.
-    * **Both hooks.** The dismissal hook and the app-disable hook are process
-      memory, so a restart empties them. Re-registering here is what keeps a ✕ and
-      an app disable from going quiet for the rest of a process's life.
+    * **The close hooks.** The dismissal hook is process memory, so a restart
+      empties it. Re-registering here keeps a close from going quiet for the rest of
+      a process's life.
     """
     global _disabling
-    svc = _autonudge_instance() if _autonudge_instance is not None else None
     install_slot_close_hook(root)
-    install_app_disable_hook(state)
     # The sweep runs this only while the app reads ENABLED, so reaching it means any
     # disable in flight when the latch was set has long since written its flag and
     # the operator has re-enabled the app. Releasing here, and nowhere else, is what
@@ -692,7 +696,7 @@ async def watchdog_cycle(
     _disabling = False
     for crew in crews:
         slot_key = _slot_key(crew)
-        slot = state.get_slot(slot_key) if hasattr(state, "get_slot") else None
+        slot = crew_slots.live_slot(state, slot_key)
         if slot is None and is_live(crew):
             # A live crew with no resident slot: a restart, or a tab someone
             # closed. Rehydrate HERE and not only in the ``loop is None`` branch
@@ -708,19 +712,20 @@ async def watchdog_cycle(
         # one's — and everything below decides on it: the grant, the launch, and
         # switching the crew's clock back on.
         current = await _current_crew(owner, repo, crew, root)
+        nudges = crew_slots.nudges(state)
         if current is None or not is_live(current):
             await revoke_crew_execution(state, crew, "not live")
-            if current is not None and svc is not None:
+            if current is not None and nudges is not None:
                 # Paused by hand before a pass saw the stand-down: retire the spent
                 # loop now, so the person's Resume relaunches a fresh one rather
                 # than meeting the stand-down and being paused again.
-                await _retire_stood_down_loop(svc, slot_key)
+                await _retire_stood_down_loop(nudges, slot_key)
             continue
         crew = current
         if slot is not None:
             await _reconcile_trust(state, slot, crew)
-        if svc is not None:
-            loop = svc.get_by_slot(slot_key)
+        if nudges is not None:
+            loop = nudges.get_by_slot(slot_key)
             if loop is None:
                 # No loop for a live crew: either it has never been launched or a
                 # restart lost it. Launching is idempotent on the slot key. The slot
@@ -738,9 +743,11 @@ async def watchdog_cycle(
                 if _stood_down(loop):
                     # Not revived: see :func:`_pause_stood_down_crew`. The re-read
                     # below finds the crew paused and revokes its grant.
-                    await _pause_stood_down_crew(svc, loop, owner, repo, crew, root)
+                    await _pause_stood_down_crew(nudges, loop, owner, repo, crew, root)
                 elif not loop.active:
-                    await svc.update(loop.id, active=True)
+                    # Stopped (paused, the owner's runtime ceiling reached, the app
+                    # stopped): armed again as a fresh loop, replacing the stopped one.
+                    await arm_crew_loop(state, slot, owner, repo, crew, root, key)
         # The model the next idle-timer turn runs on: the loop fires on its own
         # clock, and this pass is what keeps the slot's model in step with the
         # ledger between wakes. A triage turn that moved an item into an acting
@@ -748,9 +755,9 @@ async def watchdog_cycle(
         # left for the idle timer, so a red CI found on a cheap turn is acted on
         # within one poll, not one idle gap.
         escalate = False
-        turn_items = await _turn_model_items(slot, owner, repo, crew, root)
+        turn_items = await _turn_model_items(state, slot, owner, repo, crew, root)
         if turn_items is not None:
-            before = getattr(slot, "model", "") or ""
+            before = crew_slots.slot_model(crew_slots.status(state, slot))
             moved = crew_model.apply_turn_model(state, slot, crew, turn_items)
             escalate = (
                 moved
@@ -784,17 +791,24 @@ async def watchdog_cycle(
                 )
 
 
-#: The loop stops autonudge records when its own cycles keep failing: five in a row
-#: that never got a model session, or five that got one and died (a spent usage
-#: limit, a backend error after retries). Both mean the next cycle would spend a
-#: turn to fail the same way, and both are cleared by a person, not by the loop.
-#: Every other inactive state -- a pause, a restart's deactivation -- is one the
-#: watchdog switches back on.
-_STAND_DOWN_REASONS = frozenset({CONSECUTIVE_FAILURE_REASON, SESSION_START_FAILURE_REASON})
+#: The stops AutoNudge records when a loop's own cycles keep failing, by the name
+#: ``ctx.chat_slots.nudge_stop_reasons`` gives each: five in a row that never got a
+#: model session, or five that got one and died (a spent usage limit, a backend
+#: error after retries). Both mean the next cycle would spend a turn to fail the same
+#: way, and both are cleared by a person, not by the loop. Every other inactive state
+#: (a pause, a restart's deactivation, the runtime ceiling) is one the watchdog arms
+#: again.
+_STAND_DOWN_REASON_NAMES = ("consecutive_failures", "session_start_failures")
+
+
+def _stand_down_reasons() -> frozenset[str]:
+    """The gateway's spellings of the two stand-down reasons, read at each call."""
+    reasons = crew_slots.stop_reasons()
+    return frozenset(reasons[name] for name in _STAND_DOWN_REASON_NAMES if reasons.get(name))
 
 
 def _stood_down(loop: Any) -> bool:
-    return not loop.active and getattr(loop, "stopped_reason", "") in _STAND_DOWN_REASONS
+    return not loop.active and getattr(loop, "stopped_reason", "") in _stand_down_reasons()
 
 
 #: The pause reason a stood-down crew carries. The crew page shows it beside Resume,
@@ -806,7 +820,7 @@ STOOD_DOWN_PAUSE_REASON = (
 
 
 async def _pause_stood_down_crew(
-    svc: Any,
+    nudges: Any,
     loop: Any,
     owner: str,
     repo: str,
@@ -859,21 +873,22 @@ async def _pause_stood_down_crew(
         crew_id,
         getattr(loop, "stopped_reason", ""),
     )
-    await _retire_stood_down_loop(svc, loop.slot_key)
+    await _retire_stood_down_loop(nudges, loop.slot_key)
 
 
-async def _retire_stood_down_loop(svc: Any, slot_key: str) -> None:
+async def _retire_stood_down_loop(nudges: Any, slot_key: str) -> None:
     """Remove the slot's loop if it is stood down. Its crew is already paused.
 
-    Conditional under the service's lock, so a loop a person resumed by hand in the
-    meantime is kept. Best-effort: the pause is what holds the crew, and a removal
-    that fails is retried by the next pass that finds the crew paused.
+    Pinned to the loop seen stood down (``remove_on_slot(only_loop_id=...)``), so a
+    loop armed on the key since is kept. Best-effort: the pause is what holds the
+    crew, and a removal that fails is retried by the next pass that finds the crew
+    paused.
     """
-    loop = svc.get_by_slot(slot_key)
+    loop = nudges.get_by_slot(slot_key)
     if loop is None or not _stood_down(loop):
         return
     try:
-        await svc.remove(loop.id, precondition=_stood_down)
+        await nudges.remove_on_slot(slot_key, only_loop_id=str(loop.id))
     except Exception:  # pragma: no cover - the pause already holds the crew
         logger.warning(
             "issue-radar: could not remove the stood-down loop on %s", slot_key, exc_info=True
@@ -889,31 +904,29 @@ def revoke_crew_grants(state: Any) -> int:
     time the caller's own first suspension point is reached — which is what lets
     :func:`on_app_disabled` close the disable window rather than narrow it.
 
-    Works entirely from IN-MEMORY state — the resident slots — and reads nothing from
-    disk. It walks slots rather than records so it also catches a crew session whose
-    record was deleted while the session was live, which a record-driven walk would
-    miss. Idempotent.
+    Works entirely from IN-MEMORY state (this app's own live slots,
+    ``ctx.chat_slots.slots``) and reads nothing from disk. It walks slots rather than
+    records so it also catches a crew session whose record was deleted while the
+    session was live, which a record-driven walk would miss. Idempotent.
     """
     global _disabling
     _disabling = True
     cleared = 0
-    for key, slot in list((getattr(state, "_slots", None) or {}).items()):
-        if not str(key).startswith(_CREW_SLOT_PREFIX) or getattr(slot, "_app", "") != APP_NAME:
-            continue
-        # Every crew slot this walk reaches counts as revoked, granted or not: a
-        # reconciliation mid-hop for it must see the disable whatever the slot
-        # carried when the walk arrived. The id comes from the key because the
-        # record may be gone.
-        _note_revocation(str(key)[len(_CREW_SLOT_PREFIX) :])
+    for slot in crew_slots.own_slots(state):
+        key = str(getattr(slot, "key", "") or "")
+        # Every slot of this app's is a crew's (the app opens no other), and every one
+        # this walk reaches counts as revoked, granted or not: a reconciliation mid-hop
+        # for it must see the disable whatever the slot carried when the walk arrived.
+        # Not filtered by the id grammar, so a slot whose key no longer names a valid
+        # crew still loses its grant. The id comes from the key because the record may
+        # be gone.
+        _note_revocation(crew_slots.crew_id_from_key(key))
         touched = False
         # The grant is read off the SLOT rather than rebuilt from the record: this
         # walk exists precisely to catch a crew session whose record is gone.
         if release_slot_grant(slot):
             touched = True
-        if getattr(slot, "_trust", False):
-            from ._host import revoke_slot_trust
-
-            revoke_slot_trust(state, slot)
+        if _revoke_trust(state, slot):
             touched = True
         if touched:
             cleared += 1
@@ -933,12 +946,13 @@ async def suspend_crews(state: Any) -> int:
 
     TWO callers, and which is which matters:
 
-    * :func:`on_app_disabled` — the FIRST LINE, awaited inside the disable request
-      itself, so "stopped" is true by the time the operator's disable returns.
-    * ``watch._poll_once``'s disabled branch — the BACKSTOP, for the disables this
-      module can never be told about: ``kirocrew app disable`` in another process,
-      an ``installed.json`` edited on disk, and a gateway restart that re-armed
-      loops for an app that is off. It runs on the poll interval by nature.
+    * :func:`on_app_disabled`, the FIRST LINE, awaited from the app's own
+      ``on_shutdown`` inside the disable itself, so "stopped" is true by the time the
+      operator's disable returns.
+    * ``watch``'s disabled branch, the BACKSTOP, for the disables this module can
+      never be told about: ``kirocrew app disable`` in another process, an
+      ``installed.json`` edited on disk, and a gateway restart that re-armed loops for
+      an app that is off. It runs on the poll interval by nature.
 
     GRANTS BEFORE LOOPS, and this order is load-bearing rather than tidy. The grant
     is the thing that lets a turn act unattended, and deactivating loops is the only
@@ -954,14 +968,14 @@ async def suspend_crews(state: Any) -> int:
     if state is None:
         return 0
     cleared = revoke_crew_grants(state)
-    svc = _autonudge_instance() if _autonudge_instance is not None else None
-    if svc is not None:
-        for loop in svc.list_all():
+    nudges = crew_slots.nudges(state)
+    if nudges is not None:
+        for loop in nudges.list_all():
             if not _is_crew_slot_key(loop.slot_key):
                 continue
             if loop.active:
                 try:
-                    await svc.update(loop.id, active=False)
+                    await nudges.update(str(loop.id), active=False)
                 except Exception:  # pragma: no cover - cleanup must not raise
                     logger.warning(
                         "issue-radar: could not deactivate crew loop %s on disable", loop.id

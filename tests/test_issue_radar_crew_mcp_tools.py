@@ -404,7 +404,7 @@ class TestAnAutoNudgeTurnResolvesTheSameIdentityAsADirectTurn:
         from kiro_crew.config.loader import KiroCrewConfig
         from kiro_crew.slack import gateway as gw
 
-        slot_key = "crew-c_7f3a"
+        slot_key = "issue-radar-c_7f3a"
         loop = NudgeLoop(
             id="loop-crew",
             slot_key=slot_key,
@@ -512,10 +512,10 @@ class TestAnAutoNudgeTurnResolvesTheSameIdentityAsADirectTurn:
         name a session nothing resolves.
         """
         record = await run_turn(
-            TurnScript(events=[_ANSWER, _LANDED]), slot=SlotSpec(key="crew-c_7f3a")
+            TurnScript(events=[_ANSWER, _LANDED]), slot=SlotSpec(key="issue-radar-c_7f3a")
         )
         published = [call.args[0] for call in record.session_calls if call.name == "get_pid"]
-        assert published == ["dashboard:crew-c_7f3a"]
+        assert published == ["dashboard:issue-radar-c_7f3a"]
         assert record.stop_reason == STOP_REASON_END_TURN
 
     def test_the_shared_writer_maps_the_key_it_is_handed(self):
@@ -524,8 +524,11 @@ class TestAnAutoNudgeTurnResolvesTheSameIdentityAsADirectTurn:
 
         from kiro_crew.messaging import identity
 
-        writer_src = inspect.getsource(identity.publish_turn_identity)
         assert "session_key" in inspect.signature(identity.publish_turn_identity).parameters
+        assert "publish_pid_tenants(sessions, session_key)" in inspect.getsource(
+            identity.publish_turn_identity
+        )
+        writer_src = inspect.getsource(identity.publish_pid_tenants)
         assert "get_pid" in writer_src, (
             "the shared writer no longer maps the passed session key to its pid "
             "sidecar; the identity channel the strict gate reads would be gone"

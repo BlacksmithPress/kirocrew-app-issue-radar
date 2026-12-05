@@ -8,35 +8,49 @@ case. The shared fakes and autouse fixtures live in ``issue_radar_crew_runtime_h
 """
 
 import asyncio
+import inspect
 import tempfile
+import time
 import unittest
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 from unittest import mock
 
+import pytest
+
 from issue_radar_crew_runtime_helpers import (  # noqa: F401 -- the autouse fixtures register by import
+    _ANY_STATE,
     OWNER,
     REPO,
     _app,
     _app_is_on,
+    _commit,
+    _compose,
     _crew,
     _FakeClient,
     _FakeLoop,
     _FakeNudge,
     _FakeSlot,
     _FakeState,
-    _isolated_crew_log,
     _item,
+    _ledger,
+    _nudges,
+    _pass,
     _private_sel_root_per_test,
-    _unit_for,
+    _runtime_seam,
+    _seam,
+    _skips,
+    _snapshot,
+    _work_item,
+    _work_items,
 )
+from crew_slot_helpers import run
 from off_loop_helpers import off_loop
 
 from backend import crew_runtime as cr
 from backend import crew_store as cs
 from backend import provider
 from backend import store as store_mod
-from backend import watch as watch_mod
 
 _KEY = provider.key_from_parts(OWNER, REPO)
 
@@ -45,12 +59,14 @@ _KEY = provider.key_from_parts(OWNER, REPO)
 
 
 class TestTurnDispatch(unittest.IsolatedAsyncioTestCase):
-    """Every crew turn must be charged against the background-turn cap.
+    """Every crew turn goes through ``ctx.chat_slots.send``.
 
-    The cap lives INSIDE ``DashboardState.run_background_turn``, so handing
-    ``_run_chat`` straight to ``enqueue_or_run_prompt`` would be uncapped, and crews
-    arm N independent loops. Dispatch goes through
-    :func:`crew_runtime.dispatch_crew_turn`; the wake is pinned here.
+    The host's send composes the chat runner with the operator's background-turn
+    cap (``DashboardState.run_background_turn``) and the gateway's guarded start, so
+    a crew turn is capped and its failure shown exactly as an app's own ``/api/chat``
+    turn is. Dispatch goes through :func:`crew_runtime.dispatch_crew_turn`; the wake
+    is pinned here. The stand-in seam composes the runner and the cap the way the
+    host's send does (``issue_radar_crew_runtime_helpers._RuntimeSeam.send``).
     """
 
     def setUp(self):
@@ -58,27 +74,32 @@ class TestTurnDispatch(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name)
 
-    async def test_a_wake_hands_the_slot_the_capped_runner(self):
+    async def test_a_wake_starts_its_turn_through_the_seams_send(self):
         crew = _crew(self.root, unattended=True)
         state = _FakeState()
         slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
-        started = await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root)
+        runner = mock.AsyncMock()
+        with mock.patch.object(_seam(), "turn", runner):
+            started = await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root)
+            await _seam().drain()
         self.assertTrue(started)
-        self.assertEqual(slot.runners, [cr._capped_run_chat])
+        runner.assert_awaited_once()
+        self.assertEqual(state.capped, [slot.key])
 
     async def test_the_dispatched_turn_actually_goes_through_the_cap(self):
-        """Not just "a wrapper was handed over": the wrapper is run, and the turn it
-        starts is the one the cap holds a permit for."""
+        """Not just "a turn was asked for": the turn runs, the cap holds a permit for
+        it, and it carries the consumption callbacks the ask bookkeeping needs."""
         state = _FakeState()
         slot = _FakeSlot()
+        state.slots[slot.key] = slot
         ran: list[str] = []
         origins: list[bool | None] = []
         actors: list[str | None] = []
+        callbacks: list[bool] = []
 
         # ``**_rest`` on purpose: this double stands in for ``_run_chat``, whose
         # keyword surface grows, and a double that enumerates it fails on the next
-        # argument added rather than on anything this test is about. The two
-        # keywords it DOES name are the two it asserts on.
+        # argument added rather than on anything this test is about.
         async def _turn(
             _state: Any,
             _slot: Any,
@@ -86,57 +107,63 @@ class TestTurnDispatch(unittest.IsolatedAsyncioTestCase):
             *,
             _directive_user_origin: bool | None = None,
             _turn_actor: str | None = None,
+            _on_consumed: Any = None,
+            _on_irreversibly_consumed: Any = None,
             **_rest: Any,
         ) -> None:
             ran.append(prompt)
             origins.append(_directive_user_origin)
             actors.append(_turn_actor)
+            callbacks.append(callable(_on_consumed) and callable(_on_irreversibly_consumed))
 
-        with mock.patch.object(cr, "_run_chat", _turn):
+        with mock.patch.object(_seam(), "turn", _turn):
             self.assertTrue(cr.dispatch_crew_turn(state, slot, "advance one item"))
-            await slot.runners[-1](state, slot, slot.prompts[-1])
+            await _seam().drain()
         self.assertEqual(state.capped, [slot.key])
         self.assertEqual(ran, ["advance one item"])
         self.assertEqual(origins, [False])
-        # A crew-composed prompt is not a person typing, and the session ledger
-        # records who caused a turn as fact.
-        self.assertEqual(actors, ["crew"])
+        # The seam records every turn it starts as the app's: a crew-composed prompt
+        # is not a person typing, and the ledger records who caused a turn as fact.
+        self.assertEqual(actors, ["app"])
+        self.assertEqual(callbacks, [True])
 
-    async def test_a_turn_that_never_got_a_permit_says_so_in_the_transcript(self):
-        """A refused turn and a finished one must not look the same.
-
-        ``run_background_turn`` queues rather than rejecting, so reaching this means
-        the cap's whole wait budget expired and NOTHING ran. Reported in the crew's
-        own session because that is where a human looks when a crew seems stalled.
-        """
+    async def test_a_turn_that_never_got_a_permit_runs_nothing_and_writes_no_card_of_its_own(
+        self,
+    ):
+        """A refused turn is the gateway's to report now: its guarded start shows the
+        card a turn that never got a permit leaves, so the app adds none."""
         state = _FakeState()
         state.permit_timeout = True
         slot = _FakeSlot()
+        state.slots[slot.key] = slot
 
-        async def _turn(
-            _state: Any,
-            _slot: Any,
-            prompt: str,
-            *,
-            _directive_user_origin: bool | None = None,
-            **_rest: Any,
-        ) -> None:
+        async def _turn(*_a: Any, **_rest: Any) -> None:
             raise AssertionError("the turn must not run without a permit")
 
-        with mock.patch.object(cr, "_run_chat", _turn):
-            cr.dispatch_crew_turn(state, slot, "advance one item")
-            await slot.runners[-1](state, slot, slot.prompts[-1])
-        cards = [m for m in slot.messages if m["role"] == "error"]
-        self.assertEqual(len(cards), 1)
-        self.assertIn("never started", cards[0]["content"])
+        with mock.patch.object(_seam(), "turn", _turn):
+            self.assertTrue(cr.dispatch_crew_turn(state, slot, "advance one item"))
+            await _seam().drain()
+        self.assertEqual(state.capped, [slot.key])
+        self.assertEqual([m for m in slot.messages if m["role"] == "error"], [])
 
-    async def test_a_turn_that_ran_leaves_no_card(self):
+    async def test_a_slot_already_running_queues_and_reports_no_start(self):
         state = _FakeState()
         slot = _FakeSlot()
-        with mock.patch.object(cr, "_run_chat", mock.AsyncMock()):
-            cr.dispatch_crew_turn(state, slot, "advance one item")
-            await slot.runners[-1](state, slot, slot.prompts[-1])
-        self.assertEqual([m for m in slot.messages if m["role"] == "error"], [])
+        slot.running = True
+        state.slots[slot.key] = slot
+        self.assertFalse(cr.dispatch_crew_turn(state, slot, "advance one item"))
+        self.assertEqual(slot.queued, ["advance one item"])
+        self.assertEqual(state.capped, [])
+
+    async def test_without_the_seam_no_turn_is_started(self):
+        state = _FakeState()
+        slot = _FakeSlot()
+        state.slots[slot.key] = slot
+        from backend import _host
+
+        with mock.patch.object(_host.bound(), "chat_slots", None):
+            self.assertFalse(cr.dispatch_crew_turn(state, slot, "advance one item"))
+        self.assertEqual(slot.prompts, [])
 
 
 class TestTriageModel(unittest.IsolatedAsyncioTestCase):
@@ -194,14 +221,15 @@ class TestTriageModel(unittest.IsolatedAsyncioTestCase):
         state = self._State()
         slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
         seen: list[str] = []
-        real = slot.enqueue_or_run_prompt
+        seam = _seam()
+        real = seam.send
 
-        def _record(prompt: str, runner: Any, st: Any) -> bool:
-            seen.append(slot.model)
-            return real(prompt, runner, st)
+        def _record(st: Any, sl: Any, prompt: str, **kw: Any) -> Any:
+            seen.append(sl.model)
+            return real(st, sl, prompt, **kw)
 
-        slot.enqueue_or_run_prompt = _record  # type: ignore[method-assign]
-        self.assertTrue(await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root))
+        with mock.patch.object(seam, "send", _record):
+            self.assertTrue(await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root))
         return slot, seen
 
     async def test_without_a_triage_model_the_wake_runs_on_the_work_model(self):
@@ -225,7 +253,7 @@ class TestTriageModel(unittest.IsolatedAsyncioTestCase):
         crew = _crew(self.root, unattended=True, model=self.WORK, triage_model=self.TRIAGE)
         state = self._State()
         svc = _FakeNudge([_FakeLoop("nl_0", cr._slot_key(crew))])
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
             await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
             self.assertEqual(slot.model, self.TRIAGE)
@@ -240,7 +268,7 @@ class TestTriageModel(unittest.IsolatedAsyncioTestCase):
         _item(self.root, crew["id"], 12, phase="awaiting-ci", pr_number=40)
         state = self._State()
         svc = _FakeNudge([_FakeLoop("nl_0", cr._slot_key(crew))])
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
             await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root)
             self.assertEqual(slot.model, self.TRIAGE)
@@ -256,7 +284,7 @@ class TestTriageModel(unittest.IsolatedAsyncioTestCase):
         crew = _crew(self.root, unattended=True, model=self.WORK, triage_model=self.TRIAGE)
         state = self._State()
         svc = _FakeNudge([_FakeLoop("nl_0", cr._slot_key(crew))])
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
             await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
             await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
@@ -272,7 +300,7 @@ class TestTriageModel(unittest.IsolatedAsyncioTestCase):
         crew = _crew(self.root, unattended=True, model=self.WORK, triage_model=self.TRIAGE)
         state = self._State()
         svc = _FakeNudge([_FakeLoop("nl_0", cr._slot_key(crew))])
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
             await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
             self.assertEqual(slot.model, self.TRIAGE)
@@ -291,7 +319,7 @@ class TestTriageModel(unittest.IsolatedAsyncioTestCase):
         off_loop(
             cs.update_crew, OWNER, REPO, crew["id"], {"triage_model": "claude-haiku-5"}, self.root
         )
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
         self.assertEqual(slot.model, self.WORK)
 
@@ -299,7 +327,7 @@ class TestTriageModel(unittest.IsolatedAsyncioTestCase):
         crew = _crew(self.root, unattended=True, model=self.WORK, triage_model=self.TRIAGE)
         state = self._State()
         svc = _FakeNudge([_FakeLoop("nl_0", cr._slot_key(crew))])
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
             slot.model = "claude-sonnet-4.5"
             off_loop(
@@ -325,7 +353,7 @@ class TestTriageModel(unittest.IsolatedAsyncioTestCase):
         crew = _crew(self.root, unattended=True, model=self.WORK, triage_model=self.TRIAGE)
         state = self._State()
         svc = _FakeNudge([_FakeLoop("nl_0", cr._slot_key(crew))])
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
             await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
             self.assertEqual(slot.model, self.TRIAGE)
@@ -344,7 +372,7 @@ class TestTriageModel(unittest.IsolatedAsyncioTestCase):
         crew = _crew(self.root, unattended=True, model=self.WORK, triage_model=self.TRIAGE)
         state = self._State()
         svc = _FakeNudge([_FakeLoop("nl_0", cr._slot_key(crew))])
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
             slot.model = "claude-sonnet-4.5"
             # Seen in this process, not on the record (the earlier write failed).
@@ -378,7 +406,7 @@ class TestTriageModel(unittest.IsolatedAsyncioTestCase):
                 )
             return real_write(*args, **kwargs)
 
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
             await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
             self.assertEqual(slot.model, self.TRIAGE)
@@ -397,10 +425,10 @@ class TestTriageModel(unittest.IsolatedAsyncioTestCase):
 
     def test_the_nudge_tells_the_crew_how_a_triage_turn_ends(self):
         crew = _crew(self.root, triage_model=self.TRIAGE)
-        nudge = cr.compose_nudge(cr.build_snapshot(OWNER, REPO, crew, self.root))
+        nudge = cr.compose_nudge(_snapshot(OWNER, REPO, crew, self.root))
         self.assertIn(f"Triage model `{self.TRIAGE}`", nudge)
         self.assertIn("end the turn", nudge)
-        plain = cr.compose_nudge(cr.build_snapshot(OWNER, REPO, _crew(self.root, "Leo"), self.root))
+        plain = cr.compose_nudge(_snapshot(OWNER, REPO, _crew(self.root, "Leo"), self.root))
         self.assertNotIn("Triage model", plain)
 
     def test_the_nudge_says_nothing_of_triage_while_it_is_not_in_effect(self):
@@ -419,10 +447,10 @@ class TestTriageModel(unittest.IsolatedAsyncioTestCase):
             root=self.root,
         )
         held = cs.read_crew(OWNER, REPO, crew["id"], self.root)
-        nudge = cr.compose_nudge(cr.build_snapshot(OWNER, REPO, held, self.root))
+        nudge = cr.compose_nudge(_snapshot(OWNER, REPO, held, self.root))
         self.assertNotIn("Triage model", nudge)
         crew_model._withheld[crew["id"]] = self.TRIAGE
-        nudge = cr.compose_nudge(cr.build_snapshot(OWNER, REPO, crew, self.root))
+        nudge = cr.compose_nudge(_snapshot(OWNER, REPO, crew, self.root))
         self.assertNotIn("Triage model", nudge)
 
 
@@ -725,15 +753,26 @@ class TestDismissal(unittest.IsolatedAsyncioTestCase):
         self.root = Path(self._tmp.name)
 
     def _teardown_mod(self):
-        """Imported per-test, never in ``setUp``.
+        """The host's slot-close registry behind ``ctx.chat_slots.set_close_hooks``.
 
-        Otherwise a missing seam would fail every test in the class, including
-        ``test_a_crew_with_no_loop_and_no_dismissal_IS_re_armed``, which must not depend on it.
+        Imported per-test, never in ``setUp``, so a missing seam fails only the tests
+        about it. Each pair this test registers is dropped again afterwards.
         """
         from kiro_crew.apps import teardown
+        from kiro_crew.apps.chat_slot_sdk import ChatSlotSDK
 
-        self.addCleanup(teardown.unregister_slot_close_hook, cr.APP_NAME)
+        self.addCleanup(ChatSlotSDK(cr.APP_NAME).clear_close_hooks)
         return teardown
+
+    @staticmethod
+    def _host_close_hooks(on_closed: Any) -> None:
+        """Register *on_closed* through the host's own ``ChatSlotSDK.set_close_hooks``."""
+        from kiro_crew.apps.chat_slot_sdk import ChatSlotSDK
+
+        async def _undone(_key: str) -> None:
+            return None
+
+        ChatSlotSDK(cr.APP_NAME).set_close_hooks(on_closed, _undone)
 
     def _repos(self):
         """``list_connected_repos`` is what turns a bare slot key into a repo."""
@@ -744,7 +783,7 @@ class TestDismissal(unittest.IsolatedAsyncioTestCase):
         )
 
     async def _sweep(self, crew, state, nudge):
-        with mock.patch.object(cr, "_autonudge_instance", return_value=nudge):
+        with _nudges(nudge):
             await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
 
     # ── the fix ─────────────────────────────────────────────────────────────
@@ -825,7 +864,7 @@ class TestDismissal(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(nudge.added, [crew["slot_key"]])
 
     async def test_idle_archival_does_not_reach_the_hook(self):
-        """Only a deliberate ✕ pauses. Quietness must leave the record alone."""
+        """Only a deliberate close pauses. Quietness must leave the record alone."""
         teardown = self._teardown_mod()
         crew = _crew(self.root)
         calls: list[str] = []
@@ -833,7 +872,7 @@ class TestDismissal(unittest.IsolatedAsyncioTestCase):
         async def _hook(slot_key: str) -> None:
             calls.append(slot_key)
 
-        teardown.register_slot_close_hook(cr.APP_NAME, _hook)
+        self._host_close_hooks(_hook)
         # The bulk idle-archive path persists ``closed=True`` + ``closed_at`` for
         # this same slot and never notifies — which is the whole distinction.
         await teardown.notify_slot_closed("some-other-app", crew["slot_key"])
@@ -845,12 +884,15 @@ class TestDismissal(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_watchdog_re_registers_the_hook_after_a_restart(self):
         """The registry is process memory, so a one-shot registration would leave
-        the ✕ silently ignored for the rest of that process's life."""
-        teardown = self._teardown_mod()
+        the close silently ignored for the rest of that process's life. The pair is
+        registered through ``ctx.chat_slots.set_close_hooks``, together."""
         crew = _crew(self.root)
-        teardown.unregister_slot_close_hook(cr.APP_NAME)
+        self.assertIsNone(_seam().close_hooks)
         await self._sweep(crew, _FakeState(), _FakeNudge())
-        self.assertIn(cr.APP_NAME, teardown._SLOT_CLOSE_HOOKS)
+        self.assertIsNotNone(_seam().close_hooks)
+        on_closed, on_undone = _seam().close_hooks
+        self.assertIs(on_closed.func, cr._on_slot_closed)
+        self.assertIs(on_undone.func, cr._on_slot_close_undone)
 
     async def test_the_watcher_registers_the_hook_before_it_ever_sweeps(self):
         """The watchdog's registration is a full poll interval away.
@@ -860,43 +902,32 @@ class TestDismissal(unittest.IsolatedAsyncioTestCase):
         """
         from backend import watch
 
-        teardown = self._teardown_mod()
-        teardown.unregister_slot_close_hook(cr.APP_NAME)
-
-        async def _abort(_app):
+        async def _abort(*_a: Any) -> None:
             raise asyncio.CancelledError
 
         with (
             mock.patch.object(watch, "POLL_INTERVAL_SEC", 0),
             mock.patch.object(watch, "_poll_once", _abort),
         ):
-            await watch._watch_loop(mock.MagicMock())
+            arguments = [mock.MagicMock()] if inspect.signature(watch._watch_loop).parameters else []
+            await watch._watch_loop(*arguments)
 
-        self.assertIn(cr.APP_NAME, teardown._SLOT_CLOSE_HOOKS)
+        self.assertIsNotNone(_seam().close_hooks)
 
-    async def test_the_disable_hook_is_installed_before_the_first_sleep(self):
-        """Same timing argument, sharper consequence.
+    async def test_the_crews_stop_is_the_apps_own_shutdown_callback(self):
+        """The app-disable hook registry was private; the app's own ``on_shutdown``
+        runs inside a disable's teardown, before ``enabled`` is written, so the crew
+        routes register the crews' stop as a shutdown callback. It is registered ahead
+        of every later callback (the watcher's own stop), so the crews stop before
+        the loop that supervises them does."""
+        from types import SimpleNamespace
 
-        Until it is registered, disabling the app leaves crews their auto-approve grants
-        and armed loops. It must capture the gateway's state; a hook holding nothing
-        revokes nothing.
-        """
-        installed: list[Any] = []
+        from backend import crew_routes
 
-        async def _abort(_app):
-            raise asyncio.CancelledError
-
-        with (
-            mock.patch.object(watch_mod, "POLL_INTERVAL_SEC", 0),
-            mock.patch.object(watch_mod, "_poll_once", _abort),
-            mock.patch.object(
-                watch_mod.crew_runtime,
-                "install_app_disable_hook",
-                side_effect=lambda state: bool(installed.append(state)) or True,
-            ),
-        ):
-            await watch_mod._watch_loop(cast(Any, {"state": "the-gateway-state"}))
-        self.assertEqual(installed, ["the-gateway-state"])
+        collector = SimpleNamespace(router=mock.MagicMock(), on_startup=[], on_cleanup=[])
+        crew_routes.register_crew_routes(collector)
+        self.assertEqual(collector.on_cleanup, [cr.on_app_shutdown])
+        self.assertEqual(collector.on_startup, [])
 
     async def test_a_crew_on_another_providers_root_is_still_found(self):
         """The one per-app hook carries the last swept repo's PROVIDER root.
@@ -904,18 +935,18 @@ class TestDismissal(unittest.IsolatedAsyncioTestCase):
         Registered on a root that does NOT hold the crew, it must still find it through
         the provider fallback (mixed GitHub/GitLab installs).
         """
-        teardown = self._teardown_mod()
         crew = _crew(self.root)
         elsewhere = Path(self._tmp.name) / "other-provider"
         elsewhere.mkdir(parents=True, exist_ok=True)
 
         # Registered against a root with no crews in it at all.
         cr.install_slot_close_hook(elsewhere)
+        on_closed, _on_undone = _seam().close_hooks
         with (
             self._repos(),
             mock.patch.object(cr, "_lookup_scopes", return_value=[elsewhere, self.root]),
         ):
-            await teardown.notify_slot_closed(cr.APP_NAME, str(crew["slot_key"]))
+            await on_closed(str(crew["slot_key"]))
 
         after = cs.read_crew(OWNER, REPO, str(crew["id"]), self.root)
         assert after is not None
@@ -927,7 +958,7 @@ class TestDismissal(unittest.IsolatedAsyncioTestCase):
         async def _boom(slot_key: str) -> None:
             raise RuntimeError("store busy")
 
-        teardown.register_slot_close_hook(cr.APP_NAME, _boom)
+        self._host_close_hooks(_boom)
         # Reported, not raised: the close path refuses to proceed on False.
         self.assertFalse(await teardown.notify_slot_closed(cr.APP_NAME, "crew-c_1"))
 
@@ -1085,28 +1116,20 @@ class TestHumanAnswer(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name)
         self.now = [_T0_MS]
-        from kiro_crew.crew_log import store as crew_log_store
-
-        clock = mock.patch.object(crew_log_store, "now_ms", side_effect=lambda: self.now[0])
-        clock.start()
-        self.addCleanup(clock.stop)
+        # The crew log's own clock stamps each entry, and a pass's ``decided_at`` is
+        # derived from it.
+        _seam().clock = lambda: self.now[0]
         self.crew = _crew(self.root, unattended=True)
         self.cid = self.crew["id"]
 
     def _skip(self, number: int, scope: str = "needs-decision") -> dict[str, Any]:
-        return off_loop(
-            cs.commit_work_progress,
-            OWNER,
-            REPO,
+        return _pass(
+            self.root,
             self.cid,
             number,
-            {"phase": "skipped"},
-            "skip",
-            "asked which fix to take",
-            skip_reason="two valid fixes; a maintainer has to pick",
-            skip_scope=scope,
-            root=self.root,
-            session_id=_unit_for(self.cid),
+            "two valid fixes; a maintainer has to pick",
+            scope,
+            text="asked which fix to take",
         )
 
     def _issue(self, number: int, labels: list[str]) -> None:
@@ -1115,7 +1138,7 @@ class TestHumanAnswer(unittest.IsolatedAsyncioTestCase):
         )
 
     def _skipped(self) -> set[int]:
-        return {row["number"] for row in off_loop(cs.read_skips, OWNER, REPO, self.root).values()}
+        return {row["number"] for row in _skips(self.root).values()}
 
     async def _sweep(self, client):
         if isinstance(client, _AnswerClient):
@@ -1144,12 +1167,12 @@ class TestHumanAnswer(unittest.IsolatedAsyncioTestCase):
         answers = off_loop(cs.read_answers, OWNER, REPO, self.root)
         self.assertEqual(answers["7"]["actor"], "alice")
         # The pass is kept as the audit trail; only the index stops answering for it.
-        ledger = off_loop(cs.read_ledger, OWNER, REPO, self.cid, self.root)
+        ledger = _ledger(self.root, self.cid)
         self.assertIn("7", ledger["skips"])
         # The answer is kept in the app's own file, not in the crew log.
         self.assertTrue(cr.answer_checks_path(OWNER, REPO, self.root).is_file())
         self.assertNotIn("reply", [event["kind"] for event in ledger["events"]])
-        item = off_loop(cs.read_work_item, OWNER, REPO, self.cid, 7, self.root)
+        item = _work_item(self.root, self.cid, 7)
         self.assertEqual(item["phase"], "skipped")
 
         # Recorded once: the next sweep has nothing left to read or wake.
@@ -1723,13 +1746,16 @@ class TestHumanAnswer(unittest.IsolatedAsyncioTestCase):
         reply = self._skip(7, scope="needs-investigation")
 
         self.assertIn(7, self._skipped())
-        row = off_loop(cs.read_skips, OWNER, REPO, self.root)["7"]
+        row = _skips(self.root)["7"]
         self.assertEqual(row["scope"], "needs-investigation")
         self.assertEqual(reply["skip"]["scope"], "needs-investigation")
         # Once the entry has drained, the fold's own row is the old pass; the reply
         # must still name the pass the index stands on.
         again = off_loop(
-            cs._standing_skip, OWNER, REPO, self.root, "7", dict(row, scope="needs-decision")
+            run,
+            cs._standing_skip(
+                _ANY_STATE, OWNER, REPO, self.root, "7", dict(row, scope="needs-decision")
+            ),
         )
         self.assertEqual(again["scope"], "needs-investigation")
         # The old removal predates the new pass, so the next sweep leaves it skipped.
@@ -1753,7 +1779,7 @@ class TestHumanAnswer(unittest.IsolatedAsyncioTestCase):
         self._skip(7, scope="needs-investigation")
 
         self.assertIn(7, self._skipped())
-        row = off_loop(cs.read_skips, OWNER, REPO, self.root)["7"]
+        row = _skips(self.root)["7"]
         self.assertEqual(row["scope"], "needs-investigation")
 
     async def test_an_identical_skip_after_the_answer_indexes_the_number_again(self):
@@ -1793,7 +1819,7 @@ class TestHumanAnswer(unittest.IsolatedAsyncioTestCase):
         self._skip(7)
 
         self.assertIn(7, self._skipped())
-        row = off_loop(cs.read_skips, OWNER, REPO, self.root)["7"]
+        row = _skips(self.root)["7"]
         self.assertEqual(row["crew_id"], self.cid)
 
     async def test_an_answer_never_promotes_a_deferred_pass_that_lost(self):
@@ -1802,20 +1828,7 @@ class TestHumanAnswer(unittest.IsolatedAsyncioTestCase):
         other = _crew(self.root, name="Bode", unattended=True)
         self._skip(7)
         self.now[0] = _T0_MS + 30_000
-        reply = off_loop(
-            cs.commit_work_progress,
-            OWNER,
-            REPO,
-            other["id"],
-            7,
-            {"phase": "skipped"},
-            "skip",
-            "same as #3",
-            skip_reason="duplicate of #3",
-            skip_scope="duplicate",
-            root=self.root,
-            session_id=_unit_for(other["id"]),
-        )
+        reply = _pass(self.root, other["id"], 7, "duplicate of #3", "duplicate", text="same as #3")
         self.assertEqual(reply["skip"]["scope"], "needs-decision")
         self.now[0] = _T0_MS + 60_000
         off_loop(
@@ -1901,3 +1914,130 @@ class TestHumanAnswer(unittest.IsolatedAsyncioTestCase):
             "2026-10-16T10:00:00.123000Z",
         )
         self.assertEqual(cs.normalize_forge_time("yesterday"), "")
+
+
+class SweepDepUnblockTest(unittest.IsolatedAsyncioTestCase):
+    """End-to-end through ``sweep_repo``: the last blocker closing wakes the crew
+    exactly once, and a still-open blocker does not."""
+
+    @pytest.fixture(autouse=True)
+    def _per_test_dirs(self, tmp_path):
+        """Hand ``setUp`` pytest's per-test directory for the radar store root.
+
+        The store ``mkdir``s its root on read, so a late reader can re-create a
+        self-removed directory after cleanup; pytest owns ``tmp_path``.
+        """
+        self._tmp_path = tmp_path
+
+    def setUp(self):
+        self.root = self._tmp_path / "radar-root"
+        self.root.mkdir()
+        self.key = provider.key_from_parts(OWNER, REPO)
+
+    def _seed_item(self, crew_id: str, number: int, phase: str) -> None:
+        # A crew's ledger is the fold of its own crew log, so the item is recorded
+        # through the real write path, as the write route records it.
+        _item(self.root, crew_id, number, phase=phase)
+
+    def _client(self):
+        client = mock.Mock()
+        client.get_issue_detail.return_value = {"comments": 0, "state": "open"}
+        client.enrich_pulls_by_number.return_value = []
+        return client
+
+    async def _sweep(self, client):
+        with (
+            mock.patch.object(provider, "client_for", return_value=client),
+            mock.patch.object(cr.provider, "client_for", return_value=client),
+            mock.patch.object(cr, "wake_crew", new=mock.AsyncMock(return_value=True)) as wake,
+        ):
+            woken = await cr.sweep_repo(_app(_FakeState()), self.key, self.root)
+        return woken, wake
+
+    def _write_graph(self, blocker_state):
+        store_mod.write_deps_cache(
+            OWNER,
+            REPO,
+            [{"blocked": 2201, "blocker": 5, "source": "native"}],
+            {"5": {"kind": "issue", "state": blocker_state, "title": "blocker"}},
+            root=self.root,
+            fetched_at=time.time(),
+        )
+
+    async def test_fires_once_when_the_last_blocker_closes(self):
+        crew = cs.create_crew(OWNER, REPO, {"name": "Andromeda", "unattended": True}, self.root)
+        self._seed_item(crew["id"], 2201, "awaiting-reply")
+
+        # Seed: the blocker is still open.
+        self._write_graph("open")
+        client = self._client()
+        woken, wake = await self._sweep(client)
+        self.assertEqual(woken, {})  # first observation seeds, no wake
+        wake.assert_not_awaited()
+
+        # Make the item due again, then close the blocker.
+        stored = cr.read_signals(OWNER, REPO, self.root)
+        stored[f"{crew['id']}:2201"]["checked_at"] = 0
+        cr.write_signals(OWNER, REPO, stored, self.root)
+        self._write_graph("closed")
+
+        woken, wake = await self._sweep(client)
+        self.assertEqual(woken, {crew["id"]: [cr.SIG_DEP_UNBLOCKED]})
+        wake.assert_awaited_once()
+
+        # A THIRD sweep with the blocker still closed must NOT re-fire.
+        stored = cr.read_signals(OWNER, REPO, self.root)
+        stored[f"{crew['id']}:2201"]["checked_at"] = 0
+        cr.write_signals(OWNER, REPO, stored, self.root)
+        woken, wake2 = await self._sweep(client)
+        self.assertEqual(woken, {})
+        wake2.assert_not_awaited()
+
+    async def test_does_not_fire_while_a_blocker_remains_open(self):
+        crew = cs.create_crew(OWNER, REPO, {"name": "Andromeda", "unattended": True}, self.root)
+        self._seed_item(crew["id"], 2201, "awaiting-reply")
+        # Two blockers; only one closes.
+        store_mod.write_deps_cache(
+            OWNER,
+            REPO,
+            [
+                {"blocked": 2201, "blocker": 5, "source": "native"},
+                {"blocked": 2201, "blocker": 6, "source": "native"},
+            ],
+            {
+                "5": {"kind": "issue", "state": "open", "title": ""},
+                "6": {"kind": "issue", "state": "open", "title": ""},
+            },
+            root=self.root,
+            fetched_at=time.time(),
+        )
+        client = self._client()
+        await self._sweep(client)
+        stored = cr.read_signals(OWNER, REPO, self.root)
+        stored[f"{crew['id']}:2201"]["checked_at"] = 0
+        cr.write_signals(OWNER, REPO, stored, self.root)
+
+        store_mod.write_deps_cache(
+            OWNER,
+            REPO,
+            [
+                {"blocked": 2201, "blocker": 5, "source": "native"},
+                {"blocked": 2201, "blocker": 6, "source": "native"},
+            ],
+            {
+                "5": {"kind": "issue", "state": "closed", "title": ""},
+                "6": {"kind": "issue", "state": "open", "title": ""},
+            },
+            root=self.root,
+            fetched_at=time.time() + 1,
+        )
+        woken, wake = await self._sweep(client)
+        self.assertEqual(woken, {})
+        wake.assert_not_awaited()
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+# ── /deps cold-cache + sweep deps refresh ────────────────────────────────────

@@ -4,10 +4,11 @@ Kiro Crew adopts a user's built-in record onto this repository in place, at a
 pinned commit, with no consent dialog, so the tree must be something it can take
 over unchanged:
 
-- the same name, version, permissions, platform and ``defaultEnabled`` as the
-  built-in (``tests/fixtures/builtin-app.json`` is its manifest at the Kiro Crew
-  commit PORTING.md names, at the version Kiro Crew pins). A widened grant would be held back or force the app
-  off, and adoption refuses that;
+- the same name, permissions, platform and ``defaultEnabled`` as the built-in
+  (``tests/fixtures/builtin-app.json`` is its manifest at the Kiro Crew commit
+  PORTING.md names), and a version at or after the built-in's, so adoption is never
+  a downgrade. A widened grant would be held back or force the app off, and
+  adoption refuses that;
 - hooks that load the way the gateway loads them: from their file path into a
   synthetic package, with the ``http_routes`` subpackage reached relatively;
 - nothing that needs a build at install time, and no symlinks or file names a
@@ -32,6 +33,11 @@ from pathlib import Path
 
 APP_ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = APP_ROOT / "ui" / "dist" / "index.mjs"
+
+#: Notification channels this repository declares beyond the built-in's: the new-issue
+#: note, which the built-in raised through the dashboard's legacy notify call and an
+#: installed app pushes on a channel of its own (``watch.CHANNEL_NEW_ISSUES``).
+ADDED_NOTIFICATION_CHANNELS = {"new-issues"}
 
 HOST_MODULES = {
     "react",
@@ -107,6 +113,12 @@ _STATIC_IMPORT = re.compile(
 
 def _manifest() -> dict:
     return json.loads((APP_ROOT / "app.json").read_text(encoding="utf-8"))
+
+
+def _version(text: str) -> tuple[int, ...]:
+    """``1.2.3`` as ``(1, 2, 3)``, so versions compare as versions, not as text."""
+    assert re.fullmatch(r"\d+\.\d+\.\d+", text), f"not a release version: {text!r}"
+    return tuple(int(part) for part in text.split("."))
 
 
 def _builtin() -> dict:
@@ -230,10 +242,16 @@ class TestTheManifest(unittest.TestCase):
 
     def test_what_adoption_compares_is_the_builtins(self) -> None:
         manifest, builtin = _manifest(), _builtin()
-        for key in ("name", "version", "permissions", "dependencies", "defaultEnabled"):
+        for key in ("name", "permissions", "dependencies", "defaultEnabled"):
             with self.subTest(field=key):
                 self.assertEqual(manifest.get(key), builtin.get(key))
         self.assertEqual(manifest["platform"], builtin["platform"])
+
+    def test_the_version_is_at_or_after_the_builtins(self) -> None:
+        """An adoption is never a downgrade: this release is the built-in's or later."""
+        self.assertGreaterEqual(
+            _version(_manifest()["version"]), _version(_builtin()["version"])
+        )
 
     def test_declares_nothing_adoption_cannot_carry(self) -> None:
         manifest = _manifest()
@@ -247,9 +265,20 @@ class TestTheManifest(unittest.TestCase):
         pages = _manifest()["ui"]["pages"]
         self.assertEqual(pages, [{"route": "/apps/issue-radar", "label": "Issue Radar"}])
 
-    def test_the_notification_channel_is_the_built_ins(self) -> None:
-        """A user's per-channel mute and priority are keyed on the channel id."""
-        self.assertEqual(_manifest()["notifications"], _builtin()["notifications"])
+    def test_the_notification_channels_keep_the_built_ins(self) -> None:
+        """A user's per-channel mute and priority are keyed on the channel id, so every
+        channel the built-in declared stays, with the same id and fields; a channel
+        beyond them is one this repository adds, named here and in PORTING.md."""
+        channels = _manifest()["notifications"]["channels"]
+        builtin = _builtin()["notifications"]["channels"]
+        self.assertEqual(set(_manifest()["notifications"]), set(_builtin()["notifications"]))
+        by_id = {channel["id"]: channel for channel in channels}
+        self.assertEqual(len(by_id), len(channels), "a channel id is declared twice")
+        for channel in builtin:
+            with self.subTest(channel=channel["id"]):
+                self.assertEqual(by_id.get(channel["id"]), channel)
+        added = set(by_id) - {channel["id"] for channel in builtin}
+        self.assertEqual(added, ADDED_NOTIFICATION_CHANNELS)
 
     def test_listing_copy_matches_the_bundled_catalogs(self) -> None:
         """One source per string: the l10n block is the catalogs' ``manifest`` subtree,

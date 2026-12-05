@@ -14,7 +14,8 @@ Each cycle:
   2. for each head commit, the Actions runs on it are read with the same client
      the PR pane's run actions use (``list_pr_workflow_runs``);
   3. a run that concluded ``failure`` or ``timed_out`` at an attempt not yet
-     reported produces one dashboard notification per PR, on this app's
+     reported produces one dashboard notification per PR, pushed through the
+     gateway's ``POST /api/notifications/push`` with this app's own token on its
      ``ci-failure`` channel, so the channel's mute and priority settings in
      Settings → Notifications apply to it.
 
@@ -42,12 +43,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import Any
 
-from aiohttp import web
-
-from . import github_client, provider, store
-from ._host import app_lifecycle_lock
-from ._host import notifications_push
-from ._host import NotificationPayload, NotificationValidationError
+from . import _host, gateway_rest, github_client, provider, store
 
 logger = logging.getLogger("kirocrew.app.issue-radar")
 
@@ -73,10 +69,10 @@ _NOTIFY_LIST_CAP = 3
 _MAX_TITLE_CHARS = 200
 _MAX_BODY_CHARS = 1000
 
-#: Outcomes of :func:`push_ci_failure`.
-DELIVERED = "delivered"
-DROPPED = "dropped"
-DEFERRED = "deferred"
+#: Outcomes of :func:`push_ci_failure` (``gateway_rest.push_outcome``).
+DELIVERED = gateway_rest.DELIVERED
+DROPPED = gateway_rest.DROPPED
+DEFERRED = gateway_rest.DEFERRED
 
 # ``owner/repo@sha`` (lower-cased) -> monotonic time of the read that found every
 # run on that commit completed. In memory only: a gateway restart re-reads each
@@ -93,7 +89,7 @@ def opted_in(settings: dict[str, Any], key: provider.RepoKey) -> bool:
     return key.provider == provider.GITHUB and bool(settings.get("notify_on_own_pr_ci_failure"))
 
 
-async def poll_ci_failures(app: web.Application, keys: list[provider.RepoKey]) -> None:
+async def poll_ci_failures(keys: list[provider.RepoKey]) -> None:
     """Run one CI-failure pass over the opted-in repos in ``keys``."""
     keys = [k for k in keys if k.provider == provider.GITHUB]
     if not keys:
@@ -128,7 +124,7 @@ async def poll_ci_failures(app: web.Application, keys: list[provider.RepoKey]) -
         pulls = by_repo.get(slug, [])
         live.update(_head_tag(key, p["head_sha"]) for p in pulls)
         try:
-            await _check_repo(app, key, pulls)
+            await _check_repo(key, pulls)
         except Exception:
             logger.warning(
                 "issue-radar CI watch failed for %s/%s", key.owner, key.repo, exc_info=True
@@ -143,9 +139,7 @@ def _head_tag(key: provider.RepoKey, sha: str) -> str:
     return f"{key.owner}/{key.repo}@{sha}".lower()
 
 
-async def _check_repo(
-    app: web.Application, key: provider.RepoKey, pulls: list[dict[str, Any]]
-) -> None:
+async def _check_repo(key: provider.RepoKey, pulls: list[dict[str, Any]]) -> None:
     """Read the runs on each own PR's head in one repo and report new failures."""
     owner, repo = key.owner, key.repo
     scope = store.provider_root(root=None, provider=key.provider, host=key.host)
@@ -229,12 +223,11 @@ async def _check_repo(
     if not changed and notified == before:
         return
     # Notify first, then record: a note the rate limiter refuses or whose push
-    # raises stays out of the record, so the next cycle offers it again.
-    state = app.get("state")
+    # fails stays out of the record, so the next cycle offers it again.
     for pull, runs in failures:
         if not current():
             return
-        if await push_ci_failure(state, key, pull, runs, still_current=current) != DEFERRED:
+        if await push_ci_failure(key, pull, runs, still_current=current) != DEFERRED:
             continue
         # Re-read this head next cycle rather than after the settled interval.
         _settled.pop(_head_tag(key, pull["head_sha"]), None)
@@ -265,7 +258,6 @@ def _clip(text: str, limit: int) -> str:
 
 
 async def push_ci_failure(
-    state: Any,
     key: provider.RepoKey,
     pull: dict[str, Any],
     runs: list[dict[str, Any]],
@@ -274,33 +266,16 @@ async def push_ci_failure(
 ) -> str:
     """Push one CI-failure note for a PR; returns DELIVERED, DROPPED or DEFERRED.
 
-    Goes through the bus on the ``ci-failure`` channel the installed, enabled
-    app declares, registering it on first use with the manifest's default
-    priority (a later registration would overwrite a runtime priority), and
-    draws from the same per-app rate limiter as an HTTP push. A note counts as
-    delivered only once the notification history has persisted it. DEFERRED
-    (the limiter refused, the push raised, or persistence failed) means a later
-    cycle may retry; DROPPED means retrying cannot help. Never raises.
+    Admitted first under this app's own lifecycle lock (``ctx.lifecycle.admit``), so
+    no note is pushed for an app a disable is stopping. Then pushed through the
+    gateway's ``POST /api/notifications/push`` with this app's token on the
+    ``ci-failure`` channel the manifest declares; the route registers the channel
+    with the manifest's default priority, draws from the per-app rate limiter and
+    answers after the notification history persisted the note
+    (``gateway_rest.push_outcome`` reads its answer). DEFERRED means a later cycle
+    may retry; DROPPED means retrying cannot help. Never raises.
     """
-    bus = getattr(state, "notification_bus", None) if state is not None else None
-    if bus is None or not runs:
-        return DROPPED
-    channel = f"{APP_NAME}.{CHANNEL_CI_FAILURE}"
-    try:
-        # Same order as the HTTP push route: hold the app's lifecycle lock so a
-        # disable cannot land between the enablement read and the registration,
-        # and read the manifest off the event loop.
-        async with app_lifecycle_lock(APP_NAME):
-            declared = (
-                await asyncio.to_thread(notifications_push._resolve_app_channels, APP_NAME) or {}
-            )
-            if CHANNEL_CI_FAILURE not in declared:
-                logger.warning("issue-radar: the %r channel is not available", CHANNEL_CI_FAILURE)
-                return DROPPED
-            if not bus.is_registered(channel):
-                bus.register_channel(channel, declared[CHANNEL_CI_FAILURE])
-    except Exception as exc:  # noqa: BLE001 — never fatal to a watch cycle
-        logger.warning("issue-radar: could not register the CI-failure channel: %s", exc)
+    if not runs:
         return DROPPED
     try:
         owner, repo, number = key.owner, key.repo, int(pull["number"])
@@ -309,14 +284,12 @@ async def push_ci_failure(
         if len(names) > _NOTIFY_LIST_CAP:
             listed += f" +{len(names) - _NOTIFY_LIST_CAP} more"
         pr_title = str(pull.get("title") or "").strip() or "(no title)"
-        payload = NotificationPayload(
-            source=f"app:{APP_NAME}",
-            channel=channel,
-            title=_clip(f"CI failed · {owner}/{repo}#{number}", _MAX_TITLE_CHARS),
-            body=_clip(f"{listed} failed on {pr_title}", _MAX_BODY_CHARS),
-            group_key=f"ci-failure:{owner}/{repo}#{number}".lower(),
-            url=_APP_URL,
-            meta={
+        note = {
+            "title": _clip(f"CI failed · {owner}/{repo}#{number}", _MAX_TITLE_CHARS),
+            "body": _clip(f"{listed} failed on {pr_title}", _MAX_BODY_CHARS),
+            "group_key": f"ci-failure:{owner}/{repo}#{number}".lower(),
+            "url": _APP_URL,
+            "meta": {
                 "app": APP_NAME,
                 "owner": owner,
                 "repo": repo,
@@ -325,38 +298,35 @@ async def push_ci_failure(
                 "run_url": str(runs[0].get("url") or ""),
                 "count": len(runs),
             },
-        )
-        try:
-            payload.validate()
-        except NotificationValidationError as exc:
-            logger.warning("issue-radar: dropped an invalid CI-failure note: %s", exc)
-            return DROPPED
+        }
     except Exception as exc:  # noqa: BLE001 — never fatal to a watch cycle
         logger.warning("issue-radar: could not build a CI-failure note: %s", exc)
         return DROPPED
-    limiter = getattr(state, "notification_rate_limiter", None)
-    # Checked with no await before the push, so a reset of the repo's record
-    # that landed while this note was being prepared cannot be outrun.
+    if not await _host.admitted():
+        logger.info("issue-radar: not admitted, dropping a CI-failure note")
+        return DROPPED
+    # Checked with no await between it and the push's first step, so a reset of the
+    # repo's record that landed while this note was being prepared cannot be outrun.
     if still_current is not None and not still_current():
         return DROPPED
-    if limiter is not None and not limiter.allow(APP_NAME):
-        logger.info("issue-radar: notification rate limit reached, deferring a CI note")
-        return DEFERRED
     try:
-        bus.push(payload)
+        answer = await gateway_rest.push_notification(CHANNEL_CI_FAILURE, **note)
     except Exception as exc:  # noqa: BLE001 — never fatal to a watch cycle
         logger.warning("issue-radar: CI-failure notification failed: %s", exc)
         return DEFERRED
-    # No await ran since the push, so the stashed future belongs to this note.
-    persist = getattr(state, "last_notification_persist", None)
-    if persist is not None:
-        try:
-            persisted = await persist
-        except Exception as exc:  # noqa: BLE001 — never fatal to a watch cycle
-            logger.warning("issue-radar: CI-failure note persistence raised: %s", exc)
-            return DEFERRED
-        if not persisted:
-            logger.warning("issue-radar: CI-failure note was not persisted, deferring")
-            return DEFERRED
-    logger.info("issue-radar notified CI failure on %s/%s#%s", key.owner, key.repo, pull["number"])
-    return DELIVERED
+    outcome = gateway_rest.push_outcome(answer)
+    if outcome == DELIVERED:
+        logger.info(
+            "issue-radar notified CI failure on %s/%s#%s", key.owner, key.repo, pull["number"]
+        )
+    elif outcome == DEFERRED:
+        logger.info(
+            "issue-radar: deferring a CI-failure note (%s)",
+            answer.refused or answer.code or answer.status,
+        )
+    else:
+        logger.warning(
+            "issue-radar: dropped a CI-failure note (%s)",
+            answer.refused or answer.code or answer.status,
+        )
+    return outcome

@@ -15,13 +15,16 @@ file is not usable, fall back to the default" rather than a crash; a real
 ``OSError``) must degrade the same way, not escape as an unhandled exception.
 """
 
-import shutil
-import tempfile
 import unittest
-from pathlib import Path
+
+import pytest
+from issue_radar_crew_store_helpers import (  # noqa: F401 -- the autouse fixture registers by import
+    L,
+    _isolated_crew_log,
+    slots,
+)
 
 from backend import crew_store
-from kiro_crew.crew_log import projection as crew_log_projection
 
 OWNER = "o"
 REPO = "r"
@@ -33,9 +36,17 @@ _NON_UTF8_BYTES = b'{"claim_ttl_hours": 5, "note": "caf\x80"}'
 
 
 class TestCrewStoreReadersSurviveNonUtf8Files(unittest.TestCase):
+    @pytest.fixture(autouse=True)
+    def _per_test_dirs(self, tmp_path):
+        """Hand the test pytest's per-test directory for the radar store root.
+
+        The store ``mkdir``s its root on read, so a late reader can re-create a
+        self-removed directory after cleanup; pytest owns ``tmp_path``.
+        """
+        self._tmp_path = tmp_path
+
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.tmp = self._tmp_path
 
     def test_read_settings_degrades_to_default_on_non_utf8(self):
         path = crew_store.settings_path(OWNER, REPO, self.tmp)
@@ -68,41 +79,28 @@ class TestTheCarrySurvivesNonUtf8PreProjectionFiles(unittest.TestCase):
     retryably, with the file named: dropping it would discard that row's stored state
     for good once the carry was marked finished, and folding without it could let a
     second item into an editing phase the omitted row still holds. Nothing crashes
-    and nothing is lost -- the files stay where they are until they can be read."""
+    and nothing is lost -- the files stay where they are until they can be read.
+
+    The crew log data home, the crew log switch and the crew's slot come from the
+    crew store helpers' autouse fixture (``_isolated_crew_log``): the crew's slot is
+    opened through ``ctx.chat_slots`` and serves on a real session crew log."""
+
+    @pytest.fixture(autouse=True)
+    def _per_test_dirs(self, tmp_path):
+        """Hand the test pytest's per-test directory for the radar store root.
+
+        The store ``mkdir``s its root on read, so a late reader can re-create a
+        self-removed directory after cleanup; pytest owns ``tmp_path``.
+        """
+        self._tmp_path = tmp_path
 
     def setUp(self):
-        import os
-        from unittest import mock
-
-        from kiro_crew.crew_log import emit as crew_log_emit
-
-        self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
-        home = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
-        env = mock.patch.dict(os.environ, {"KIROCREW_HOME": home, crew_log_emit.CREW_LOG_ENV: "1"})
-        env.start()
-        self.addCleanup(env.stop)
-        crew_log_emit.reset_caches()
-        crew_log_projection.forget_slot_folds()
-        self.addCleanup(crew_log_projection.forget_slot_folds)
-        self.addCleanup(crew_log_emit.reset_caches)
-        self.addCleanup(crew_log_emit.drain_for_shutdown, 2.0)
+        self.tmp = self._tmp_path / "radar-root"
+        self.tmp.mkdir()
 
     def _crew_with_a_log(self) -> tuple[str, str]:
-        from kiro_crew.crew_log.schema import KIND_SESSION
-        from kiro_crew.crew_log.store import CrewLog
-
         crew = crew_store.create_crew(OWNER, REPO, {"name": "Andromeda"}, self.tmp)
-        sid = "acp-1"
-        CrewLog.create(
-            KIND_SESSION,
-            sid,
-            owner="owner",
-            agent="kirocrew",
-            slot=crew_store.slot_key_for(crew["id"]),
-        )
-        return crew["id"], sid
+        return crew["id"], slots().open(crew["slot_key"])
 
     def test_a_non_utf8_work_item_file_refuses_the_write(self):
         cid, sid = self._crew_with_a_log()
@@ -113,37 +111,21 @@ class TestTheCarrySurvivesNonUtf8PreProjectionFiles(unittest.TestCase):
         # A file the reader cannot decode is a row that could not be carried, so the
         # write is refused rather than folding a record that is missing it.
         with self.assertRaises(crew_store.CrewLedgerNotRecorded) as caught:
-            crew_store.commit_work_progress(
-                OWNER,
-                REPO,
-                cid,
-                7,
-                {"phase": "claimed"},
-                "claim",
-                "took #7",
-                root=self.tmp,
-                session_id=sid,
+            L.commit_work_progress(
+                OWNER, REPO, cid, 7, {"phase": "claimed"}, "claim", "took #7", root=self.tmp
             )
         self.assertIn("1.json", str(caught.exception))
-        self.assertIsNone(crew_store.read_work_item(OWNER, REPO, cid, 1, self.tmp))
-        self.assertEqual(crew_store.list_work_items(OWNER, REPO, cid, self.tmp), [])
+        self.assertIsNone(L.read_work_item(OWNER, REPO, cid, 1, self.tmp))
+        self.assertEqual(L.list_work_items(OWNER, REPO, cid, self.tmp), [])
 
         # Moved aside, the same update goes through.
         path.unlink()
-        out = crew_store.commit_work_progress(
-            OWNER,
-            REPO,
-            cid,
-            7,
-            {"phase": "claimed"},
-            "claim",
-            "took #7",
-            root=self.tmp,
-            session_id=sid,
+        out = L.commit_work_progress(
+            OWNER, REPO, cid, 7, {"phase": "claimed"}, "claim", "took #7", root=self.tmp
         )
         self.assertEqual(out["item"]["phase"], "claimed")
         self.assertEqual(
-            [i["number"] for i in crew_store.list_work_items(OWNER, REPO, cid, self.tmp)], [7]
+            [i["number"] for i in L.list_work_items(OWNER, REPO, cid, self.tmp)], [7]
         )
 
     def test_a_non_utf8_skip_index_refuses_the_write(self):
@@ -153,16 +135,8 @@ class TestTheCarrySurvivesNonUtf8PreProjectionFiles(unittest.TestCase):
         path.write_bytes(_NON_UTF8_BYTES)
 
         with self.assertRaises(crew_store.CrewLedgerNotRecorded):
-            crew_store.commit_work_progress(
-                OWNER,
-                REPO,
-                cid,
-                7,
-                {"phase": "claimed"},
-                "claim",
-                "took #7",
-                root=self.tmp,
-                session_id=sid,
+            L.commit_work_progress(
+                OWNER, REPO, cid, 7, {"phase": "claimed"}, "claim", "took #7", root=self.tmp
             )
 
-        self.assertEqual(crew_store.read_skips(OWNER, REPO, self.tmp), {})
+        self.assertEqual(L.read_skips(OWNER, REPO, self.tmp), {})

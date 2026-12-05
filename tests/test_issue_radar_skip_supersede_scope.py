@@ -6,6 +6,7 @@ must not replace A's scope-gate row in ``read_skips``: a scope gate stays the fi
 decision whoever removes the label.
 """
 
+import asyncio
 from unittest import mock
 
 from backend import crew_store_ledger as ledger
@@ -40,10 +41,10 @@ def _answer(superseded: bool) -> dict:
 def _skips(rows: list[dict], answer: dict) -> dict:
     ledgers = [{"skips": {"7": row}} for row in rows]
     with (
-        mock.patch.object(ledger, "_all_ledgers", return_value=ledgers),
+        mock.patch.object(ledger, "_all_ledgers", new=mock.AsyncMock(return_value=ledgers)),
         mock.patch.object(ledger, "read_answers", return_value={"7": answer}),
     ):
-        return ledger.read_skips("o", "r")
+        return asyncio.run(asyncio.wait_for(ledger.read_skips("o", "r"), 30))
 
 
 def test_an_answer_does_not_replace_a_scope_gate_pass():

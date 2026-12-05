@@ -13,6 +13,7 @@ import pytest
 from issue_radar_crew_store_helpers import (  # noqa: F401 -- the autouse fixture registers by import
     OWNER,
     REPO,
+    L,
     _entries,
     _isolated_crew_log,
     _live_crew,
@@ -32,9 +33,9 @@ def test_events_read_newest_first_and_filter_by_crew(tmp_path):
     _record(tmp_path, a["id"], sid_a, 1, {}, "claim", "claimed")
     _tick()
     _record(tmp_path, b["id"], sid_b, 2, {}, "ci", "CI round 3")
-    all_events = cs.read_events(OWNER, REPO, tmp_path)
+    all_events = L.read_events(OWNER, REPO, tmp_path)
     assert [e["kind"] for e in all_events] == ["ci", "claim"]
-    mine = cs.read_events(OWNER, REPO, tmp_path, crew_id=a["id"])
+    mine = L.read_events(OWNER, REPO, tmp_path, crew_id=a["id"])
     assert [e["kind"] for e in mine] == ["claim"]
 
 
@@ -43,9 +44,9 @@ def test_require_phase_keeps_only_the_entries_into_a_phase(tmp_path):
     cid = crew["id"]
     _record(tmp_path, cid, sid, 7, {"phase": "awaiting-ci"}, "ci", "round 1")
     _record(tmp_path, cid, sid, 7, {"ci_state": {"round": 2}}, "ci", "round 2")
-    lines = cs.read_events(OWNER, REPO, tmp_path, crew_id=cid, require_phase=True)
+    lines = L.read_events(OWNER, REPO, tmp_path, crew_id=cid, require_phase=True)
     assert [(e["text"], e["phase"]) for e in lines] == [("round 1", "awaiting-ci")]
-    assert cs.read_events(OWNER, REPO, tmp_path, crew_id=cid, limit=1)[0]["text"] == "round 2"
+    assert L.read_events(OWNER, REPO, tmp_path, crew_id=cid, limit=1)[0]["text"] == "round 2"
 
 
 def test_unknown_event_kind_is_refused(tmp_path):
@@ -72,7 +73,7 @@ def test_a_crew_level_line_omits_the_number_entirely(tmp_path):
     # Absent, NOT zero: a `0` is indistinguishable from a real issue number in
     # every filter and join that keys on this field.
     assert "number" not in entry
-    stored = cs.read_events(OWNER, REPO, tmp_path)
+    stored = L.read_events(OWNER, REPO, tmp_path)
     assert len(stored) == 1
     assert "number" not in stored[0]
     assert (stored[0]["kind"], stored[0]["text"]) == ("sweep", "queue empty")
@@ -126,7 +127,7 @@ def test_record_crew_checkpoint_writes_one_line_and_no_item(tmp_path):
     assert result["coalesced"] is False
     assert set(result["event"]) == {"id", "ts", "crew_id", "kind", "text"}
     # No work item was created, so nothing consumes a work slot.
-    assert cs.list_work_items(OWNER, REPO, crew["id"], tmp_path) == []
+    assert L.list_work_items(OWNER, REPO, crew["id"], tmp_path) == []
     assert len(_entries(sid)) == 1
 
 
@@ -149,7 +150,7 @@ def test_consecutive_sweeps_coalesce_instead_of_running_away(tmp_path):
     # the idle stretch began rather than when it was last observed.
     assert again["event"]["id"] == first["event"]["id"]
     assert again["event"]["text"] == "queue empty"
-    assert len(cs.read_events(OWNER, REPO, tmp_path)) == 1
+    assert len(L.read_events(OWNER, REPO, tmp_path)) == 1
     # Coalesced BEFORE the append: the second sweep wrote nothing at all.
     assert len(_entries(sid)) == 1
 
@@ -165,7 +166,7 @@ def test_a_sweep_after_real_work_is_written(tmp_path):
     third = _sweep(tmp_path, crew["id"], sid, "empty again")
 
     assert third["coalesced"] is False
-    assert [e["kind"] for e in cs.read_events(OWNER, REPO, tmp_path)] == ["sweep", "claim", "sweep"]
+    assert [e["kind"] for e in L.read_events(OWNER, REPO, tmp_path)] == ["sweep", "claim", "sweep"]
 
 
 def test_a_pause_does_not_break_the_fold_because_liveness_is_not_evidenced(tmp_path):
@@ -184,7 +185,7 @@ def test_a_pause_does_not_break_the_fold_because_liveness_is_not_evidenced(tmp_p
     assert first["coalesced"] is False
     assert after["coalesced"] is True
     assert after["event"]["id"] == first["event"]["id"]
-    assert len(cs.read_events(OWNER, REPO, tmp_path)) == 1
+    assert len(L.read_events(OWNER, REPO, tmp_path)) == 1
     # The record carries no pause timestamp: the field is gone, not merely unused.
     assert "paused_at" not in cs.read_crew(OWNER, REPO, crew["id"], tmp_path)
 
@@ -197,7 +198,7 @@ def test_one_crews_sweep_does_not_coalesce_anothers(tmp_path):
     theirs = _sweep(tmp_path, b["id"], sid_b, "b is empty")
 
     assert theirs["coalesced"] is False
-    assert len(cs.read_events(OWNER, REPO, tmp_path)) == 2
+    assert len(L.read_events(OWNER, REPO, tmp_path)) == 2
 
 
 def test_the_checkpoint_writer_takes_no_kind_so_a_wrong_one_is_unrepresentable(tmp_path):
@@ -228,16 +229,17 @@ def test_the_two_phase_classifications_do_not_coincide(tmp_path):
     assert "implementing" in cs.EDITING_PHASES
 
 
-def test_the_vocabularies_are_the_ones_the_entry_type_declares(tmp_path):
-    """The store re-exports the crew log's constants rather than owning a copy:
-    the entry type's closed enums and the writer's refusals must be ONE set."""
-    from kiro_crew.crew_log import entry_types as et
+def test_the_vocabularies_are_the_ones_the_fold_reads(tmp_path):
+    """The store re-exports the app's crew vocabulary rather than owning a copy: the
+    fold's closed enums and the writer's refusals must be ONE set."""
+    from backend import crew_vocab as vocab
 
-    assert cs.PHASES is et.RADAR_PHASES
-    assert cs.EVENT_KINDS is et.RADAR_EVENT_KINDS
-    assert cs.SKIP_SCOPES is et.RADAR_SKIP_SCOPES
-    assert cs.CREW_LEVEL_EVENT_KIND == et.RADAR_CREW_LEVEL_EVENT_KIND == "sweep"
-    assert cs.LEDGER_ENTRY_TYPE == et.RADAR_ENTRY_TYPE == "radar/recorded"
+    assert cs.PHASES is vocab.RADAR_PHASES
+    assert cs.EVENT_KINDS is vocab.RADAR_EVENT_KINDS
+    assert cs.SKIP_SCOPES is vocab.RADAR_SKIP_SCOPES
+    assert cs.CREW_LEVEL_EVENT_KIND == vocab.RADAR_CREW_LEVEL_EVENT_KIND == "sweep"
+    assert cs.LEDGER_ENTRY_TYPE == f"app:issue-radar/{vocab.RECORD_ACTION}"
+    assert vocab.LEGACY_ENTRY_TYPE == "radar/recorded"
 
 
 def test_a_write_that_does_not_move_the_item_leaves_phase_off_the_event_line(tmp_path):
@@ -277,7 +279,7 @@ def test_a_write_that_does_not_move_the_item_leaves_phase_off_the_event_line(tmp
 
     phases = [
         ev.get("phase")
-        for ev in cs.read_events(OWNER, REPO, tmp_path, crew_id=cid)
+        for ev in L.read_events(OWNER, REPO, tmp_path, crew_id=cid)
         if ev.get("number") == 7301
     ]
     assert [p for p in phases if p] == [
@@ -287,7 +289,7 @@ def test_a_write_that_does_not_move_the_item_leaves_phase_off_the_event_line(tmp
     ], f"only entries should carry a phase, got {phases}"
     # The per-item phase history the pipeline view draws lanes from says the same.
     assert [
-        row["phase"] for row in cs.read_ledger(OWNER, REPO, cid, tmp_path)["phase_lines"]["7301"]
+        row["phase"] for row in L.read_ledger(OWNER, REPO, cid, tmp_path)["phase_lines"]["7301"]
     ] == [
         "awaiting-ci",
         "implementing",

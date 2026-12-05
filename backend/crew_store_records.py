@@ -21,7 +21,10 @@ from typing import Any
 
 from ._host import platform_compat
 from ._host import atomic_write, read_json_or
-from ._host import (
+from ._host import is_model_picker_id
+
+from .crew_slots import LEGACY_SLOT_KEY_PREFIX, SLOT_KEY_PREFIX
+from .crew_vocab import (
     RADAR_CLEARABLE_FIELDS,
     RADAR_CREW_LEVEL_EVENT_KIND,
     RADAR_DEFAULT_SKIP_SCOPE,
@@ -32,7 +35,6 @@ from ._host import (
     RADAR_TERMINAL_PHASES,
     RADAR_TTL_ACTIVE_PHASES,
 )
-from ._host import MODEL_PICKER_HIDDEN_MODEL_ID_RE
 
 from . import store
 
@@ -170,7 +172,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     #: condition differently gives the person answering two queues to watch. And
     #: it is one of only TWO labels a crew ever writes — this one and
     #: `crew: in progress` — so it is validated as input on the way in
-    #: (:func:`_validated_label`), not trusted because a settings form produced it.
+    #: (:func:`_validated_text_setting`), not trusted because a settings form produced it.
     "needs_human_label": "crew: needs human",
     "commit_trailer": "Crew: {name} (Kiro Crew Issue Radar)",
     #: Whether a comment that @mentions the gateway's forge login wakes a crew to
@@ -293,9 +295,9 @@ def _validated_max_open(value: Any) -> int | None:
 def _validated_model_id(value: Any) -> str | None:
     """A crew's triage model id, ``""`` for unset, or ``None`` for "not a model id".
 
-    The shape rule is the dashboard's own model-id grammar
-    (``MODEL_PICKER_HIDDEN_MODEL_ID_RE``), so an id the model picker would refuse
-    is refused here too. Whether the account can RUN the id is a question only a
+    The shape rule is the dashboard's own model-id grammar (the backend SDK's
+    ``is_model_picker_id``), so an id the model picker would refuse is refused here
+    too, and without the SDK no id passes. Whether the account can RUN the id is a question only a
     live session answers; ``crew_model`` asks it and falls back when it cannot.
     """
     if not isinstance(value, str):
@@ -303,7 +305,7 @@ def _validated_model_id(value: Any) -> str | None:
     model = value.strip()
     if not model:
         return ""
-    return model if MODEL_PICKER_HIDDEN_MODEL_ID_RE.fullmatch(model) else None
+    return model if is_model_picker_id(model) else None
 
 
 def _validated_ttl_hours(value: Any) -> int | None:
@@ -454,9 +456,27 @@ def _records_lock_path(owner: str, repo: str, root: Path | None = None) -> Path:
     return crews_dir(owner, repo, root) / "_create.lock"
 
 
-def slot_key_for(crew_id: str) -> str:
-    """The slot a crew runs on -- the key its crew log units are headed with."""
-    return f"crew-{_require_crew_id(crew_id)}"
+def new_slot_key(crew_id: str) -> str:
+    """The slot key a crew created now is born with: ``issue-radar-<id>``.
+
+    ``ctx.chat_slots`` opens a new slot only under the app's own ``<app>-<id>`` keys.
+    The record keeps the key it was born with (:func:`crew_slot_key`), so a crew the
+    built-in created keeps its ``crew-<id>`` slot and its conversation.
+    """
+    return f"{SLOT_KEY_PREFIX}{_require_crew_id(crew_id)}"
+
+
+def crew_slot_key(crew: Mapping[str, Any]) -> str:
+    """The slot *crew* runs on: the key its record was born with.
+
+    A record that names no key is the built-in's, whose crews were all born under
+    ``crew-<id>``, so that is the key it answers. ``""`` for a record with no id.
+    """
+    key = crew.get("slot_key")
+    if isinstance(key, str) and key:
+        return key
+    crew_id = crew.get("id")
+    return f"{LEGACY_SLOT_KEY_PREFIX}{crew_id}" if isinstance(crew_id, str) and crew_id else ""
 
 
 # ── settings ────────────────────────────────────────────────────────────────
@@ -682,7 +702,7 @@ def create_crew(
                     "name": name,
                     "avatar_seed": str(spec.get("avatar_seed") or name),
                     "avatar_variant": spec.get("avatar_variant"),
-                    "slot_key": f"crew-{crew_id}",
+                    "slot_key": new_slot_key(crew_id),
                     "created_at": now,
                     "retired_at": None,
                 }
@@ -700,14 +720,13 @@ _CREW_ID_MINT_TRIES = 8
 def _mint_crew_id(root: Path | None) -> str:
     """A crew id no crew in ANY repository of this data home holds.
 
-    A crew's id names its slot (``crew-<id>``), and a slot is a data-home-wide name:
-    the crew log lists a slot's units by that key alone, so two crews in different
-    repositories with one id would fold each other's ledgers into one record. The id
-    is random (32 bits), so a clash is improbable; it is made impossible here by
-    checking every repository's crew records -- under the legacy GitHub root and
-    under every provider subtree -- and the crew log's own slot listing before the
-    id is taken, instead of trusting the odds. Called under :func:`_mint_lock`, so
-    two repositories minting at once cannot both pass the check with one id.
+    A crew's id names its slot (``issue-radar-<id>``), and a slot is a data-home-wide
+    name: two crews in different repositories with one id would share one slot, one
+    conversation and one crew log. The id is random (32 bits), so a clash is
+    improbable; it is made impossible here by checking every repository's crew
+    records, retired ones included, under the legacy GitHub root and under every
+    provider subtree, instead of trusting the odds. Called under :func:`_mint_lock`,
+    so two repositories minting at once cannot both pass the check with one id.
     """
     for _ in range(_CREW_ID_MINT_TRIES):
         crew_id = f"c_{secrets.token_hex(4)}"
@@ -738,9 +757,12 @@ def _app_root(root: Path | None) -> Path:
 
 
 def _crew_id_in_use(crew_id: str, root: Path | None) -> bool:
-    """Whether any repository's crew record holds *crew_id*, or a crew-log slot names it."""
-    from ._host import session_units_for_slot
+    """Whether any repository's crew record holds *crew_id*, retired records included.
 
+    Only the app's own records: a retired crew keeps its record (and with it its
+    slot key) for good, so a record is what reserves an id. The crew log is not
+    listed: no listing of it is offered to an app.
+    """
     app_root = _app_root(root)
     for pattern in (
         f"repos/*/*/crews/{crew_id}.json",
@@ -748,7 +770,7 @@ def _crew_id_in_use(crew_id: str, root: Path | None) -> bool:
     ):
         if any(app_root.glob(pattern)):
             return True
-    return bool(session_units_for_slot(slot_key_for(crew_id)))
+    return False
 
 
 @contextmanager

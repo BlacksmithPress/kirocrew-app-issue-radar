@@ -264,16 +264,29 @@ def _schedule_deps_refresh(app: web.Application, key: provider.RepoKey) -> None:
     registry[reg_key] = task
 
 
-async def _stop_deps_refreshes(app: web.Application) -> None:
-    """Cancel any outstanding background deps refreshes (run from ``on_shutdown``)
-    so no unawaited task outlives the app."""
+async def _stop_deps_refreshes(app: web.Application | None = None) -> None:
+    """Cancel the outstanding background deps refreshes so no unawaited task outlives
+    the app.
+
+    Run from ``on_shutdown`` with no argument, which cancels every application's
+    refreshes (the registries are keyed by the application a request arrived on,
+    which the shutdown hook does not hold). With *app*, only that application's.
+    """
     if app is None:
+        per_apps = list(_APP_REGISTRIES.values())
+    else:
+        per_apps = [_APP_REGISTRIES.get(app, {})]
+    loop = asyncio.get_running_loop()
+    tasks: list[asyncio.Task] = []
+    for per_app in per_apps:
+        registry = per_app.get(_DEPS_REFRESH_TASKS_APP_KEY)
+        if not registry:
+            continue
+        # A task of another event loop is that loop's to cancel; this one cannot.
+        tasks += [t for t in registry.values() if not t.done() and t.get_loop() is loop]
+        registry.clear()
+    if not tasks:
         return
-    registry = _APP_REGISTRIES.get(app, {}).get(_DEPS_REFRESH_TASKS_APP_KEY)
-    if not registry:
-        return
-    tasks = [t for t in registry.values() if not t.done()]
-    registry.clear()
     for task in tasks:
         task.cancel()
     for task in tasks:

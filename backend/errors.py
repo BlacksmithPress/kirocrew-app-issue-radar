@@ -17,12 +17,6 @@ from __future__ import annotations
 
 import re
 
-# RepoUrlError is defined by the shared gh runner (kiro_crew.github_runner),
-# where parse_github_repo_url raises it; re-exported here so both provider
-# clients and all route-level ``except`` clauses keep catching the SAME class.
-# Callers map it to HTTP 400 (bad client input), as distinct from
-# ProviderCliError, which is an upstream problem (502).
-from ._host import RepoUrlError  # noqa: F401
 from ._host import redact_local_paths
 
 # Public provider endpoints are not host topology: the user is talking to them on
@@ -140,6 +134,18 @@ class ProviderMergeRefusedError(ProviderCliError):
     provider's reason when it gave one, sanitized.
 
     A subclass of :class:`ProviderCliError` so existing handlers still catch it.
+    """
+
+
+class RepoUrlError(ValueError):
+    """Raised when a repo URL is not a well-formed, supported provider URL.
+
+    Every provider's URL parser raises this one class (``github_repo_url``,
+    ``gitlab_transport``, ``azure_transport``), so both provider clients and every
+    route-level ``except`` clause catch the same object. Callers map it to HTTP 400
+    (bad client input), as distinct from :class:`ProviderCliError`, which is an
+    upstream problem (502). The built-in took it from Kiro Crew's gh runner, which
+    an installed app cannot import; it is a plain ``ValueError`` subclass either way.
     """
 
 

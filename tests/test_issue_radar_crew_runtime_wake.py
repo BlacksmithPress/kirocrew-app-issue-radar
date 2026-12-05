@@ -6,7 +6,6 @@ driven the same way: a fake forge client, a fake gateway state, a real crew stor
 
 import asyncio
 import os
-import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
@@ -17,15 +16,25 @@ from issue_radar_crew_runtime_helpers import (  # noqa: F401 -- the autouse fixt
     OWNER,
     REPO,
     _app,
+    _commit,
+    _compose,
     _crew,
     _FakeClient,
     _FakeLoop,
     _FakeNudge,
+    _FakeSlot,
     _FakeState,
-    _isolated_crew_log,
     _item,
+    _ledger,
+    _nudges,
+    _pass,
     _private_sel_root_per_test,
-    _unit_for,
+    _runtime_seam,
+    _seam,
+    _skips,
+    _snapshot,
+    _work_item,
+    _work_items,
 )
 from off_loop_helpers import off_loop
 
@@ -108,10 +117,16 @@ class _WakeClient(_FakeClient):
 
 
 class TestNewWorkWakes(unittest.IsolatedAsyncioTestCase):
+    @pytest.fixture(autouse=True)
+    def _per_test_root(self, tmp_path):
+        """Hand ``setUp`` pytest's per-test directory for the radar store root.
+
+        Background writers (the crew-log writer, the store's ``mkdir`` on read) can
+        re-create a self-removed directory after cleanup; pytest owns ``tmp_path``.
+        """
+        self.root = tmp_path
+
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
         self.wake_result = True
         # Both wake kinds are opt-in; these tests exercise them, so they opt in.
         cs.write_settings(
@@ -352,20 +367,7 @@ class TestNewWorkWakes(unittest.IsolatedAsyncioTestCase):
         crew = _crew(self.root, labels=["bug"])
         client = _WakeClient()
         await self._sweep(client)
-        off_loop(
-            cs.commit_work_progress,
-            OWNER,
-            REPO,
-            crew["id"],
-            8,
-            {"phase": "skipped"},
-            "skip",
-            "duplicate of #2",
-            skip_reason="duplicate",
-            skip_scope="duplicate",
-            root=self.root,
-            session_id=_unit_for(crew["id"]),
-        )
+        _pass(self.root, crew["id"], 8, "duplicate", "duplicate", text="duplicate of #2")
         _item(self.root, crew["id"], 9, phase="claimed")
         client.add_issue(6, ["bug", cr.CLAIM_LABEL])
         client.add_issue(7, ["bug", "crew: needs human"])
@@ -497,25 +499,27 @@ class TestNewWorkWakes(unittest.IsolatedAsyncioTestCase):
         return crew, client
 
     async def _end_turn(self, crew, outcome):
-        """Run the scheduled turn through the real capped runner. *outcome*: what the
-        permit wait does (``timeout``, ``cancel``), or what the admitted chat does:
-        ``consume`` (output streamed), ``end_turn`` (a real end of turn, no output),
-        ``unconsumed`` (it returns before the model read it, as a cancellation the
-        runner swallows does), ``retry`` (it queues a retry carrying the callbacks),
-        ``cancel_in_chat``. A queued retry lands on ``self.turn_queue``."""
-        from backend import crew_runtime_session as crs
-
+        """Run the scheduled turn through the real dispatch (``dispatch_crew_turn``, over
+        ``ctx.chat_slots.send``). *outcome*: what the permit wait does (``timeout``,
+        ``cancel``), or what the admitted chat does: ``consume`` (output streamed),
+        ``end_turn`` (a real end of turn, no output), ``unconsumed`` (it returns before
+        the model read it, as a cancellation the runner swallows does), ``retry`` (it
+        queues a retry carrying the callbacks, which the slot's status then reports as
+        ``retry_queued``), ``cancel_in_chat``. A queued retry lands on
+        ``self.turn_queue``."""
         ran = []
 
-        async def run_background_turn(slot, coro):
+        async def run_background_turn(_slot, coro):
             if outcome in ("timeout", "cancel"):
                 coro.close()
                 raise TimeoutError if outcome == "timeout" else asyncio.CancelledError
             return await coro
 
-        state = mock.Mock(run_background_turn=run_background_turn)
-        slot = mock.Mock(key=f"crew-{crew['id']}")
-        self.turn_queue = slot._queue = []
+        state = _FakeState()
+        state.run_background_turn = run_background_turn  # type: ignore[method-assign]
+        slot = _FakeSlot(crew["slot_key"])
+        state.slots[slot.key] = slot
+        self.turn_queue = []
 
         async def run_chat(*args, **kwargs):
             ran.append(args[2])
@@ -523,6 +527,7 @@ class TestNewWorkWakes(unittest.IsolatedAsyncioTestCase):
                 kwargs["_on_consumed"](False)  # an empty reply retracts, then requeues
                 keys = ("_on_consumed", "_on_irreversibly_consumed")
                 self.turn_queue.append({k: kwargs[k] for k in keys})
+                slot.retry_queued = True
                 if outcome == "retry_then_cancel":
                     raise asyncio.CancelledError
             elif outcome == "consume":
@@ -532,11 +537,9 @@ class TestNewWorkWakes(unittest.IsolatedAsyncioTestCase):
             elif outcome == "cancel_in_chat":
                 raise asyncio.CancelledError
 
-        with mock.patch.object(crs, "_run_chat", new=run_chat):
-            try:
-                await crs._capped_run_chat(state, slot, "[crew wake: #5 asked 101]\nbrief")
-            except asyncio.CancelledError:
-                pass
+        with mock.patch.object(_seam(), "turn", run_chat):
+            cr.dispatch_crew_turn(state, slot, "[crew wake: #5 asked 101]\nbrief")
+            await _seam().drain()
         return ran
 
     async def test_an_ask_cancelled_in_the_chat_before_the_model_read_it_is_asked_again(self):
@@ -1109,7 +1112,7 @@ class TestNewWorkWakes(unittest.IsolatedAsyncioTestCase):
         self.wake_result = False  # the retry runs, so the crew is busy
         await self._sweep(client)
         self.assertEqual(self._pending()[crew["id"]], ["#5 asked 101"])
-        off_loop(inflight._resolve, f"crew-{crew['id']}", ["#5 asked 101"], True)
+        off_loop(inflight._resolve, crew["slot_key"], ["#5 asked 101"], True)
         self.wake_result = True
         _, wake = await self._sweep(client)
         wake.assert_not_awaited()
@@ -1506,7 +1509,7 @@ async def test_failed_consumed_write_is_retried_before_turn_finishes(tmp_path, m
     from backend import crew_wake_inflight as inflight
 
     cid = "c1"
-    slot_key = f"crew-{cid}"
+    slot_key = f"issue-radar-{cid}"
     ask = "#5 asked 101"
     prompt = f"[crew wake: {ask}]\nbrief"
     monkeypatch.setattr(inflight, "BOOT", "test-process")
@@ -1528,19 +1531,15 @@ async def test_failed_consumed_write_is_retried_before_turn_finishes(tmp_path, m
         kwargs["_on_consumed"](True)
         await kwargs["_on_irreversibly_consumed"]()
 
-    async def run_background_turn(_slot, turn):
-        return await turn
-
     monkeypatch.setattr(inflight, "atomic_write", flaky_atomic_write)
-    monkeypatch.setattr(crs, "_run_chat", run_chat)
-    state = mock.Mock(run_background_turn=run_background_turn)
-    slot = mock.Mock(key=slot_key)
-    slot._queue = []
+    seam = _seam()
+    monkeypatch.setattr(seam, "turn", run_chat)
+    state = _FakeState()
+    slot = _FakeSlot(slot_key)
+    state.slots[slot_key] = slot
 
-    await await_until(
-        asyncio.ensure_future(crs._capped_run_chat(state, slot, prompt)),
-        what="the capped crew turn",
-    )
+    assert cr.dispatch_crew_turn(state, slot, prompt)
+    await await_until(asyncio.ensure_future(seam.drain()), what="the crew turn")
 
     assert writes == 2
     stamp = inflight._read(OWNER, REPO, tmp_path)[cid][ask]
@@ -1548,10 +1547,12 @@ async def test_failed_consumed_write_is_retried_before_turn_finishes(tmp_path, m
 
 
 class TestWakeTimers(unittest.IsolatedAsyncioTestCase):
+    @pytest.fixture(autouse=True)
+    def _per_test_root(self, tmp_path):
+        """The radar store root, in ``tmp_path`` for the reason ``TestNewWorkWakes`` gives."""
+        self.root = tmp_path
+
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
         reset_singleton()
         self.addCleanup(reset_singleton)
 
@@ -1573,10 +1574,10 @@ class TestUnreadableWakeState(unittest.TestCase):
     """A state file that exists but cannot be read is never written over: an empty
     fallback saved in its place would erase the pending and carried asks it holds."""
 
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
+    @pytest.fixture(autouse=True)
+    def _per_test_root(self, tmp_path):
+        """The radar store root, in ``tmp_path`` for the reason ``TestNewWorkWakes`` gives."""
+        self.root = tmp_path
 
     def _garble(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -33,7 +33,6 @@ from issue_radar_crew_routes_helpers import (
     _CrewRouteCase,
     _payload,
     _registered,
-    _Slot,
     _tick,
 )
 from off_loop_helpers import off_loop
@@ -100,6 +99,24 @@ class TestRegistrationAndGates(_CrewRouteCase):
         # An inventory, not a spot check: a route dropped by a bad merge, or one
         # added at a path the frontend does not call, both show up here.
         self.assertEqual(sorted(_registered()), sorted(CREW_ROUTES))
+
+    def test_the_apps_shutdown_stops_the_crews(self):
+        """The built-in's app-disable hook is the app's own shutdown now: the registrar
+        hands the lifecycle a no-argument cleanup that stops the crews (the gateway runs
+        it inside a disable's teardown, before ``enabled`` is written)."""
+        from aiohttp import web
+
+        from backend import crew_runtime
+
+        import inspect
+
+        app = web.Application()
+        crew_routes.register_crew_routes(app)
+        self.assertEqual(
+            [cb for cb in app.on_cleanup if cb is crew_runtime.on_app_shutdown],
+            [crew_runtime.on_app_shutdown],
+        )
+        self.assertEqual(list(inspect.signature(crew_runtime.on_app_shutdown).parameters), [])
 
     async def test_every_route_is_denied_while_the_app_is_disabled(self):
         # Routes register ONCE at gateway startup and the app is
@@ -259,7 +276,8 @@ class TestCreateAndNames(_CrewRouteCase):
         self.assertEqual(res.status, 200)
         crew = _payload(res)["crew"]
         self.assertTrue(crew["id"].startswith("c_"))
-        self.assertEqual(crew["slot_key"], f"crew-{crew['id']}")
+        # A crew created now is born under the app's own ``ctx.chat_slots`` key.
+        self.assertEqual(crew["slot_key"], f"issue-radar-{crew['id']}")
         self.assertEqual(crew["max_open"], 5)
 
     async def test_create_without_a_name_is_400(self):
@@ -394,9 +412,9 @@ class TestCrewReadUpdateRetire(_CrewRouteCase):
         self.assertIs(page["model_held"], False)
         self.assertEqual(page["held_model"], "")
 
-        slot = _Slot()
-        slot.model = "claude-sonnet-4.5"  # type: ignore[attr-defined]
-        self.state._slot = slot
+        # The person's pick, as the model picker leaves it on the crew's live slot: the
+        # page reads it back through ``ctx.chat_slots.status``.
+        self.slots.slot(crew["slot_key"]).model = "claude-sonnet-4.5"
         off_loop(
             crew_store.set_crew_model_held,
             OWNER,
@@ -557,6 +575,28 @@ class TestAgentIdentityIsTheSession(_CrewRouteCase):
             crew_store.DEFAULT_SETTINGS["needs_human_label"],
         )
 
+    async def test_a_crew_born_under_the_legacy_key_is_resolved_from_that_key(self):
+        """A crew the built-in created keeps ``crew-<id>``: its own turn sends that key,
+        and the route finds the crew by the key its RECORD carries, never by prefix."""
+        crew = self.crew("Andromeda", live=False)
+        legacy = f"crew-{crew['id']}"
+        off_loop(
+            crew_store.atomic_write,
+            crew_store.crew_path(OWNER, REPO, crew["id"], self.root),
+            json.dumps({**crew, "slot_key": legacy}),
+        )
+        res = await self.call("GET", "/crew", internal_auth=True, session=f"dashboard:{legacy}")
+        self.assertEqual(res.status, 200)
+        page = _payload(res)
+        self.assertEqual((page["crew"]["id"], page["crew"]["slot_key"]), (crew["id"], legacy))
+        # Its slot is not live and no conversation of this app's is saved under the
+        # key, so its ledger reads as the empty record rather than failing the read.
+        self.assertEqual(page["items"], [])
+        refused = await self.call(
+            "GET", "/crew", internal_auth=True, session=f"dashboard:issue-radar-{crew['id']}"
+        )
+        self.assertEqual(_payload(refused)["code"], "not_a_crew_session")
+
     async def test_a_bare_slot_key_session_resolves_too(self):
         crew = self.crew("Andromeda")
         res = await self.call(
@@ -631,7 +671,7 @@ class TestAgentIdentityIsTheSession(_CrewRouteCase):
             internal_auth=True, session=self.agent(crew),
         )
         self.assertEqual(res.status, 200)
-        item = off_loop(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
+        item = self.read(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
         self.assertEqual(item["phase"], "claimed")
         self.assertEqual([e["text"] for e in self.ledger(crew["id"])], ["took #7"])
 
@@ -718,7 +758,7 @@ class TestTheAgentToolsReachTheRealRoutes(_CrewRouteCase):
         self.assertEqual(res.status, 200)
         text = _payload(res)["text"]
         self.assertTrue(text.startswith(f"Recorded {OWNER}/{REPO}#7: phase `claimed`."), text)
-        ledger = off_loop(crew_store.read_ledger, OWNER, REPO, crew["id"], self.root)
+        ledger = self.read(crew_store.read_ledger, OWNER, REPO, crew["id"], self.root)
         self.assertEqual([i["number"] for i in ledger["items"]], [7])
 
     async def test_the_read_tool_answers_the_calling_crews_ledger(self):
@@ -780,7 +820,7 @@ class TestACrewCanRecordAnEmptyQueue(_CrewRouteCase):
         )
         # Absent, not zero — a `0` would read as a real issue everywhere.
         self.assertNotIn("number", self.ledger(crew["id"])[0])
-        self.assertEqual(off_loop(crew_store.list_work_items, OWNER, REPO, crew["id"], self.root), [])
+        self.assertEqual(self.read(crew_store.list_work_items, OWNER, REPO, crew["id"], self.root), [])
 
     async def test_an_idle_crew_does_not_bury_its_own_work_log(self):
         """Repeated idle cycles must not run the ledger away.

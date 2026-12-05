@@ -27,7 +27,7 @@ first paint:
     must stay read-only: persisting a partial list would let a later poll serve an
     incomplete set as if it were whole.
 
-Everything is patched at the ``github_client`` / ``store`` / ``llm_helpers``
+Everything is patched at the ``github_client`` / ``store`` / ``ctx.turns``
 boundary, so no provider subprocess runs, no model is called, no network is
 touched, and nothing is written outside the per-test ``KIROCREW_HOME`` that
 ``conftest.py`` pins. No sleeps and no wall-clock assertions.
@@ -67,10 +67,8 @@ from issue_radar_routes_ai_coverage_helpers import (
     _writable,
 )
 
-from kiro_crew import llm_helpers
 from backend import github_client as gh
 from backend import routes, store
-from kiro_crew.start_priority import StartPriority
 
 
 def _no_lock():
@@ -84,73 +82,42 @@ def _no_lock():
 
 
 class TestRunOneshotModel(unittest.IsolatedAsyncioTestCase):
-    """The single seam every AI route calls. Its contract is that the ephemeral
-    kiro-cli session is released AND destroyed on every exit path, so a summary
-    that fails does not leak a subprocess."""
+    """The single seam every AI route calls: ``ctx.turns.run_oneshot``, which opens a
+    throwaway tool-less ``kirocrew-lite`` session, rejects every tool request and
+    releases and destroys the session on every exit path (the gateway's contract,
+    ``agent_turn_sdk``). What stays here is what the app hands it."""
 
-    async def test_returns_the_models_text_and_tears_the_session_down(self):
-        state = _sessions()
-        request = _get("issue-ai", state=state)
-        with _stream("hello") as stream:
-            got = await routes._run_oneshot_model(request, "k1", "prompt")
+    async def test_returns_the_models_text_for_the_request(self):
+        request = _get("issue-ai")
+        with _stream("hello") as run:
+            got = await routes._run_oneshot_model(request, routes.ONESHOT_ISSUE_AI, "prompt")
         self.assertEqual(got, "hello")
-        # Tool-less by construction: the ephemeral session may not run anything.
-        _, kwargs = stream.call_args
-        self.assertEqual(kwargs["approval_policy"], llm_helpers.ToolApprovalPolicy.REJECT_ALL)
-        state.sessions.get_or_create.assert_awaited_once_with(
-            "k1", agent="kirocrew-lite", start_priority=StartPriority.BACKGROUND
-        )
-        state.sessions.release.assert_called_once_with("k1")
-        state.sessions.destroy.assert_awaited_once_with("k1")
+        # Charged to (and prioritised for) whoever made the request, read by the seam.
+        run.assert_awaited_once_with("prompt", label="issue-ai", on_behalf_of=request)
 
-    async def test_the_start_priority_is_read_from_who_asked(self):
-        """Only the dashboard owner's own click claims FOREGROUND (and with it the
-        person-only cold-start reserve); an app token or an internal caller with no
-        user is BACKGROUND, like every other dashboard claimer."""
-        for user, app_token, expected in (
-            ("local-app", "", StartPriority.FOREGROUND),
-            ("local-app", "some-third-party-app", StartPriority.BACKGROUND),
-            ("", "", StartPriority.BACKGROUND),
-        ):
-            with self.subTest(user=user, app=app_token):
-                state = _sessions()
-                state.owner_id = ""
-                request = _get("issue-ai", state=state)
-                request["user"] = user
-                request["app"] = app_token
-                with _stream("hello"):
-                    await routes._run_oneshot_model(request, "k1", "prompt")
-                self.assertIs(
-                    state.sessions.get_or_create.await_args.kwargs["start_priority"], expected
-                )
-
-    async def test_a_missing_session_manager_is_a_runtime_error(self):
+    async def test_a_gateway_without_turns_is_a_runtime_error(self):
         request = _get("issue-ai")
         with self.assertRaises(RuntimeError):
-            await routes._run_oneshot_model(request, "k1", "prompt")
+            await routes._run_oneshot_model(request, "issue-ai", "prompt")
 
-    async def test_the_session_is_destroyed_even_when_the_model_call_raises(self):
-        state = _sessions()
-        request = _get("issue-ai", state=state)
+    async def test_a_failing_model_call_propagates(self):
         with _stream("", raises=RuntimeError("model down")):
             with self.assertRaises(RuntimeError):
-                await routes._run_oneshot_model(request, "k1", "prompt")
-        state.sessions.release.assert_called_once_with("k1")
-        state.sessions.destroy.assert_awaited_once_with("k1")
+                await routes._run_oneshot_model(_get("issue-ai"), "issue-ai", "prompt")
 
-    async def test_a_failing_release_still_destroys_and_returns(self):
-        state = _sessions(release_exc=RuntimeError("already gone"))
-        request = _get("issue-ai", state=state)
-        with _stream("text"):
-            got = await routes._run_oneshot_model(request, "k1", "prompt")
-        self.assertEqual(got, "text")
-        state.sessions.destroy.assert_awaited_once_with("k1")
+    def test_every_label_is_one_the_seam_accepts(self):
+        from kiro_crew.apps import agent_turn_sdk
 
-    async def test_a_failing_destroy_does_not_fail_the_call(self):
-        state = _sessions(destroy_exc=RuntimeError("no such session"))
-        request = _get("issue-ai", state=state)
-        with _stream("text"):
-            self.assertEqual(await routes._run_oneshot_model(request, "k1", "prompt"), "text")
+        labels = (
+            routes.ONESHOT_ISSUE_AI,
+            routes.ONESHOT_PULL_AI,
+            routes.ONESHOT_LABEL_RECO,
+            routes.ONESHOT_TAGGING,
+        )
+        self.assertEqual(len(set(labels)), 4)
+        for label in labels:
+            with self.subTest(label=label):
+                self.assertIsNotNone(agent_turn_sdk._ONESHOT_LABEL_RE.fullmatch(label))
 
 
 # ── issue triage output validation ───────────────────────────────────────────
@@ -1243,7 +1210,7 @@ class TestComputeLabelRecommendations(unittest.IsolatedAsyncioTestCase):
                 request, "o", "r", LABELS, self.ISSUES
             )
 
-    async def test_a_missing_session_manager_is_a_runtime_error(self):
+    async def test_a_gateway_without_turns_is_a_runtime_error(self):
         with self.assertRaises(RuntimeError):
             await routes._compute_label_recommendations(
                 _get("recommendations"), "o", "r", LABELS, self.ISSUES
@@ -1340,11 +1307,14 @@ class TestComputeLabelRecommendations(unittest.IsolatedAsyncioTestCase):
         got = await self._compute("I decline")
         self.assertEqual(got, {"recommendations": []})
 
-    async def test_the_session_is_torn_down_even_when_release_and_destroy_fail(self):
-        state = _sessions(release_exc=RuntimeError("gone"), destroy_exc=RuntimeError("gone"))
-        got = await self._compute({"recommendations": [{"name": "x"}]}, state=state)
+    async def test_the_call_is_the_label_reco_one_shot_for_the_request(self):
+        request = _get("recommendations")
+        with _stream(json.dumps({"recommendations": [{"name": "x"}]})) as run:
+            got = await routes._compute_label_recommendations(
+                request, "o", "r", LABELS, self.ISSUES
+            )
         self.assertEqual(len(got["recommendations"]), 1)
-        state.sessions.destroy.assert_awaited_once()
+        self.assertEqual(run.await_args.kwargs, {"label": "label-reco", "on_behalf_of": request})
 
 
 class TestBuildRecoPrompt(unittest.TestCase):

@@ -8,22 +8,28 @@ that ``may_arm_auto_merge`` (the crew's ``auto_merge``, never on GitLab, never w
 a key) decides the one merge rule the crew is told.
 """
 
-import tempfile
+import asyncio
 import unittest
 from pathlib import Path
 
-from issue_radar_crew_runtime_helpers import (  # noqa: F401 -- the autouse fixtures register by import
-    OWNER,
-    REPO,
-    _app_is_on,
-    _crew,
-    _isolated_crew_log,
-    _private_sel_root_per_test,
-)
+import pytest
 
 from backend import crew_runtime as cr
-from backend import provider
+from backend import crew_store, provider
 from backend.errors import ProviderCliError
+
+OWNER, REPO = "o", "r"
+
+
+def _crew(root: Path, name: str = "Andromeda", **spec) -> dict:
+    return crew_store.create_crew(OWNER, REPO, {"name": name, **spec}, root)
+
+
+def _snapshot(crew: dict, root: Path, key: provider.RepoKey | None) -> dict:
+    """The crew's turn snapshot. The merge rule comes from the record and the key; the
+    crew has no slot, so its ledger reads as the empty record."""
+    return asyncio.run(cr.build_snapshot(OWNER, REPO, crew, root, key))
+
 
 ARM = "auto-merge once it is green and mergeable"
 NEVER_ARM = "or arm auto-merge"
@@ -57,16 +63,17 @@ class TestMayArmAutoMerge(unittest.TestCase):
 
 
 class TestCrewMergeRule(unittest.TestCase):
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
+    @pytest.fixture(autouse=True)
+    def _per_test_root(self, tmp_path):
+        """The radar store root, in ``tmp_path``: the store mkdirs its root on read,
+        so a root the test removes itself can be re-created by a late reader."""
+        self.root = tmp_path
 
     def _nudge(self, key: provider.RepoKey | None, **spec) -> str:
         # Crew names are unique per repo, and one test may build several crews.
         self._n = getattr(self, "_n", 0) + 1
         crew = _crew(self.root, name=f"Andromeda-{self._n}", **spec)
-        return cr.compose_nudge(cr.build_snapshot(OWNER, REPO, crew, self.root, key))
+        return cr.compose_nudge(_snapshot(crew, self.root, key))
 
     def test_a_gitlab_crew_is_told_never_to_arm_and_why(self):
         nudge = self._nudge(_key(provider.GITLAB), auto_merge=True)
@@ -101,7 +108,7 @@ class TestCrewMergeRule(unittest.TestCase):
     def test_a_snapshot_without_the_flag_leaves_the_merge_to_a_person(self):
         """A snapshot built before the field existed, or by hand, must not arm."""
         crew = _crew(self.root, name="Bode", auto_merge=True)
-        snapshot = cr.build_snapshot(OWNER, REPO, crew, self.root, _key(provider.GITHUB))
+        snapshot = _snapshot(crew, self.root, _key(provider.GITHUB))
         snapshot.pop("arm_auto_merge")
         self.assertIn(NEVER_ARM, cr.compose_nudge(snapshot))
 

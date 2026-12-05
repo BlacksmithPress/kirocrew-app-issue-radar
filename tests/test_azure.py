@@ -42,7 +42,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from kiro_crew.testing.synthetic_credentials import github_classic
+
 from backend import (
+    _host,
     azure_client,
     github_client,
     gitlab_client,
@@ -53,6 +56,7 @@ from backend.errors import (
     ProviderCliError,
     RepoUrlError,
 )
+from harness import make_ctx
 
 MODERN_URL = "https://dev.azure.com/contoso/Widgets/_git/widget-service"
 LEGACY_URL = "https://contoso.visualstudio.com/Widgets/_git/widget-service"
@@ -1090,29 +1094,53 @@ class TestCreateLabelRefusesWhatItCannotCreate(unittest.TestCase):
 
 
 class TestAuditIsWrittenSynchronously(unittest.TestCase):
-    """The pre-spawn audit only gates the spawn if it is a CRITICAL write.
+    """The pre-spawn audit only gates the spawn if it is a FAIL-CLOSED write.
 
-    ``sel().log_api_access`` enqueues by default and returns successfully even when
-    the log cannot be written, so auditing before the spawn is not enough on its
-    own -- without ``critical=True`` nothing ever raises and the command runs
-    unrecorded anyway.
+    A best-effort audit write returns successfully even when the log cannot be
+    written, so auditing before the spawn is not enough on its own -- the ``invoked``
+    row goes through ``ctx.audit.record_or_raise``, which raises when the row did not
+    land; the outcome rows after the command ran go through the best-effort
+    ``ctx.audit.record``.
     """
 
     def _calls(self, outcome):
-        logger = mock.Mock()
-        with mock.patch.object(azure_client, "sel", return_value=logger):
-            azure_client._audit("az_run", "az devops invoke", outcome)
-        return logger.log_api_access.call_args.kwargs
+        sink = mock.Mock()
+        _host.bind(make_ctx(audit=sink))
+        azure_client._audit("az_run", "az devops invoke", outcome)
+        return sink
 
-    def test_the_invoked_record_is_critical(self):
-        self.assertIs(self._calls("invoked")["critical"], True)
+    def test_the_invoked_record_is_fail_closed(self):
+        sink = self._calls("invoked")
+        sink.record_or_raise.assert_called_once_with(
+            "az_run", "invoked", resources="az devops invoke", error=""
+        )
+        sink.record.assert_not_called()
 
-    def test_the_outcome_records_are_not_critical(self):
+    def test_the_outcome_records_are_best_effort(self):
         # After the command has run, raising would replace the caller's real error
         # with a logging one and change nothing about what already happened.
         for outcome in ("ok", "failure"):
             with self.subTest(outcome=outcome):
-                self.assertIs(self._calls(outcome)["critical"], False)
+                sink = self._calls(outcome)
+                sink.record.assert_called_once_with(
+                    "az_run", outcome, resources="az devops invoke", error=""
+                )
+                sink.record_or_raise.assert_not_called()
+
+    def test_an_unwritable_log_refuses_the_spawn(self):
+        sink = mock.Mock()
+        sink.record_or_raise.side_effect = OSError("log unwritable")
+        _host.bind(make_ctx(audit=sink))
+        spawn = mock.Mock()
+        with (
+            mock.patch.object(azure_client, "_az_bin", return_value="/usr/bin/az"),
+            mock.patch.object(azure_client, "_az_env", return_value={}),
+            mock.patch.object(azure_client.subprocess, "run", spawn),
+        ):
+            with self.assertRaises(ProviderCliError) as caught:
+                azure_client._az_run(["az", "devops", "invoke"], host="dev.azure.com", timeout=1.0)
+        spawn.assert_not_called()
+        self.assertIn("security event log could not record it", str(caught.exception))
 
 
 class TestRecentRepoRowsCarryFullName(unittest.TestCase):
@@ -1306,16 +1334,14 @@ class TestCommentBodiesAreRedacted(unittest.TestCase):
         return seen["body"]
 
     def test_a_credential_is_not_published_on_a_work_item(self):
-        sent = self._posted_text(
-            azure_client.add_issue_comment, "token is ghp_0123456789abcdefghijklmnopqrstuvwxyz"
-        )
-        self.assertNotIn("ghp_0123456789abcdefghijklmnopqrstuvwxyz", str(sent))
+        token = github_classic(seed=131)
+        sent = self._posted_text(azure_client.add_issue_comment, f"token is {token}")
+        self.assertNotIn(token, str(sent))
 
     def test_a_credential_is_not_published_on_a_pull_request(self):
-        sent = self._posted_text(
-            azure_client.add_pr_comment, "token is ghp_0123456789abcdefghijklmnopqrstuvwxyz"
-        )
-        self.assertNotIn("ghp_0123456789abcdefghijklmnopqrstuvwxyz", str(sent))
+        token = github_classic(seed=132)
+        sent = self._posted_text(azure_client.add_pr_comment, f"token is {token}")
+        self.assertNotIn(token, str(sent))
 
     def test_ordinary_prose_survives_intact(self):
         # Redaction must not mangle a normal comment, or the feature is unusable.

@@ -8,12 +8,13 @@ Callers reach every name here through
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
 from . import store
 from .crew_store_ledger import read_ledger
-from .crew_store_records import PHASES, _finite_int, list_crews, logger
+from .crew_store_records import PHASES, _finite_int, crew_slot_key, list_crews, logger
 
 #: Bump on any incompatible change to :func:`fold_fabric`'s item shape. Its own
 #: field, not :data:`CREW_SCHEMA`: the fabric payload is derived, not stored, so it
@@ -223,8 +224,13 @@ def _fabric_title_hints(
     return hints
 
 
-def fold_fabric(
-    owner: str, repo: str, root: Path | None = None, *, include_pull_titles: bool = True
+async def fold_fabric(
+    owner: str,
+    repo: str,
+    root: Path | None = None,
+    *,
+    include_pull_titles: bool = True,
+    state: Any = None,
 ) -> list[dict[str, Any]]:
     """Every crew work item in this repo, folded into a fabric lane, newest first.
 
@@ -237,17 +243,25 @@ def fold_fabric(
 
     Ordered newest-progress-first — the same order the crew page lists items in — so
     an operator scanning the pipeline sees the freshly-moved lanes at the top.
+
+    A coroutine: each ledger is read through ``ctx.chat_slots`` on the event loop, and
+    the file reads (the list caches, the crew records) run off it.
     """
-    # Real issue/PR titles from the list caches Issue Radar already keeps — one
+    # Real issue/PR titles from the list caches Issue Radar already keeps: one
     # read per cache for the WHOLE fold, not per lane.
-    title_hints = _fabric_title_hints(owner, repo, root, include_pull_titles=include_pull_titles)
+    title_hints = await asyncio.to_thread(
+        _fabric_title_hints, owner, repo, root, include_pull_titles=include_pull_titles
+    )
+    crews = await asyncio.to_thread(list_crews, owner, repo, root, include_retired=True)
 
     items: list[dict[str, Any]] = []
-    for crew in list_crews(owner, repo, root, include_retired=True):
+    for crew in crews:
         cid = str(crew.get("id") or "")
         if not cid:
             continue
-        ledger = read_ledger(owner, repo, cid, root)
+        ledger = await read_ledger(
+            owner, repo, cid, root, state=state, slot_key=crew_slot_key(crew)
+        )
         phase_lines = ledger.get("phase_lines") or {}
         for rec in ledger["items"]:
             num = rec.get("number")

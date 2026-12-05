@@ -10,11 +10,10 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping, Sequence
-from functools import partial
 from pathlib import Path
 from typing import Any
 
-from . import crew_model, crew_store, provider
+from . import crew_model, crew_slots, crew_store, provider
 
 logger = logging.getLogger("kirocrew.app.issue-radar")
 
@@ -44,8 +43,8 @@ def brief_text() -> str:
     return _brief_cache
 
 
-def brief_is_present(slot: Any) -> bool:
-    """Whether this session still carries the brief.
+def brief_is_present(rows: Sequence[Any]) -> bool:
+    """Whether this session, whose transcript rows are *rows*, still carries the brief.
 
     TWO conditions, and the second one is the whole point: a message must contain
     the sentinel AND be at least as long as the brief itself. A compaction summary
@@ -60,9 +59,8 @@ def brief_is_present(slot: Any) -> bool:
     and whatever truncates a window next. No heuristic and no schedule to keep in
     sync with the truncation mechanism.
 
-    COST, measured on this install: context runs ~0.154 credits per 1k tokens on
-    claude-opus-5 and the brief is ~4.2k tokens, i.e. ~0.6 credits to inject.
-    Anything appended to ``slot.messages`` ACCUMULATES — it is re-sent as context
+    COST, measured on this install: the brief is ~4.2k tokens, i.e. ~0.6 credits to
+    inject. Anything appended to the transcript ACCUMULATES: it is re-sent as context
     on every later turn — so re-sending the brief on all ~80 turns of a crew's day
     costs ~2100 credits/day/crew (80 turns × the growing prefix), against a handful
     of injections for the presence check. That is the entire reason this is a
@@ -71,7 +69,7 @@ def brief_is_present(slot: Any) -> bool:
     brief = brief_text()
     if not brief:
         return True  # nothing to inject; never loop on a missing file
-    for msg in getattr(slot, "messages", None) or []:
+    for msg in rows or []:
         content = msg.get("content") if isinstance(msg, dict) else None
         if not isinstance(content, str) or BRIEF_SENTINEL not in content:
             continue
@@ -204,27 +202,38 @@ def never_block(
     )
 
 
-def build_snapshot(
+async def build_snapshot(
     owner: str,
     repo: str,
     crew: dict[str, Any],
     root: Path | None = None,
     key: provider.RepoKey | None = None,
+    *,
+    state: Any = None,
 ) -> dict[str, Any]:
-    """The volatile facts a crew must never guess — read from the store, no API calls.
+    """The volatile facts a crew must never guess, read from the store, no API calls.
 
     ``key`` carries the repo's PROVIDER into the rendered prompt. It is optional and
     defaults to GitHub, which keeps every existing caller and the legacy layout
-    exactly as they were; ``sweep_repo`` — the only production path that composes a
-    prompt — always has a real key and passes it.
+    exactly as they were; ``sweep_repo``, the only production path that composes a
+    prompt, always has a real key and passes it. The open items come from the crew's
+    ledger (``ctx.chat_slots``, on the loop) and the settings from their file (off it).
     """
     crew_id = str(crew.get("id") or "")
-    items = crew_store.list_work_items(owner, repo, crew_id, root, open_only=True)
+    items = await crew_store.list_work_items(
+        owner,
+        repo,
+        crew_id,
+        root,
+        open_only=True,
+        state=state,
+        slot_key=crew_store.crew_slot_key(crew),
+    )
     # The writable set belongs with everything else volatile rather than in a
     # constant: an operator can rename ``needs_human_label`` between two turns of
     # the same session, and the nudge is the only place the crew is told which
     # labels it may write.
-    settings = crew_store.read_settings(owner, repo, root)
+    settings = await asyncio.to_thread(crew_store.read_settings, owner, repo, root)
     return {
         "name": crew.get("name") or crew_id,
         "id": crew_id,
@@ -241,7 +250,7 @@ def build_snapshot(
         "arm_auto_merge": may_arm_auto_merge(crew, key),
         "labels": list(crew.get("labels") or []),
         "writable_labels": list(writable_labels(settings)),
-        "open_count": crew_store.open_slot_count(owner, repo, crew_id, root),
+        "open_count": len(items),
         "max_open": int(crew.get("max_open") or 0),
         "triage_model": crew_model.triage_model(crew) if crew_model.triage_in_effect(crew) else "",
         # The operator's Additional prompt. Volatile like the rest: the editor can
@@ -351,7 +360,8 @@ def compose_nudge(snapshot: dict[str, Any]) -> str:
     )
 
 
-def compose_turn_prompt(
+async def compose_turn_prompt_async(
+    state: Any,
     slot: Any,
     owner: str,
     repo: str,
@@ -361,43 +371,35 @@ def compose_turn_prompt(
 ) -> str:
     """The full prompt for the next turn: the brief when it is missing, then the nudge.
 
-    Injection rides on the prompt rather than being appended to ``slot.messages``
-    on its own, because an appended message is transcript only — the agent process
-    holds its own context and sees a prompt. One consequence worth knowing: the
-    message that carries the brief IS the nudge message, which is what makes the
-    length guard in :func:`brief_is_present` sound.
+    Injection rides on the prompt rather than being appended to the transcript on
+    its own, because an appended message is transcript only: the agent process holds
+    its own context and sees a prompt. One consequence worth knowing: the message
+    that carries the brief IS the nudge message, which is what makes the length guard
+    in :func:`brief_is_present` sound.
 
-    BLOCKING — :func:`build_snapshot` globs the crew's item dir and parses every
-    open item. Async callers use :func:`compose_turn_prompt_async`.
+    The transcript is read through ``ctx.chat_slots.transcript`` (the live slot's
+    rows, else the saved ones, off the event loop for a disk read); one that cannot be
+    read reads as a session without the brief, so the brief is sent again rather than
+    left out. The snapshot's store reads run off the loop too: every launch and every
+    wake composes a prompt, and the work behind it grows with the crew.
     """
-    return _assemble_turn_prompt(slot, build_snapshot(owner, repo, crew, root, key))
+    snapshot = await build_snapshot(owner, repo, crew, root, key, state=state)
+    return _assemble_turn_prompt(await _transcript_rows(state, slot), snapshot)
 
 
-async def compose_turn_prompt_async(
-    slot: Any,
-    owner: str,
-    repo: str,
-    crew: dict[str, Any],
-    root: Path | None = None,
-    key: provider.RepoKey | None = None,
-) -> str:
-    """:func:`compose_turn_prompt` with the store reads off the event loop.
-
-    Every launch and every wake composes a prompt, and the work behind it grows
-    with the crew: one directory glob plus a JSON parse per open work item. A crew
-    that has been running for a while would stall the gateway — and with it the
-    always-on poll loop this app lives in, the one thing that must never block,
-    since the sweep is what wakes a crew when CI turns red.
-
-    Only the snapshot moves. The presence check stays on the loop because it walks
-    ``slot.messages``, which a running turn appends to; that is the same split
-    ``rehydrate_slot_from_history_async`` documents for slot state.
-    """
-    snapshot = await asyncio.to_thread(partial(build_snapshot, owner, repo, crew, root, key))
-    return _assemble_turn_prompt(slot, snapshot)
+async def _transcript_rows(state: Any, slot: Any) -> list[Any]:
+    seam = crew_slots.chat_slots()
+    key = str(getattr(slot, "key", "") or "")
+    if seam is None or state is None or not key:
+        return []
+    try:
+        return list(await seam.transcript(state, key))
+    except Exception:  # noqa: BLE001 - an unread transcript re-sends the brief
+        logger.debug("issue-radar: could not read crew slot %s's transcript", key, exc_info=True)
+        return []
 
 
-def _assemble_turn_prompt(slot: Any, snapshot: dict[str, Any]) -> str:
+def _assemble_turn_prompt(rows: Sequence[Any], snapshot: dict[str, Any]) -> str:
     """Brief (only when it is gone), then the operator's extra prompt, then the nudge.
 
     The extra prompt goes on EVERY turn, after the brief and never in place of it
@@ -406,7 +408,7 @@ def _assemble_turn_prompt(slot: Any, snapshot: dict[str, Any]) -> str:
     before the nudge so the ``Never`` block stays last, where it holds best.
     Empty or whitespace-only text adds nothing.
     """
-    parts = [] if brief_is_present(slot) else [brief_text()]
+    parts = [] if brief_is_present(rows) else [brief_text()]
     extra = str(snapshot.get("extra_prompt") or "").strip()
     if extra:
         parts.append("Additional instructions from this crew's operator:\n" + extra)

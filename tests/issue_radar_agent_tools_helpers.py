@@ -40,7 +40,7 @@ RECORD_TOOL = "issue_radar_crew_record"
 INVESTIGATION_TOOL = "issue_radar_record_investigation"
 TOOLS = (INVESTIGATION_TOOL, READ_TOOL, RECORD_TOOL)
 #: The calling crew session the strict resolver answers by default.
-CREW_SESSION = "crew-c_7f3a"
+CREW_SESSION = "issue-radar-c_7f3a"
 
 
 @functools.lru_cache(maxsize=1)

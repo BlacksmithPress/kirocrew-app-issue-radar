@@ -16,12 +16,9 @@ import re
 import subprocess
 from urllib.parse import quote
 
-from ._host import minimal_env
-from ._host import apply_session_bus_address
-from ._host import sel
-
 from . import azure_normalization as _normalization
 from . import azure_transport as _transport
+from . import provider_cli as _provider_cli
 from .errors import (
     ProviderCliError,
     ProviderInvalidInputError,
@@ -170,73 +167,40 @@ _az_bin_cache: str | None = None
 def _az_bin() -> str:
     """Absolute path to an acceptable ``az``, resolved once and cached.
 
-    Resolution and validation are shared with the Sidebar PR panel
-    (``source_providers.provider_executable_candidates`` +
-    ``_validate_provider_executable``), exactly as ``gitlab_client._glab_bin``
-    does for ``glab``: the well-known install dirs first, then the ambient
-    ``PATH``, accepting the user's own install (Homebrew, apt, pipx) while
-    refusing a binary owned by another user, a world-writable one, or one inside
-    the agent-writable project tree.
+    Resolution and validation are the gateway's own, exactly as
+    ``gitlab_client._glab_bin`` does for ``glab``: the backend SDK's
+    ``provider_executable_candidates`` (the well-known install dirs first, then the
+    ambient ``PATH``), each judged by ``vetted_executable``, which accepts the
+    user's own install (Homebrew, apt, pipx) and refuses a binary owned by another
+    user, a world-writable one, or one inside the agent-writable project tree.
 
     Set ``KIROCREW_ISSUE_RADAR_AZ`` to an absolute path to override (still
-    validated), or ``KIROCREW_PROVIDER_BIN_STRICT=1`` to require a system-dir
+    judged), or ``KIROCREW_PROVIDER_BIN_STRICT=1`` to require a system-dir
     binary. ``az`` carries the same well-known-directory entries as ``gh`` and
-    ``glab`` (``github_runner.PROVIDER_EXECUTABLE_CANDIDATES``), so strict mode
-    resolves a packaged ``/usr/bin/az`` exactly as it does for the other two; what
-    it hides is a user-owned install on ``PATH`` alone -- Homebrew, pipx, mise --
-    which is what the override is for.
+    ``glab``, so strict mode resolves a packaged ``/usr/bin/az`` exactly as it
+    does for the other two; what it hides is a user-owned install on ``PATH``
+    alone (Homebrew, pipx, mise), which is what the override is for.
 
-    Windows resolves through the same two helpers, and the resolution is the
-    same shape ``_glab_bin`` uses. ``provider_executable_candidates`` delegates
-    to :func:`shutil.which`, which applies ``PATHEXT``, so a bare ``az`` matches
-    the ``az.cmd`` launcher the Azure CLI installer writes; and
-    ``_validate_provider_executable`` answers the ownership and writability
-    questions from the object's ACL there instead of from ``st_uid`` and the mode
-    bits. ``github_runner.WINDOWS_PROVIDER_EXECUTABLE_SUBDIRS`` carries no ``az``
-    entry, so a Windows install is reached through the ambient ``PATH`` that the
-    installer sets -- which strict mode does not consult, making the override the
-    only strict-mode route on that platform.
+    On Windows the candidates come from the ``PATH`` the Azure CLI installer sets,
+    matched with ``PATHEXT`` so a bare ``az`` finds the ``az.cmd`` launcher, and
+    the provenance check reads ownership and writability from the object's ACL.
+    The gateway's Windows install-folder list carries no ``az`` entry, so strict
+    mode does not reach that ``PATH`` install, and the override is the only
+    strict-mode route on that platform. A gateway without the lookup or the
+    check refuses (``ProviderCliError``).
     """
     global _az_bin_cache
     if _az_bin_cache:
         return _az_bin_cache
 
-    # Deferred, matching gitlab_client._glab_bin: importing the dashboard handler
-    # package pulls in the whole dashboard (~750 modules), and this module is also
-    # loaded by the MCP server and the CLI, where none of it is wanted. Not a
-    # circular import -- source_providers reaches nothing under issue_radar -- so
-    # the only cost of hoisting it would be that import weight, paid by every
-    # consumer whether or not it ever resolves a binary.
-    from ._host import _validate_provider_executable, provider_executable_candidates
+    found = _provider_cli.find_executable("az", override_env="KIROCREW_ISSUE_RADAR_AZ")
+    if found:
+        _az_bin_cache = found
+        return found
 
-    override = os.environ.get("KIROCREW_ISSUE_RADAR_AZ")
-    if override:
-        try:
-            validated = _validate_provider_executable(override)
-            _az_bin_cache = validated
-            return validated
-        except (ValueError, OSError) as exc:
-            raise ProviderSetupError(
-                f"KIROCREW_ISSUE_RADAR_AZ={override!r} failed validation: {exc}",
-                reason="not_installed",
-            ) from exc
-
-    last_error = ""
-    for cand in provider_executable_candidates("az"):
-        if not os.path.isfile(cand):
-            continue
-        try:
-            validated = _validate_provider_executable(cand)
-            _az_bin_cache = validated
-            return validated
-        except (ValueError, OSError) as exc:
-            last_error = str(exc)
-            continue  # untrusted provenance -- skip
-
-    detail = f" (last check: {last_error})" if last_error else ""
     raise ProviderSetupError(
         "the `az` CLI was not found on this host"
-        f"{detail} -- install the Azure CLI, add the Azure DevOps extension "
+        " -- install the Azure CLI, add the Azure DevOps extension "
         "(`az extension add --name azure-devops`) and run `az login`, or set "
         "KIROCREW_ISSUE_RADAR_AZ to an absolute az path",
         reason="not_installed",
@@ -252,36 +216,27 @@ def _az_env(host: str) -> dict[str, str]:
         host,
         source_env=os.environ,
         passthrough_keys=_AZ_ENV_PASSTHROUGH,
-        minimal_env=minimal_env,
+        minimal_env=_provider_cli.minimal_env,
     )
     # az's encrypted token cache reaches the keyring through libsecret; hand it
-    # an explicit bus or an inert address (see github_runner.session_bus_address).
-    return apply_session_bus_address(env)
+    # an explicit bus or an inert address (the SDK's apply_session_bus_address).
+    return _provider_cli.pin_session_bus(env, "az")
 
 
 def _audit(op: str, target: str, outcome: str, *, error: str = "") -> None:
-    """SEL event for an az spawn.
+    """Audit row for an az spawn, through ``ctx.audit`` (caller ``app:issue-radar``).
 
-    The ``invoked`` record is written with ``critical=True``, which is what makes
-    it a gate rather than a hope: the default path ENQUEUES the event and returns
-    successfully even when the log cannot be written, so a pre-spawn audit without
-    it would still let a provider mutation run unrecorded. ``critical`` writes
-    synchronously and re-raises the filesystem failure, so :func:`_az_run` can
-    refuse.
+    The ``invoked`` row goes through ``ctx.audit.record_or_raise``, which is what
+    makes it a gate rather than a hope: it writes synchronously and raises when the
+    log did not take the row, so :func:`_az_run` can refuse. A best-effort write
+    would return successfully even when the log cannot be written, and a pre-spawn
+    audit with it would still let a provider mutation run unrecorded.
 
-    The post-execution ``ok`` / failure records stay on the default enqueue path.
-    By then the command has already run, so raising would replace the caller's real
-    error with a logging one and change nothing about what happened.
+    The post-execution ``ok`` / failure records are best effort. By then the
+    command has already run, so raising would replace the caller's real error with
+    a logging one and change nothing about what happened.
     """
-    sel().log_api_access(
-        caller="core:issue-radar",
-        operation=f"issue_radar.{op}",
-        outcome=outcome,
-        source="builtin-app",
-        resources=target[:200],
-        error=error[:200] if error else "",
-        critical=outcome == "invoked",
-    )
+    _provider_cli.audit_spawn(op, target, outcome, error=error)
 
 
 # Launcher suffixes the Windows command processor executes rather than the
@@ -449,6 +404,7 @@ def _az_run(argv: list[str], *, host: str, timeout: float) -> subprocess.Complet
     """
     resolved_host = _resolve_host(host)
     az = _az_bin()
+    env = _az_env(resolved_host)
     _reject_reparsed_launcher_args(az, argv[1:])
     # The body-path registry exists only for the check above, so retire this call's
     # entries as soon as it has run rather than letting the set grow for the process's
@@ -483,7 +439,7 @@ def _az_run(argv: list[str], *, host: str, timeout: float) -> subprocess.Complet
             encoding="utf-8",
             timeout=timeout,
             check=False,
-            env=_az_env(resolved_host),
+            env=env,
         )
     except FileNotFoundError as exc:  # pragma: no cover -- _az_bin guards first
         _audit("az_run", operation, "failure", error="az not found")

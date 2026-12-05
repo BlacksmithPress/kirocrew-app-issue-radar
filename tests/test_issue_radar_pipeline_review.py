@@ -85,17 +85,19 @@ def test_reader_size_refusal_becomes_a_fold_error(
     If this module's ceiling were higher than the reader's, a file between the two
     would pass the local size check and then raise out of the route as an unhandled
     HTTP 500. Both halves are covered: the effective limit is the smaller of the
-    two, AND the reader's exception is translated.
+    two, AND the reader's exception (the SDK's ``FileTooLargeError``) is translated.
     """
-    from kiro_crew import hooks
+    from kiro_crew.apps import backend_sdk
+
+    from backend import _host
 
     target = tmp_path / "audit.jsonl"
     target.write_text("{}\n", encoding="utf-8")
 
-    def refuse(_raw: str) -> bytes:
-        raise hooks.FileTooLargeError("File exceeds the safety cap")
+    def refuse(_raw: str, **_kw) -> bytes:
+        raise backend_sdk.FileTooLargeError("File exceeds the safety cap")
 
-    monkeypatch.setattr(hooks, "safe_read_file_bytes", refuse)
+    monkeypatch.setattr(_host, "read_bytes_nofollow", refuse)
 
     with pytest.raises(fold.FoldError) as caught:
         fold._read_text_bounded(target, fold.MAX_LOG_BYTES, "The pipeline event log")
@@ -110,9 +112,22 @@ def test_the_effective_ceiling_is_never_above_the_readers(tmp_path: Path) -> Non
 
     oversized = tmp_path / "big.jsonl"
     oversized.write_bytes(b"x" * (hooks.MAX_FILE_BYTES + 1024))
+    assert hooks.MAX_FILE_BYTES + 1024 < fold.MAX_LOG_BYTES
 
     with pytest.raises(fold.FoldError):
         fold._read_text_bounded(oversized, fold.MAX_LOG_BYTES, "The pipeline event log")
+
+
+def test_without_the_sdk_reader_the_read_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend import _host
+
+    target = tmp_path / "audit.jsonl"
+    target.write_text("{}\n", encoding="utf-8")
+    monkeypatch.setattr(_host, "_sdk_module", lambda: None)
+    with pytest.raises(fold.FoldError, match="no safe reader"):
+        fold._read_text_bounded(target, fold.MAX_LOG_BYTES, "The pipeline event log")
 
 
 # --------------------------------------------------------------------------

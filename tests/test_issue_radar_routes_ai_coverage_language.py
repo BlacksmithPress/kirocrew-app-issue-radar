@@ -328,7 +328,7 @@ class TestAiLanguageWiring(unittest.IsolatedAsyncioTestCase):
             await routes._compute_label_recommendations(
                 request, "o", "r", LABELS, [], ui_language="de"
             )
-        prompt = stream.call_args[0][1]
+        prompt = stream.call_args[0][0]
         self.assertIn("BCP-47 tag de", prompt)
 
 

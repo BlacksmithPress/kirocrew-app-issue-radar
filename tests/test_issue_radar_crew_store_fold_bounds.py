@@ -1,29 +1,44 @@
-"""The radar fold bounds and screens everything it retains from a crew's log.
+"""The crew ledger's fold bounds and screens everything it retains from a crew's log.
 
 Fields are held to the record tool's limits and lists to named bounds; an eviction is
 counted and never hits the edited item; another crew's lines and out-of-range numbers
-are left out; a recreated unit folds cold. The update entry is in
+are left out; a recreated unit folds cold. The fold is the app's own
+(``backend.crew_ledger_fold``, ported from Kiro Crew's ``radar`` fold). The update entry is in
 ``test_issue_radar_crew_store.py``, carry bounds in
 ``test_issue_radar_crew_store_legacy_carry.py``.
 """
 
-from crew_log_drain import assert_drained
+from crew_slot_helpers import raw_entries, run
 from issue_radar_crew_store_helpers import (  # noqa: F401 -- the autouse fixture registers by import
     OWNER,
     REPO,
+    L,
     _entries,
     _isolated_crew_log,
     _item,
     _live_crew,
     _record,
     _tick,
-    _unit,
+    slots,
 )
 
+from backend import crew_ledger_fold
 from backend import crew_store as cs
 from kiro_crew.crew_log import emit as crew_log_emit
-from kiro_crew.crew_log import projection as crew_log_projection
 from kiro_crew.crew_log.schema import KIND_SESSION
+
+
+def _fold(pairs):
+    """The app's fold over ``(time_ms, data)`` pairs, rendered."""
+    state = crew_ledger_fold.start()
+    for stamp, data in pairs:
+        crew_ledger_fold.step(state, data, stamp)
+    return crew_ledger_fold.render(state)
+
+
+def _append(crew, data):
+    """Append *data* to *crew*'s slot crew log through the seam, as any writer could."""
+    return run(slots().sdk.append_log_entry(slots().state, crew["slot_key"], "recorded", data))
 
 
 def test_ci_members_and_labels_read_off_bytes_are_re_bounded_by_the_fold():
@@ -31,9 +46,7 @@ def test_ci_members_and_labels_read_off_bytes_are_re_bounded_by_the_fold():
     fold reads bytes off a file: every member is re-bounded to the record tool's own
     type and ceiling, and the label count is capped, so an oversized reading cannot
     make every retained item hold it."""
-    from kiro_crew.crew_log import entry_types
-    from kiro_crew.crew_log import projection as crew_log
-    from kiro_crew.crew_log.schema import Entry
+    from backend import crew_vocab as entry_types
 
     data = {
         "crew_id": "c_0a1b2c3d",
@@ -51,10 +64,7 @@ def test_ci_members_and_labels_read_off_bytes_are_re_bounded_by_the_fold():
         },
         "labels_applied": [f"crew:l{i}" for i in range(1000)],
     }
-    value = crew_log.fold(
-        "radar",
-        [Entry(type=cs.LEDGER_ENTRY_TYPE, seq=1, time=1_789_000_000_000, src="gateway", data=data)],
-    )
+    value = _fold([(1_789_000_000_000, data)])
     (item,) = value["items"]
     assert item["ci_state"] == {"state": "x" * 32, "round": 3}
     assert len(item["labels_applied"]) == entry_types.RADAR_LABELS_LIMIT == 20
@@ -63,8 +73,7 @@ def test_ci_members_and_labels_read_off_bytes_are_re_bounded_by_the_fold():
 def test_rejected_approaches_are_bounded_per_item_newest_kept():
     """Every list the fold retains has a named bound; ``tried`` keeps the newest
     RADAR_TRIED_LIMIT rows of one item, which is what a resume reads."""
-    from kiro_crew.crew_log import projection as crew_log
-    from kiro_crew.crew_log.schema import Entry
+    from backend import crew_ledger_fold as crew_log
 
     base = {
         "crew_id": "c_0a1b2c3d",
@@ -76,37 +85,19 @@ def test_rejected_approaches_are_bounded_per_item_newest_kept():
     }
     n = crew_log.RADAR_TRIED_LIMIT + 5
     entries = [
-        Entry(
-            type=cs.LEDGER_ENTRY_TYPE,
-            seq=i + 1,
-            time=1_789_000_000_000 + i,
-            src="gateway",
-            data={**base, "tried": {"approach": f"approach {i}", "rejected_because": "no"}},
-        )
+        (1_789_000_000_000 + i, {**base, "tried": {"approach": f"approach {i}", "rejected_because": "no"}})
         for i in range(n)
     ]
-    (item,) = crew_log.fold("radar", entries)["items"]
+    (item,) = _fold(entries)["items"]
     assert len(item["tried"]) == crew_log.RADAR_TRIED_LIMIT
     assert item["tried"][-1]["approach"] == f"approach {n - 1}"
     assert item["tried"][0]["approach"] == "approach 5"
 
 
-def _fold_entries(crew_log, datas):
-    from kiro_crew.crew_log.schema import Entry
-
-    return crew_log.fold(
-        "radar",
-        [
-            Entry(
-                type=cs.LEDGER_ENTRY_TYPE,
-                seq=i + 1,
-                time=1_789_000_000_000 + i,
-                src="gateway",
-                data=data,
-            )
-            for i, data in enumerate(datas)
-        ],
-    )
+def _fold_entries(_fold_module, datas):
+    """*datas* folded in order, a millisecond apart, by the app's fold (whose module
+    globals a test may have patched)."""
+    return _fold([(1_789_000_000_000 + i, data) for i, data in enumerate(datas)])
 
 
 def test_work_items_are_bounded_finished_ones_evicted_first_and_counted(monkeypatch):
@@ -114,7 +105,7 @@ def test_work_items_are_bounded_finished_ones_evicted_first_and_counted(monkeypa
     oldest finish first, never the item just written; an evicted item takes its
     phase history along; and the count is reported so a bounded record is told
     from a complete one."""
-    from kiro_crew.crew_log import projection as crew_log
+    from backend import crew_ledger_fold as crew_log
 
     monkeypatch.setattr(crew_log, "RADAR_ITEM_LIMIT", 4)
     base = {"crew_id": "c_0a1b2c3d", "owner": OWNER, "repo": REPO, "event_kind": "implement"}
@@ -146,7 +137,7 @@ def test_a_retry_after_eviction_puts_the_item_back_rather_than_deduping_away(mon
     sets, so an evicted item's digest can outlive the item. A retry matching that stale
     digest must APPLY: returning early would leave the crew told its update landed while
     the row is gone."""
-    from kiro_crew.crew_log import projection as crew_log
+    from backend import crew_ledger_fold as crew_log
 
     monkeypatch.setattr(crew_log, "RADAR_ITEM_LIMIT", 2)
     base = {"crew_id": "c_0a1b2c3d", "owner": OWNER, "repo": REPO, "event_kind": "implement"}
@@ -165,7 +156,7 @@ def test_a_retry_after_eviction_puts_the_item_back_rather_than_deduping_away(mon
 
 
 def test_this_crews_passes_are_bounded_earliest_decided_evicted_and_counted(monkeypatch):
-    from kiro_crew.crew_log import projection as crew_log
+    from backend import crew_ledger_fold as crew_log
 
     monkeypatch.setattr(crew_log, "RADAR_SKIP_LIMIT", 2)
     base = {"crew_id": "c_0a1b2c3d", "owner": OWNER, "repo": REPO, "event_kind": "skip"}
@@ -187,8 +178,8 @@ def test_this_crews_passes_are_bounded_earliest_decided_evicted_and_counted(monk
 def test_a_ci_reading_keeps_only_the_declared_member_keys():
     """``ci_state`` is merged key by key; an undeclared key would grow the item by
     key without bound, so the fold keeps the declared members and no other."""
-    from kiro_crew.crew_log import entry_types
-    from kiro_crew.crew_log import projection as crew_log
+    from backend import crew_vocab as entry_types
+    from backend import crew_ledger_fold as crew_log
 
     base = {
         "crew_id": "c_0a1b2c3d",
@@ -229,13 +220,12 @@ def test_an_entry_naming_another_crew_is_left_out_of_the_fold(tmp_path):
         "event": "planted",
         "event_kind": "merge",
     }
-    crew_log_emit.on_radar_recorded(sid, planted)
-    assert_drained()
+    _append(crew, planted)
     assert len(_entries(sid)) == 2, "the planted line is in the file"
 
-    item = cs.read_work_item(OWNER, REPO, cid, 7, tmp_path)
+    item = L.read_work_item(OWNER, REPO, cid, 7, tmp_path)
     assert item["phase"] == "claimed" and item["finished_at"] is None
-    assert [e["text"] for e in cs.read_events(OWNER, REPO, tmp_path, crew_id=cid)] == ["progress"]
+    assert [e["text"] for e in L.read_events(OWNER, REPO, tmp_path, crew_id=cid)] == ["progress"]
     # And the crew keeps writing past it.
     assert _item(tmp_path, cid, sid, 7, {"phase": "implementing"})["phase"] == "implementing"
 
@@ -249,8 +239,8 @@ def test_a_number_outside_the_tools_range_is_not_retained_from_the_log(tmp_path)
     cid = crew["id"]
     _record(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim", "took #7")
     huge = int("9" * 4000)
-    crew_log_emit.on_radar_recorded(
-        sid,
+    _append(
+        crew,
         {
             "crew_id": cid,
             "owner": OWNER,
@@ -264,8 +254,8 @@ def test_a_number_outside_the_tools_range_is_not_retained_from_the_log(tmp_path)
     # A second line whose NUMBER is legitimate, so the oversized ``pr_number`` reaches
     # the item path: without this the first line folds as a crew-level one and no item
     # is there to carry a pr_number at all.
-    crew_log_emit.on_radar_recorded(
-        sid,
+    _append(
+        crew,
         {
             "crew_id": cid,
             "owner": OWNER,
@@ -276,13 +266,12 @@ def test_a_number_outside_the_tools_range_is_not_retained_from_the_log(tmp_path)
             "pr_number": huge,
         },
     )
-    assert_drained()
-    crew_log_projection.forget_slot_folds()
+    cs.forget_folds()
 
-    ledger = cs.read_ledger(OWNER, REPO, cid, tmp_path)
+    ledger = L.read_ledger(OWNER, REPO, cid, tmp_path)
     assert {i["number"] for i in ledger["items"]} == {7}, "the oversized number is not an item"
     assert (
-        cs.read_work_item(OWNER, REPO, cid, 7, tmp_path)["pr_number"] is None
+        L.read_work_item(OWNER, REPO, cid, 7, tmp_path)["pr_number"] is None
     ), "the oversized pr_number is not retained"
     assert str(huge) not in ledger["skips"]
 
@@ -292,9 +281,15 @@ def test_the_folds_text_clamp_is_the_cap_the_record_tool_itself_accepts(tmp_path
     sit AT the largest value the record tool accepts, never below it. Below it, an
     ordinary field the tool took is shortened on every read -- silent corruption of
     state a resume acts on, not a bound."""
-    from kiro_crew.crew_log import projection as crew_log
-    from kiro_crew.validation import MAX_MEDIUM_STRING
+    from issue_radar_agent_tools_helpers import RECORD_TOOL, shipped
 
+    from backend import crew_ledger_fold as crew_log
+    from kiro_crew.apps import app_agent_tools
+
+    specs = {f.name: f for f in app_agent_tools.build_tool_schema(shipped(RECORD_TOOL)).fields}
+    caps = {specs[name].max_len for name in ("next", "decision", "why", "tried_approach")}
+    assert len(caps) == 1, f"the record tool caps its text fields differently: {caps}"
+    (MAX_MEDIUM_STRING,) = caps
     assert (
         crew_log.RADAR_TEXT_LIMIT == MAX_MEDIUM_STRING
     ), "the fold would truncate a next/decision/why/tried the tool accepted"
@@ -338,7 +333,7 @@ def test_the_item_bound_never_evicts_the_item_that_holds_the_edit(monkeypatch):
     evicting the item in an editing phase makes the rule answer "no editor" and admit a
     second one -- and an append-only log cannot retract the lines the two then write. So
     an editing item is never the victim even when no terminal item is available."""
-    from kiro_crew.crew_log import projection as crew_log
+    from backend import crew_ledger_fold as crew_log
 
     monkeypatch.setattr(crew_log, "RADAR_ITEM_LIMIT", 3)
     base = {"crew_id": "c_0a1b2c3d", "owner": OWNER, "repo": REPO, "event_kind": "implement"}
@@ -368,7 +363,7 @@ def test_a_retry_whose_item_was_evicted_is_not_vouched_for_by_a_surviving_skip(m
     EITHER survived let the surviving pass stand in for the evicted item, and the
     same-digest retry -- the one thing that would put the item back -- returned early
     and left it missing."""
-    from kiro_crew.crew_log import projection as crew_log
+    from backend import crew_ledger_fold as crew_log
 
     monkeypatch.setattr(crew_log, "RADAR_ITEM_LIMIT", 2)
     base = {"crew_id": "c_0a1b2c3d", "owner": OWNER, "repo": REPO, "event_kind": "skip"}
@@ -401,11 +396,12 @@ def test_a_retry_whose_item_was_evicted_is_not_vouched_for_by_a_surviving_skip(m
 
 
 def test_a_unit_recreated_under_its_id_folds_cold_however_far_its_seq_climbed(tmp_path):
-    """The checkpoint cache is keyed by each unit's log identity, not by its seq
-    alone: a log recreated under the same id, with seq PAST the cached one, folds cold.
+    """The read's cursor proves each unit's log identity, not its seq alone: a log
+    recreated under the same id, with seq PAST the cursor's, restarts the read and
+    the app refolds cold rather than stacking the new log on the old fold.
 
-    Entries go through the emitter, not a store write, which folds first and would
-    refresh the cache before the new seq passed the cached one.
+    Entries go through the seam's append, not a store write, which folds first and
+    would advance the fold before the new seq passed the cursor's.
     """
     from kiro_crew.crew_log import eager
     from kiro_crew.crew_log.store import segment_paths
@@ -413,9 +409,9 @@ def test_a_unit_recreated_under_its_id_folds_cold_however_far_its_seq_climbed(tm
     crew, sid = _live_crew(tmp_path)
     cid = crew["id"]
     _item(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim")
-    warm = cs.read_ledger(OWNER, REPO, cid, tmp_path)
+    warm = L.read_ledger(OWNER, REPO, cid, tmp_path)
     assert {i["number"] for i in warm["items"]} == {7}, "the retired log's item is cached"
-    retired_seq = cs._unit_last_seq(sid)
+    retired_seq = max(e.seq for e in raw_entries(sid))
 
     crew_log_emit.reset_caches()
     # Removed the way retention removes a unit: with the eager folder held between
@@ -428,18 +424,17 @@ def test_a_unit_recreated_under_its_id_folds_cold_however_far_its_seq_climbed(tm
         for path in segment_paths(KIND_SESSION, sid):
             path.unlink()
     _tick()
-    _unit(cid, session_id=sid)
+    slots().roll(crew["slot_key"], unit=sid)
     for number in (11, 13, 15, 17):
         built = cs._legacy_item_entries(OWNER, REPO, cid, {"number": number, "phase": "claimed"})
         assert len(built) == 1
-        crew_log_emit.on_radar_recorded(sid, built[0])
-    assert_drained()
-    assert cs._unit_last_seq(sid) > retired_seq, "the control: the new log outran the cached seq"
+        _append(crew, built[0])
+    assert max(e.seq for e in raw_entries(sid)) > retired_seq, "the control: the new log outran"
 
-    fresh = cs.read_ledger(OWNER, REPO, cid, tmp_path)
+    fresh = L.read_ledger(OWNER, REPO, cid, tmp_path)
     assert {i["number"] for i in fresh["items"]} == {11, 13, 15, 17}, "no item of the retired log"
-    crew_log_projection.forget_slot_folds()
-    assert cs.read_ledger(OWNER, REPO, cid, tmp_path) == fresh
+    cs.forget_folds()
+    assert L.read_ledger(OWNER, REPO, cid, tmp_path) == fresh
 
 
 def test_the_radar_ci_bounds_and_label_limit_are_the_record_tools_own():
@@ -448,7 +443,7 @@ def test_the_radar_ci_bounds_and_label_limit_are_the_record_tools_own():
     from issue_radar_agent_tools_helpers import RECORD_TOOL, shipped
 
     from kiro_crew.apps import app_agent_tools
-    from kiro_crew.crew_log import entry_types
+    from backend import crew_vocab as entry_types
 
     specs = {f.name: f for f in app_agent_tools.build_tool_schema(shipped(RECORD_TOOL)).fields}
     assert set(entry_types.RADAR_CI_BOUNDS) == set(entry_types.RADAR_CI_KEYS)

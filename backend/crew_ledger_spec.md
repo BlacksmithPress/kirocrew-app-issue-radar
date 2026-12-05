@@ -9,8 +9,6 @@ read-modify-write.
 
 ```
 <data>/repos/<owner>/<repo>/crews/<crew_id>.json          # crew record
-<data>/repos/<owner>/<repo>/crews/<crew_id>.unit-order    # the crew log units this crew
-                                                          # recorded into, in that order
 <data>/repos/<owner>/<repo>/crews/settings.json            # per-repo protocol constants
 ```
 
@@ -20,32 +18,33 @@ transfer here: a crew record has no upstream to refetch from, so a forward
 migration is required from the first release.
 
 **The ledger** -- work items, progress lines and the repository-shared skip index
--- is not a file of its own. It is a **projection of the crew log**: every
-`issue_radar_crew_record` call appends exactly ONE `radar/recorded` entry to the
-crew log of the session the crew runs on (`crew_log/entry_types_ledgers.py` declares
-the shape; `docs/reference/crew-log/session-types.md` documents it), and every read is
-the `radar` fold of those entries (`crew_log/projection_radar.py`, registered in the
-fold registry as a SLOT-keyed fold). The store module (`crew_store.py`) keeps the same
-function names its callers had; what they do is fold.
+-- is not a file of its own. It is a **fold of the crew log**: every
+`issue_radar_crew_record` call appends exactly ONE `app:issue-radar/recorded` entry,
+signed `app:issue-radar`, to the crew log of the crew's own chat slot
+(`ctx.chat_slots.append_log_entry(state, key, "recorded", data)`, App Kit level 30),
+and every read is the app's own fold of those entries (`backend/crew_ledger_fold.py`,
+Kiro Crew's `radar` fold ported into the app, with the vocabulary in
+`backend/crew_vocab.py`). The read is `ctx.chat_slots.read_log(state, key, since=,
+legacy=True)`: the app's own entries across every unit the slot ran under, in the
+slot's durable succession, and, with `legacy`, the `radar/recorded` entries the
+built-in's writer (the gateway's own) appended before the move, which the pin row's
+`legacyLogEntryTypes` names; both fold the same way, in log order. The store module
+(`crew_store.py`) keeps the function names its callers had; the ledger ones are
+coroutines now, run on the gateway's event loop, and take the dashboard state the
+seam needs.
 
-`crew_store.py` is a mirror façade (`kiro_crew._facade_mirror`): callers and tests reach
+`crew_store.py` is a mirror facade (`backend/_facade_mirror.py`): callers and tests reach
 `crew_store.<name>`, and a patch through it reaches every owner binding the name. The
-code is in six owners beside it: `crew_store_records` (the record schema with its
+code is in five owners beside it: `crew_store_records` (the record schema with its
 phases, event kinds and skip scopes, the number guards, the crew-id rules and paths, the
-settings, and the crew records), `crew_store_unit_order` (the `.unit-order` file and the
-no-follow holds it is read and written through), `crew_store_log` (the ledger's entry
-type and fold, the per-crew write lock and undrained receipts, the landed check, the
-ledger's error classes, a crew's units and the fold checkpoint), `crew_store_carry`
-(carrying the pre-projection files forward), `crew_store_ledger` (the folded reads and
-the two writes) and `crew_store_fabric` (the fabric fold). New crew-store code goes to
-the owner of its responsibility, and an owner never imports the façade.
+settings, and the crew records), `crew_store_log` (the ledger's entry type, its error
+classes and how the seam's refusals map onto them, the per-crew write lock, and the
+per-slot fold), `crew_store_carry` (carrying the pre-projection files forward),
+`crew_store_ledger` (the folded reads and the two writes) and `crew_store_fabric` (the
+fabric fold). New crew-store code goes to the owner of its responsibility, and an owner
+never imports the facade.
 
-```
-<data home>/crew-log/session/<unit>/                     # one unit per ACP session the
-                                                          # crew's slot ran under
-```
-
-Why a projection and not a store:
+Why a fold and not a store:
 
 - *One entry per update.* The item's delta, the event that explains it and -- when
   the phase is `skipped` -- the skip row ride on one appended line, so the two rules
@@ -54,79 +53,50 @@ Why a projection and not a store:
   three files under three locks and a rollback.
 - *One record.* The crew log is already the session's record; a ledger beside it was
   a second document about the same work, kept in sync by hand.
-- *No lock order.* The crew log writer serializes appends per unit; there is nothing
-  left for two crews to race on.
+- *No lock order.* The crew log writer serializes appends; there is nothing left for
+  two crews to race on.
 
-**Units and the join.** A crew's slot (`slot_key = crew-<id>`) owns one ACP session
-id at a time, and every unit it ran under is headed with that slot. A read folds
-every unit of the slot in the order the crew RECORDED into them, with the LIVE unit
-last when the caller is inside one. The order is the crew's own: each write appends
-the unit it records into to `crews/<crew_id>.unit-order` (fsynced, once the entry is
-IN the file and not before -- the order file's claim is "among the units that
-recorded, this one holds the newest entry", which only a landed append earns; a unit
-recording again after another is moved to the end, never listed
-twice; the newest 64 kept, older ids and units nothing recorded into keep header
-order and apply first). The file is never appended in place or staged under a
-predictable name: it is rewritten whole through a uniquely named temp file
-renamed over the name, under a PINNED parent directory where the platform
-supports it, and read refusing a link at its name -- the data home is where a
-sandboxed agent may be able to plant a link, and neither the write nor the read
-follows one. The file's authority is bounded as well: only units whose HEADER the
-store proves belong to this crew's slot are taken from it, so a rewritten file can
-at most permute the crew's own retired units, and the live unit applies last
-whatever it says. Header clocks alone would not do: a clock stepped backward
-before a replacement unit was created sorts the replacement before its
-predecessor and applies a retired session's phases over the current ones, and a
-read has no caller inside a unit to pin the live one last. A crew whose order file
-cannot be written folds its units in header order. On a platform without
-pinned-parent replace the write holds the parent chain and creates nothing, so an
-absent crews directory leaves the order unwritten, and the crew folds in header
-order until a crew-record write recreates the directory. The read opens the file
-non-blocking and reads it only when the descriptor is a regular file. `crew_log_units()` lists the units; a crew whose slot has no crew log
-reads as the empty record, and every failure to LIST units also reads as empty,
-because this runs on the read path of a crew's every cycle. A failure to FOLD them
-reads as empty too, for the same reason and to keep the contract the pre-projection
-reader kept when its index would not parse: the repository's skip memory and its
-pre-investigate briefing read ACROSS crews, so one crew's damaged log would
-otherwise raise into the crew page of every crew in the repository. The write path
-is the other half -- it lists and folds STRICTLY, because a write validated against
-an empty record could admit a second editor.
+**Units and the order.** A crew's slot (`slot_key`, `issue-radar-<id>` for a crew
+created now and `crew-<id>` for one the built-in created, which keeps it) owns one ACP
+session at a time, and every unit it ran under is headed with that slot. The seam
+orders the units by the slot's durable succession (the `previous_sid` chain each
+session names), with the live unit last, so a clock stepped backward between two
+units cannot put a retired session's phases over the current ones, and the app keeps
+no order file of its own. A crew whose slot has no crew log reads as the empty record,
+and every failure to READ reads as empty too, because this runs on the read path of a
+crew's every cycle and because the repository's skip memory and pre-investigate
+briefing read ACROSS crews, so one crew's damaged log would otherwise raise into the
+crew page of every crew in the repository. A crew that has never run (no conversation
+saved under its key) reads as empty without asking again until its slot is live, so
+a crew page does not write an isolation denial row per read. The write path is the
+other half: it reads STRICTLY, because a write validated against an empty record
+could admit a second editor.
 
 **Prerequisite: the crew log is ON.** The crew log is ON by default and is switched
-off by setting `KIROCREW_CREW_LOG` to a falsy value (`0`, `false`, `no`, `off`) or to
-any value it does not recognise. A
-gateway with it off has NO crew ledger: every record call is
-refused **409 `crew_log_unavailable`** with a message that names the variable, every
-read folds the empty record, and the one-time carry (below) does not run -- the
-pre-projection files are left untouched until the first successful write, so a
-gateway that switches the log on later loses nothing. A crew running on such a
-gateway learns this on its first record, not at creation: the refusal's message
-names the variable to set.
+off by setting `KIROCREW_CREW_LOG` to a falsy value. A gateway with it off has NO crew
+ledger: every record call is refused **409 `crew_log_unavailable`** with the seam's
+message, which names the variable, every read folds the empty record, and the
+one-time carry (below) does not finish -- the pre-projection files are left unmarked
+until the first successful write, so a gateway that switches the log on later loses
+nothing.
 
-**Writes need a live unit.** The write route resolves the crew's live unit from its
-slot key -- never from the caller's session, so the dashboard writing on a crew's
-behalf lands in the same unit the crew's own agent does. A crew whose slot has no
-live session, or whose session has not run its first turn yet, or a gateway with
-the crew log switched off, is refused with **409 `crew_log_unavailable`**: the
-ledger DEPENDS on the log and keeps no document of its own. An update that cannot
-fit one crew log entry is **413 `ledger_entry_too_large`**; it can never land,
-however often it is retried. Every other refusal (unknown phase or kind, a second
-item entering an editing phase, a crew-level kind with a number) is checked against
-the FOLDED record before anything is appended -- an append-only log cannot take a
-line back -- and stays a 409 `crew_conflict`.
+**Writes need the crew's live slot.** The entry lands in the crew log of the CREW's
+slot, never the caller's session, so the dashboard writing on a crew's behalf lands
+where the crew's own agent does; the seam resolves the slot's live unit itself. A
+crew whose slot is not live, whose session has not run its first turn yet, or a
+gateway with the crew log switched off, is refused with **409 `crew_log_unavailable`**:
+the ledger DEPENDS on the log and keeps no document of its own. An update that cannot
+fit one crew log entry is **413 `ledger_entry_too_large`**; it can never land, however
+often it is retried. Every other refusal (unknown phase or kind, a second item
+entering an editing phase, a crew-level kind with a number) is checked against the
+FOLDED record before anything is appended -- an append-only log cannot take a line
+back -- and stays a 409 `crew_conflict`.
 
 **One write per crew at a time.** The refusals above are decided against the fold,
 so two requests for one crew that folded the same record could both pass the
-one-editor rule and both append. The store holds one lock per crew across a write's
-fold, refusals, append and answer (the route runs writes on worker threads, so it is
-a thread lock, held through the drain). A write whose append the writer had not
-drained inside the flush budget answers `durable: false` and marks the crew; the
-crew's next write drains again BEFORE it folds, so it does not validate against a
-record missing that entry. A writer STILL not draining refuses that next write --
-**503 `ledger_not_recorded`**, nothing changed, send it again -- because a fold
-taken then would be missing the queued entry and the one-editor rule checked
-against it could admit a second editor; the mark stays until a drain succeeds.
-Reads take no lock.
+one-editor rule and both append. The store holds one lock per crew (an `asyncio`
+lock) across a write's fold, refusals, append and answer. Reads take no write lock;
+each crew's fold is advanced under a lock of its own.
 
 **An explicit null is a clear.** An omitted field means "unchanged"; a field named
 in the request's `clear` list means "empty it" (`clear: ["pr_number"]` after a pull
@@ -143,31 +113,19 @@ last one: the tool forwards `labels_applied: []` when it arrives, but a client t
 drops empty lists delivers it as an omitted field, so the record tool's description
 points at `clear: ["labels_applied"]`.
 
-**A refusal is not a commit.** The write drains the writer and reads its entry back
-from the log. A writer that drained WITHOUT the entry showing in the log did not
-record it -- the session's log deleted under the write, the writer gave up on it,
-or the log unreadable on two tries (the read-back is retried once, so one transient
-read failure does not turn a landed entry into a refusal) -- and the write answers
-**503 `ledger_not_recorded`**: nothing changed and the same update may be sent
-again. An append of THIS session's that the writer's buffer rejected at its memory
-ceiling while this write was in flight, and that is not in the log, is answered
-the same way whatever the drain says: that rejection is counted per session and
-apart from a storage refusal, and is checked apart, so another session's rejection
-cannot turn an accepted append into a false refusal. A write also lists the crew's
-units STRICTLY: a listing that failed, and one that is INCOMPLETE because a unit
-already holding entries cannot prove its header, are both a refusal (503), never a
-shorter record -- a read that cannot list them, or can list only some, answers what
-it could read, but a write validated against a record missing a unit could admit a
-second editor. A unit directory whose header is not published yet is not that case:
-it holds no entries, so leaving it out loses nothing. The synthetic answer -- the fold advanced over the entry as sent, with
-`durable: false` -- is made ONLY while the writer still holds the entry past the
-flush budget; a drained writer either shows the entry or is answered as a refusal.
+**A refusal is not a commit.** The append's answer is the crew log writer's own
+completion of that one submission, never a search of the log for an equal entry.
+`landed` carries the entry the writer appended (its seq and the log's own time); any
+other answer was not recorded: the writer refused it (`not_recorded`), the app's
+append budget across its slots is spent (`rate_limited`, answered with
+`Retry-After`), the slot's log cannot be read (`crew_log_unreadable`), or the writer
+did not start it in time, in which case it is abandoned and never lands. Each is
+**503 `ledger_not_recorded`**: nothing changed and the same update may be sent again.
+There is no "queued, not yet durable" answer any more: every answer is `durable: true`.
 
-**The answer is the line the log holds.** The write drains the writer (up to five
-seconds, off the event loop) and reads the landed entry back, so the `event` a crew
-is handed carries the id and `ts` every later reader sees. Only when the writer did
-not drain in time is the answer the fold advanced over the pending entry with this
-side's clock, and the response says so with `durable: false`.
+**The answer is the line the log holds.** Once the append has landed, the write reads
+the log on from its cursor, so the `event` a crew is handed carries the id and `ts`
+every later reader sees.
 
 **The skip index is the one read made ACROSS crews.** It is the union of every
 crew's folded passes for the repository, retired crews included, and the FIRST
@@ -181,12 +139,8 @@ which saw the other -- recorded inside the staleness bound below -- fall back to
 `decided_at` then crew id, and between two concurrent decisions neither was
 established. A crew that re-skips a number is told what stands (the first crew's
 reason and id), not what it sent. *Staleness bound:* a pass another crew recorded is
-visible once that crew's append has drained to its log. The write waits the writer's
-flush budget (five seconds) for that drain; an append still queued past the budget
-is answered as not durable and drains when the writer catches up, so there is no
-upper bound on how late it becomes visible, only the writer's own progress. Each
-crew's fold is re-checked against its log
-on every read, so nothing is cached past a write. A pass whose unit crew-log
+visible once that crew's append has answered `landed`. Each crew's fold is continued
+from its log on every read, so nothing is cached past a write. A pass whose unit crew-log
 retention has collected is gone from the index; that is the bound every fold of the
 crew log lives under. Retention collects a CLOSED session's log
 `session.archive_retention_days` after it closes (30 by default; `null` disables the
@@ -248,8 +202,8 @@ budget, at most once an hour each, least recently read first), since it is unkno
 neither closed nor answered: the page may stop
 before an older issue, and removing the label moves the issue to the top of it. A
 found answer is kept in the app's own `crew-answer-checks.json`, in its `answers`
-section beside the sweep's check marks, never in the crew log: the core
-`radar/recorded` schema and the `radar` fold are unchanged. It is written by the
+section beside the sweep's check marks, never in the crew log, so the ledger's entry
+and its fold are unchanged by it. It is written by the
 gateway's sweep only; the record tool cannot write one. The wake reason names the
 actor, `#N human-answered by @<actor>`. It patches no work item. The file keeps the
 newest answer per number, 500 in all (superseded ones included), oldest evicted and
@@ -268,16 +222,14 @@ again is not newer than the stored answer, so it cannot hand the issue back twic
 The crew that recorded the pass is woken (else the first live crew by id) with
 `[crew wake: #N human-answered by @<actor>]`, once the answer is written.
 
-**Reads are checkpointed, not cached.** Folding is O(the log), and a crew's log
-carries its message bodies, so the fold is continued rather than redone. The warm
-fold is the crew log's shared slot memo (`crew_log.projection.fold_slot_warm`, keyed
-by the crew's slot), the same one every other slot-keyed reader uses, so the rules
-live in one implementation (`crew_store_log._fold_checkpoint`). It continues the cached
-cell over the entries that arrived since and refolds cold for every shape that
-cannot be carried, each of which would otherwise be a wrong answer rather than a
-slow one: a different unit list, a unit whose log was removed and recreated under
-the same id or whose identity cannot be read, an earlier unit that grew, and a seq
-that went backwards.
+**Reads are continued, not redone.** Folding is O(the log), and a crew's log carries
+its message bodies, so the fold is continued rather than redone. The app keeps one fold
+per crew slot in process memory (`crew_store_log.with_fold`) with the cursor its last
+read returned, and each read continues from that cursor over the entries that landed
+since. The seam decides when a cursor cannot be continued in order (a unit gone or out
+of place, its identity or its proof changed, a cut, an earlier unit gaining an entry
+after a later one gave one) and answers `restarted`, and the app then refolds from the
+first entry. A restart of the gateway refolds each crew once.
 
 **Every field the fold retains is bounded, and eviction is counted.** Per crew: 500
 work items (past it a FINISHED item goes first, oldest finish first, then the open
@@ -317,7 +269,7 @@ are re-set by the ordinary writes such an item keeps receiving.
 
 **Carrying the pre-projection files forward.** The files the ledger used to be
 (`crews/<crew_id>/<n>.json`, `crews/events.jsonl`, `crews/skipped.json`) are read
-ONCE more, on a crew's first write after the upgrade -- the one before any radar
+ONCE more, on a crew's first write after the upgrade -- the one before any ledger
 entry has folded into its record --
 whichever kind of write that is: an idle sweep is a routine first write, and a
 sweep that appended without carrying would leave the crew read as owing nothing
@@ -335,19 +287,18 @@ out as unreadable or over that ceiling); and
 index, with the crew and time that decided it, recorded as a pass and NOT as a work
 item of the carrying crew. Two markers beside the files record the carry: one when
 it BEGINS (`crews/<crew_id>/.carrying`, `crews/skipped.json.carrying`) and one when
-every carried entry has been read back from the log (`crews/<crew_id>/.carried`,
+every carried entry's append has answered `landed` (`crews/<crew_id>/.carried`,
 `crews/skipped.json.carried`). The begun marker is written BEFORE any row is emitted, and
 a begun marker that cannot be written refuses the write outright: without it a
-partial carry would leave a non-empty fold that never carries the rest. A drained
-writer is not proof of landing -- it can
-refuse an entry and drain quietly -- so the finished marker waits for the read-back,
-and a carry that began without finishing is run again on the crew's next write. The
-write that triggered such a carry is itself REFUSED (503 `ledger_not_recorded`,
-nothing changed, send it again): the record it would fold is short of the rows still
-in the writer or refused by it -- a carried editing item among them -- and the
-one-editor rule checked against that record could admit a second editor. A carry
-still in the writer also marks the crew undrained, so its next write drains before
-it folds. A
+partial carry would leave a non-empty fold that never carries the rest. Each row goes
+through `append_log_entry`, and the first row not recorded stops the carry, so a carry
+that began without finishing is run again on the crew's next write, skipping the rows
+that landed. The write that triggered such a carry is itself REFUSED (the refusal's
+own code, 503 `ledger_not_recorded` for most: nothing changed, send it again): the
+record it would fold is short of the rows refused -- a carried editing item among
+them -- and the one-editor rule checked against that record could admit a second
+editor. The app's appends share one byte budget across its slots, so a large carry
+can take several writes to finish. A
 carried item re-stated with the same fields folds into the same record, and its
 rejected approach is not listed twice. A work item is one entry PER rejected approach
 it carries, each re-stating the whole record and differing only in that approach, so
@@ -385,8 +336,8 @@ that happen FIRST are the ones a crew acts on: the pre-investigate nudge snapsho
 (`read_skips`). Answering the empty record there would tell an upgraded crew, on its
 first turn, that it has no open items and that no issue has been passed on, and it acts
 on that with forge comments that cannot be taken back. So a read PREVIEWS the pending
-carry: it folds the very payloads the carry would append, over the same base, through
-the same projection, and appends nothing and marks nothing. The answer is the
+carry: it folds the very payloads the carry would append, over a copy of the same
+fold, and appends nothing and marks nothing. The answer is the
 post-carry record by construction rather than by two implementations agreeing, and the
 preview stops the moment the log holds the rows. It is reached on the write path's own
 carry trigger, so the two agree on WHEN a carry is owed as well as on what it carries;
@@ -415,14 +366,13 @@ pre-projection state.
 | `unattended` | bool | default true → per-slot trust, re-established each cycle |
 | `max_open` | int | default 3 |
 | `worktree_root` | str | one worktree per issue lives under here |
-| `slot_key` | str | `crew-<id>`. ASCII, no colon — already normalization-safe |
+| `slot_key` | str | `issue-radar-<id>` for a crew created now; a crew the built-in created keeps `crew-<id>`. The key the record was born with, never rewritten. ASCII, no colon, already normalization-safe |
 | `enabled` / `paused_reason` | bool / str | a self-pause records why |
 | `created_at` / `retired_at` | ISO8601 Z | retiring keeps the record so the name stays taken |
 
 ## Work item
 
-One record per (crew, issue), folded from the `radar/recorded` entries that named
-it. Merged per field on write -- an entry carrying only `phase` leaves everything
+One record per (crew, issue), folded from the ledger entries that named it. Merged per field on write -- an entry carrying only `phase` leaves everything
 else as the fold had it (an omitted field means "unchanged"), same semantics as the
 existing `write_investigation`.
 
@@ -655,7 +605,7 @@ crew, so a returning crew has nothing to dispute it with.
 
 ## Event log
 
-The progress lines are the `event` / `event_kind` carried on each `radar/recorded`
+The progress lines are the `event` / `event_kind` carried on each ledger
 entry, folded into a bounded newest-first tail per crew (500 lines; the per-item
 history of phase ENTRIES is kept separately and is what the pipeline view draws
 lanes from, so a busy tail never buries when a lane entered its phase). Each line
@@ -830,7 +780,7 @@ it was doing.
 ### `issue_radar_crew_record`
 
 One write tool that patches work-item state **and** records the event explaining
-it -- as ONE `radar/recorded` entry appended to the crew's crew log -- rather than
+it -- as ONE `app:issue-radar/recorded` entry appended to the crew's crew log -- rather than
 two tools. Merging them means a phase can never change without a logged reason, a
 pass can never be recorded without its index row, and a progress step costs one
 call instead of two.

@@ -11,14 +11,15 @@ The fold makes one lane per work item. Pinned:
     provider or empty repo answers ``items: []`` at HTTP 200.
 
 Fold tests write through ``commit_work_progress`` against ``tmp_path`` and an isolated
-crew log home. Route tests take the handler from a real ``web.Application`` behind one
-``routes._scope`` patch.
+crew log home, over the host's real ``ctx.chat_slots`` and a real dashboard state
+(``crew_slot_helpers.CrewLogSlots``): each crew's slot is opened through the seam and
+serves on a real session crew log. Route tests take the handler from a real
+``web.Application`` behind one ``routes._scope`` patch, and their request carries that
+dashboard state.
 """
 
-import itertools
 import json
 import os
-import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -27,17 +28,18 @@ from unittest import mock
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import make_mocked_request
-from crew_log_drain import assert_drained
+from crew_slot_helpers import CrewLogSlots, pin_this_app, run
 from off_loop_helpers import off_loop
 
 from backend import (
     crew_routes,
     crew_store,
+    crew_vocab,
     routes,
     store,
 )
+from kiro_crew.apps import builtin_adoption_pins, chat_slot_crew_log
 from kiro_crew.crew_log import emit as crew_log_emit
-from kiro_crew.crew_log import projection as crew_log
 from kiro_crew.crew_log.schema import KIND_SESSION
 from kiro_crew.crew_log.store import CrewLog
 
@@ -49,37 +51,68 @@ BASE = "/api/apps/issue-radar"
 
 #: crew id -> the live crew log unit its slot runs on, for the crews a test made.
 _UNITS: dict[str, str] = {}
-_SEQ = itertools.count(1)
+#: The dashboard state and slots the running test's crews live on.
+_SLOTS: list[CrewLogSlots] = []
 
 
-def _isolate_crew_log(case: unittest.TestCase) -> None:
-    """Own crew log data home, crew log on, writer state reset around *case*."""
-    home = tempfile.TemporaryDirectory()
-    case.addCleanup(home.cleanup)
-    env = mock.patch.dict(os.environ, {"KIROCREW_HOME": home.name, crew_log_emit.CREW_LOG_ENV: "1"})
+class _TmpPathCase:
+    @pytest.fixture(autouse=True)
+    def _per_test_dirs(self, tmp_path):
+        """Hand ``setUp`` pytest's per-test directory for the radar store root.
+
+        Background writers (the crew-log writer, the store's ``mkdir`` on read) can
+        re-create a self-removed directory after cleanup; pytest owns ``tmp_path``.
+        """
+        self._tmp_path = tmp_path
+
+
+def _isolate_crew_log(case: unittest.TestCase, base: Path) -> None:
+    """Own crew log data home under *base*, crew log on, this app's pin row, a fresh
+    dashboard state, and writer and fold state reset around *case*."""
+    home = base / "crew-home"
+    home.mkdir()
+    dash = base / "dashboard"
+    dash.mkdir()
+    env = mock.patch.dict(os.environ, {"KIROCREW_HOME": str(home), crew_log_emit.CREW_LOG_ENV: "1"})
     env.start()
     case.addCleanup(env.stop)
+    mp = pytest.MonkeyPatch()
+    case.addCleanup(mp.undo)
+    case.addCleanup(builtin_adoption_pins.load_adoption_pins.cache_clear)
+    pin_this_app(dash, mp)
     crew_log_emit.reset_caches()
-    crew_log.forget_slot_folds()
+    chat_slot_crew_log.reset_budgets_for_tests()
+    crew_store.forget_folds()
     _UNITS.clear()
+    _SLOTS[:] = [CrewLogSlots(dash)]
 
     def _teardown() -> None:
         crew_log_emit.drain_for_shutdown(timeout=2.0)
         crew_log_emit.reset_caches()
-        crew_log.forget_slot_folds()
+        chat_slot_crew_log.reset_budgets_for_tests()
+        crew_store.forget_folds()
         _UNITS.clear()
+        _SLOTS.clear()
 
     case.addCleanup(_teardown)
 
 
+def _state():
+    """The dashboard state the running test's crew slots live on."""
+    return _SLOTS[0].state
+
+
+def _sync(fn, /, *args, **kwargs):
+    """``await fn(*args, **kwargs)`` over this test's state, run to completion off any loop."""
+    kwargs.setdefault("state", _state())
+    return off_loop(lambda: run(fn(*args, **kwargs)))
+
+
 def _crew(root: Path, name: str = "Andromeda") -> dict:
-    """A crew plus the crew log unit its slot runs on, so it can record."""
+    """A crew, its slot opened through ``ctx.chat_slots``, and the crew log unit the slot
+    serves on, so it can record."""
     crew = crew_store.create_crew(OWNER, REPO, {"name": name}, root)
-    sid = f"acp-{next(_SEQ)}"
-    CrewLog.create(
-        KIND_SESSION, sid, owner="owner", agent="kirocrew", slot=crew_store.slot_key_for(crew["id"])
-    )
-    _UNITS[crew["id"]] = sid
+    _UNITS[crew["id"]] = off_loop(lambda: _SLOTS[0].open(crew_store.crew_slot_key(crew)))
     return crew
 
 
@@ -90,9 +123,8 @@ def _tick() -> None:
 
 def _work(root: Path, crew_id: str, number: int, patch: dict) -> dict:
     """Drive one update through the real write path so the entry carries the phase
-    exactly as production writes it -- no hand-built event dicts. Off the event loop,
-    as production makes it (``off_loop`` says why)."""
-    return off_loop(
+    exactly as production writes it -- no hand-built event dicts."""
+    return _sync(
         crew_store.commit_work_progress,
         OWNER,
         REPO,
@@ -104,7 +136,6 @@ def _work(root: Path, crew_id: str, number: int, patch: dict) -> dict:
         skip_reason=patch.get("_skip_reason"),
         skip_scope=patch.get("_skip_scope", ""),
         root=root,
-        session_id=_UNITS[crew_id],
     )
 
 
@@ -113,8 +144,12 @@ def _step(root: Path, crew_id: str, number: int, phase: str, kind: str, text: st
     return _work(root, crew_id, number, patch)
 
 
+def _fold(root: Path, **kwargs) -> list[dict]:
+    return _sync(crew_store.fold_fabric, OWNER, REPO, root, **kwargs)
+
+
 def _fold_item(root: Path, number: int) -> dict:
-    items = crew_store.fold_fabric(OWNER, REPO, root)
+    items = _fold(root)
     match = [it for it in items if it["number"] == number]
     assert len(match) == 1, f"expected exactly one item #{number}, got {match}"
     return match[0]
@@ -123,36 +158,41 @@ def _fold_item(root: Path, number: int) -> dict:
 def _bulk_no_move_lines(
     root: Path, crew_id: str, number: int, count: int, *, tag: str, kind: str = "ci"
 ) -> None:
-    """Append *count* no-move entries to the crew's log through the real writer.
+    """Put *count* no-move entries in the crew's log.
 
-    Each is a ``radar/recorded`` entry with a ``ci_state`` delta and no ``phase``, as
-    ``commit_work_progress`` writes for a CI round. Only the COUNT matters, so entries
-    go straight onto the writer and drain once. ``text`` carries *tag* and the index so
-    line ids stay distinct; duplicates would collapse on read.
+    Each is the app's own ``app:issue-radar/recorded`` entry with a ``ci_state`` delta
+    and no ``phase``, as ``commit_work_progress`` writes for a CI round. Only the COUNT
+    matters, so the entries are appended straight to the unit's log, signed as the
+    seam signs them, rather than through the seam's per-app byte budget. ``text``
+    carries *tag* and the index so line ids stay distinct; duplicates would collapse on
+    read.
     """
-    sid = _UNITS[crew_id]
-    for i in range(count):
-        crew_log_emit.on_radar_recorded(
-            sid,
-            {
-                "crew_id": crew_id,
-                "owner": OWNER,
-                "repo": REPO,
-                "number": int(number),
-                "ci_state": {"round": i},
-                "event": f"{tag}-{i}",
-                "event_kind": kind,
-            },
-        )
-    assert_drained()
+    handle = CrewLog.open(KIND_SESSION, _UNITS[crew_id])
+    try:
+        for i in range(count):
+            handle.append(
+                crew_store.LEDGER_ENTRY_TYPE,
+                {
+                    "crew_id": crew_id,
+                    "owner": OWNER,
+                    "repo": REPO,
+                    "number": int(number),
+                    "ci_state": {"round": i},
+                    "event": f"{tag}-{i}",
+                    "event_kind": kind,
+                },
+                src="app:issue-radar",
+                ignorable=True,
+            )
+    finally:
+        handle.release_ownership()
 
 
-class FoldTest(unittest.TestCase):
+class FoldTest(_TmpPathCase, unittest.TestCase):
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        _isolate_crew_log(self)
+        self.root = self._tmp_path / "radar-root"
+        self.root.mkdir()
+        _isolate_crew_log(self, self._tmp_path)
         self.crew = _crew(self.root)
         self.cid = self.crew["id"]
 
@@ -160,15 +200,12 @@ class FoldTest(unittest.TestCase):
 
     def test_empty_repo_folds_to_no_items(self):
         # A crew exists but has taken nothing.
-        self.assertEqual(crew_store.fold_fabric(OWNER, REPO, self.root), [])
+        self.assertEqual(_fold(self.root), [])
 
     def test_no_crews_at_all_folds_to_no_items(self):
-        # TemporaryDirectory rather than mkdtemp + rmtree(ignore_errors=True): the
-        # suppressed form hides a failure to remove the tree, so a leak survives the
-        # run silently. This raises instead, which is what a cleanup fault should do.
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.assertEqual(crew_store.fold_fabric(OWNER, REPO, Path(tmp.name)), [])
+        empty = self._tmp_path / "empty-root"
+        empty.mkdir()
+        self.assertEqual(_fold(empty), [])
 
     # ── single item ────────────────────────────────────────────────────────
 
@@ -442,7 +479,7 @@ class FoldTest(unittest.TestCase):
         committed = _step(self.root, self.cid, 5109, "implementing", "implement", "edit")
         self.assertEqual(committed["event"]["phase"], "implementing")
         # And it is durable on the ledger line, not just in the return value.
-        events = crew_store.read_events(OWNER, REPO, self.root, crew_id=self.cid)
+        events = _sync(crew_store.read_events, OWNER, REPO, self.root, crew_id=self.cid)
         self.assertEqual(events[0]["phase"], "implementing")
 
     # ── ordering across items ────────────────────────────────────────────────
@@ -453,14 +490,14 @@ class FoldTest(unittest.TestCase):
         _step(self.root, self.cid, 100, "claimed", "claim", "older")
         _tick()
         _step(self.root, self.cid, 200, "claimed", "claim", "newer")
-        numbers = [it["number"] for it in crew_store.fold_fabric(OWNER, REPO, self.root)]
+        numbers = [it["number"] for it in _fold(self.root)]
         self.assertEqual(numbers[0], 200)
         self.assertIn(100, numbers)
 
         # Progress on the older item must outrank creation time on the newer item.
         _tick()
         _step(self.root, self.cid, 100, "implementing", "implement", "resumed work")
-        numbers = [it["number"] for it in crew_store.fold_fabric(OWNER, REPO, self.root)]
+        numbers = [it["number"] for it in _fold(self.root)]
         self.assertEqual(numbers, [100, 200])
 
 
@@ -481,12 +518,11 @@ def _payload(response: web.Response) -> dict:
     return json.loads(raw.decode("utf-8"))
 
 
-class RouteTest(unittest.IsolatedAsyncioTestCase):
+class RouteTest(_TmpPathCase, unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        _isolate_crew_log(self)
+        self.root = self._tmp_path / "radar-root"
+        self.root.mkdir()
+        _isolate_crew_log(self, self._tmp_path)
         for patcher in (
             mock.patch.object(routes, "_scope", return_value=self.root),
             mock.patch.object(routes, "is_app_enabled", return_value=True),
@@ -498,7 +534,9 @@ class RouteTest(unittest.IsolatedAsyncioTestCase):
     async def _get(self, *, provider="github", host="github.com", connected=True) -> web.Response:
         handler = _registered()[("GET", "/crew/fabric")]
         q = f"owner={OWNER}&repo={REPO}&provider={provider}&host={host}"
-        req = make_mocked_request("GET", f"{BASE}/crew/fabric?{q}")
+        app = web.Application()
+        app["state"] = _state()
+        req = make_mocked_request("GET", f"{BASE}/crew/fabric?{q}", app=app)
         with mock.patch.object(store, "is_repo_connected", return_value=connected):
             return await handler(req)  # type: ignore[operator]
 
@@ -591,7 +629,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class TitleHintDegradationTest(unittest.TestCase):
+class TitleHintDegradationTest(_TmpPathCase, unittest.TestCase):
     """A title cache that cannot be read costs the TITLES, not the endpoint.
 
     A refresh can rewrite a cache between the exists check and the read; the item then
@@ -599,10 +637,9 @@ class TitleHintDegradationTest(unittest.TestCase):
     """
 
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
-        _isolate_crew_log(self)
+        self.root = self._tmp_path / "radar-root"
+        self.root.mkdir()
+        _isolate_crew_log(self, self._tmp_path)
         crew = _crew(self.root)
         self.cid = crew["id"]
         _step(self.root, self.cid, 5109, "claimed", "claim", "mine")
@@ -617,7 +654,7 @@ class TitleHintDegradationTest(unittest.TestCase):
             mock.patch.object(ir_store, "read_issues_cache", boom),
             mock.patch.object(ir_store, "read_pulls_cache", boom),
         ):
-            items = crew_store.fold_fabric(OWNER, REPO, self.root)
+            items = _fold(self.root)
 
         self.assertEqual([i["number"] for i in items], [5109])
         # No title is the CORRECT degradation -- the lane renders as its id.
@@ -625,7 +662,7 @@ class TitleHintDegradationTest(unittest.TestCase):
 
 
 @pytest.mark.timeout(300)
-class TestStalledLaneSurvivesLedgerVolume(unittest.TestCase):
+class TestStalledLaneSurvivesLedgerVolume(_TmpPathCase, unittest.TestCase):
     """A lane parked in one phase keeps its entry timestamp no matter how many
     newer lines the crew's log accumulates.
 
@@ -635,10 +672,9 @@ class TestStalledLaneSurvivesLedgerVolume(unittest.TestCase):
     """
 
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        _isolate_crew_log(self)
+        self.root = self._tmp_path / "radar-root"
+        self.root.mkdir()
+        _isolate_crew_log(self, self._tmp_path)
 
     def test_an_old_phase_entry_survives_thousands_of_later_writes(self):
         crew = _crew(self.root)
@@ -657,7 +693,7 @@ class TestStalledLaneSurvivesLedgerVolume(unittest.TestCase):
         # well past the bound the tail keeps), but the write PATH is not -- the
         # property lives in the fold keeping phase entries per item -- so the volume
         # is queued straight onto the writer instead of driven through the store.
-        _bulk_no_move_lines(self.root, cid, 4242, 3 * crew_log.RADAR_EVENT_LIMIT, tag="round")
+        _bulk_no_move_lines(self.root, cid, 4242, 3 * crew_vocab.RADAR_EVENT_LIMIT, tag="round")
 
         after = _fold_item(self.root, 4242)
         self.assertEqual(
@@ -681,7 +717,7 @@ class TestStalledLaneSurvivesLedgerVolume(unittest.TestCase):
         # written once and then never again -- the worst case for a shared tail.
         # Together the three fill the tail three times over (see _bulk_no_move_lines).
         for other in (900, 901, 902):
-            _bulk_no_move_lines(self.root, cid, other, crew_log.RADAR_EVENT_LIMIT, tag=f"x{other}")
+            _bulk_no_move_lines(self.root, cid, other, crew_vocab.RADAR_EVENT_LIMIT, tag=f"x{other}")
 
         self.assertEqual(
             _fold_item(self.root, 77)["timeline"][-1]["at"],
@@ -707,9 +743,11 @@ class TestStalledLaneSurvivesLedgerVolume(unittest.TestCase):
 
         # One filler past the tail's bound: the phase line is outside the tail
         # entirely, and the lane still knows when it entered.
-        filler_n = crew_log.RADAR_EVENT_LIMIT + 1
+        filler_n = crew_vocab.RADAR_EVENT_LIMIT + 1
         _bulk_no_move_lines(self.root, cid, 900, filler_n, tag="filler")
-        tail = crew_store.read_events(OWNER, REPO, self.root, crew_id=cid, limit=filler_n + 5)
+        tail = _sync(
+            crew_store.read_events, OWNER, REPO, self.root, crew_id=cid, limit=filler_n + 5
+        )
         self.assertNotIn("waiting on checks", [line["text"] for line in tail])
 
         after = _fold_item(self.root, 555)

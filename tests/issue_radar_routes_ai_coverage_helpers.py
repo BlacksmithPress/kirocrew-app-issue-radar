@@ -8,12 +8,13 @@ an app carrying a dashboard ``state`` stand-in, where an owner-gated write gets 
 unconfigured owner and ``None`` models a malformed payload; ``_body``, a response's
 decoded JSON; ``_connected``, ``_writable`` and ``_audits``, which patch the
 connected-repository gate, the write gate and the SEL audit; ``_sessions``, a dashboard
-``state`` stand-in whose session manager records release and destroy; and ``_stream`` and
-``_oneshot``, which patch the one model call every AI route funnels through and
-``_run_oneshot_model`` itself.
+``state`` stand-in; and ``_stream`` and ``_oneshot``, which stand in for the one model
+call every AI route funnels through (``ctx.turns.run_oneshot``, on a bound context) and
+patch ``_run_oneshot_model`` itself.
 Nothing here runs a provider subprocess, calls a model or touches the network.
 """
 
+import contextlib
 import json
 from types import SimpleNamespace
 from unittest import mock
@@ -24,8 +25,8 @@ from aiohttp import web
 from aiohttp.test_utils import make_mocked_request
 from dashboard_owner_helpers import NoConfiguredOwner
 
-from kiro_crew import llm_helpers
-from backend import provider, routes, store
+from backend import _host, provider, routes, store
+from harness import make_ctx
 
 BASE = "/api/apps/issue-radar"
 
@@ -110,28 +111,26 @@ def _writable(value: bool | None = True):
     return mock.patch.object(routes, "_repo_can_write", return_value=value)
 
 
-def _sessions(text: str = "{}", *, release_exc=None, destroy_exc=None) -> SimpleNamespace:
-    """A ``state`` stand-in whose session manager records release/destroy.
-
-    ``release``/``destroy`` are the two calls the AI paths wrap in their own
-    ``try/except``: a failure there must not turn a good summary into a 502, so the
-    tests drive both the clean and the raising shape.
-    """
-    sessions = SimpleNamespace(
-        get_or_create=AsyncMock(return_value=(MagicMock(name="provider"), True, False)),
-        release=MagicMock(side_effect=release_exc),
-        destroy=AsyncMock(side_effect=destroy_exc),
-    )
-    return SimpleNamespace(sessions=sessions, _text=text)
+def _sessions(text: str = "{}") -> SimpleNamespace:
+    """A dashboard ``state`` stand-in. The one-shots no longer read it: the model
+    call is ``ctx.turns.run_oneshot`` (see :func:`_stream`)."""
+    return SimpleNamespace(_text=text)
 
 
+@contextlib.contextmanager
 def _stream(text: str, *, raises: BaseException | None = None):
-    """Patch the ONE model call every AI route funnels through."""
-    if raises is not None:
-        return mock.patch.object(
-            llm_helpers, "stream_and_collect", new=AsyncMock(side_effect=raises)
-        )
-    return mock.patch.object(llm_helpers, "stream_and_collect", new=AsyncMock(return_value=text))
+    """Bind a context whose ``ctx.turns.run_oneshot`` answers *text* (or raises).
+
+    The ONE model call every AI route funnels through; yields the recording mock,
+    awaited as ``run_oneshot(prompt, label=..., on_behalf_of=request)``.
+    """
+    run = AsyncMock(side_effect=raises) if raises is not None else AsyncMock(return_value=text)
+    previous = _host.bound()
+    _host.bind(make_ctx(turns=SimpleNamespace(run_oneshot=run)))
+    try:
+        yield run
+    finally:
+        _host.bind(previous)
 
 
 def _oneshot(text: str = "{}", *, raises: BaseException | None = None):

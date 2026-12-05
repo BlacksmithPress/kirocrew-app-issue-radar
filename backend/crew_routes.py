@@ -102,7 +102,8 @@ from typing import Any
 
 from aiohttp import web
 
-from . import crew_answer_store, crew_model, crew_runtime, crew_store, provider, routes, store
+from . import crew_answer_store, crew_model, crew_runtime, crew_slots, crew_store, provider
+from . import routes, store
 
 logger = logging.getLogger("kirocrew.app.issue-radar.crews")
 
@@ -190,44 +191,22 @@ def _crew_conflict(handler):
                 {"error": str(exc), "code": "crew_log_unavailable"}, status=409
             )
         except crew_store.CrewLedgerNotRecorded as exc:
-            # The writer drained and the entry is not in the log: nothing was
-            # recorded. A server-side failure of the write, not a conflict of the
-            # update, so 503 -- the same body may be sent again.
+            # The crew log did not take the entry, or the read the write needed
+            # failed: nothing was recorded. A server-side failure of the write, not a
+            # conflict of the update, so 503 -- the same body may be sent again, after
+            # ``Retry-After`` when the app's crew log budget asked for a wait.
+            headers = (
+                {"Retry-After": str(max(1, math.ceil(exc.retry_after)))}
+                if exc.retry_after > 0
+                else None
+            )
             return web.json_response(
-                {"error": str(exc), "code": "ledger_not_recorded"}, status=503
+                {"error": str(exc), "code": "ledger_not_recorded"}, status=503, headers=headers
             )
         except crew_store.CrewStoreError as exc:
             return web.json_response({"error": str(exc), "code": "crew_conflict"}, status=409)
 
     return _wrapped
-
-
-def _crew_live_unit(request: web.Request, crew: dict[str, Any]) -> str:
-    """The crew log unit *crew*'s slot is serving on now, or ``""``.
-
-    A ledger entry is appended to the CREW's own crew log, whichever caller writes
-    it -- the agent, whose session key is the crew's slot, and the dashboard alike
-    -- so the unit is resolved from the crew's slot key and never from the caller's
-    session. An exact registry read plus an attribute read: no disk, no mutation of
-    session state as a side effect of describing it.
-
-    ``""`` when the slot has no live ACP session: the crew has never run a turn, or
-    its session was torn down and not yet re-created. The store refuses on that
-    rather than guessing a unit, because an update filed under the wrong session is
-    worse than one the caller is told did not land.
-    """
-    from ._host import unit_for_session_key
-
-    slot = str(crew.get("slot_key") or "")
-    state = request.app.get("state")
-    sessions = getattr(state, "sessions", None)
-    if not slot or sessions is None:
-        return ""
-    try:
-        return unit_for_session_key(sessions, f"dashboard:{slot}")
-    except Exception:
-        logger.debug("crew ledger: resolving the crew's live unit failed", exc_info=True)
-        return ""
 
 
 def _agent_gate(method: str, path: str, handler):
@@ -310,7 +289,7 @@ def _crew_for_slot(slot_keys: tuple[str, ...]) -> tuple[provider.RepoKey, dict[s
             continue
         key = provider.key_from_parts(owner, repo, entry.get("provider"), entry.get("host"))
         for crew in crew_store.list_crews(owner, repo, routes._scope(key), include_retired=True):
-            if str(crew.get("slot_key") or "") in slot_keys:
+            if crew_store.crew_slot_key(crew) in slot_keys:
                 return key, crew
     return None
 
@@ -599,19 +578,24 @@ def _crew_status(flags: dict[str, bool]) -> str:
     return "idle"
 
 
-def _crews_page(owner: str, repo: str, root: Any) -> dict[str, Any]:
-    """Everything ``GET /crews`` answers, computed in ONE off-loop call.
+async def _crews_page(owner: str, repo: str, root: Any, state: Any) -> dict[str, Any]:
+    """Everything ``GET /crews`` answers.
 
-    Not N separate ``_st`` round-trips: the counts need every crew's open work
-    items, which is a directory walk plus a JSON read per item, so a hop per crew
-    turns one page load into 2×N event-loop hand-offs for data that is already
-    being read on the same thread.
+    The counts need every crew's open work items, read from each crew's ledger
+    through ``ctx.chat_slots`` on the event loop; the crew records and the settings
+    are file reads, each made off it once for the whole page.
     """
-    crews = crew_store.list_crews(owner, repo, root)
+    crews = await asyncio.to_thread(crew_store.list_crews, owner, repo, root)
     counts = {"on_duty": len(crews), "working": 0, "paused": 0}
     for crew in crews:
-        open_items = crew_store.list_work_items(
-            owner, repo, str(crew.get("id") or ""), root, open_only=True
+        open_items = await crew_store.list_work_items(
+            owner,
+            repo,
+            str(crew.get("id") or ""),
+            root,
+            open_only=True,
+            state=state,
+            slot_key=crew_store.crew_slot_key(crew),
         )
         flags = _crew_flags(crew, open_items)
         for name, value in flags.items():
@@ -622,11 +606,14 @@ def _crews_page(owner: str, repo: str, root: Any) -> dict[str, Any]:
         # has to re-encode PARKED_PHASES in TypeScript and the two drift the first
         # time a phase is added.
         crew["status"] = _crew_status(flags)
-    return {"crews": crews, "settings": crew_store.read_settings(owner, repo, root), "counts": counts}
+    settings = await asyncio.to_thread(crew_store.read_settings, owner, repo, root)
+    return {"crews": crews, "settings": settings, "counts": counts}
 
 
-def _crew_page(owner: str, repo: str, crew_id: str, limit: int, root: Any) -> dict[str, Any]:
-    """Everything ``GET /crew`` answers, in ONE off-loop call (see ``_crews_page``).
+async def _crew_page(
+    owner: str, repo: str, crew_id: str, limit: int, root: Any, state: Any
+) -> dict[str, Any]:
+    """Everything ``GET /crew`` answers (see ``_crews_page``).
 
     ``settings`` is part of it because this response is a resuming crew's whole
     briefing: the claim TTL is the number its protocol negotiates with, and a crew
@@ -638,36 +625,55 @@ def _crew_page(owner: str, repo: str, crew_id: str, limit: int, root: Any) -> di
 
       * ``skipped_numbers`` is COMPLETE and unbounded. A crew tests membership
         against it before it starts investigating, and a truncated list answers
-        "not skipped" for an issue that is — which is the exact re-investigation
+        "not skipped" for an issue that is, which is the exact re-investigation
         this index exists to prevent. Ints are ~8 bytes each; a repo would need
         tens of thousands of passes before this is worth a second round trip.
       * ``recent_skips`` carries the PROSE, which is unbounded per entry, so it is
-        capped. It answers a different question — what kind of work this fleet has
-        been declining lately — and the whole index is on the crew page for anyone
+        capped. It answers a different question (what kind of work this fleet has
+        been declining lately), and the whole index is on the crew page for anyone
         who needs more.
     """
-    skips = crew_store.read_skips(owner, repo, root)
-    folded = crew_store.read_ledger(owner, repo, crew_id, root)["counts"]
+    crew = await asyncio.to_thread(crew_store.read_crew, owner, repo, crew_id, root)
+    slot_key = crew_store.crew_slot_key(crew if isinstance(crew, dict) else {"id": crew_id})
+    skips = await crew_store.read_skips(owner, repo, root, state=state)
+    ledger = await crew_store.read_ledger(
+        owner, repo, crew_id, root, state=state, slot_key=slot_key
+    )
+    folded = ledger["counts"]
+    recent = sorted(
+        skips.values(),
+        key=lambda r: (str(r.get("decided_at") or ""), int(r.get("number") or 0)),
+        reverse=True,
+    )[:_MAX_RECENT_SKIPS]
+    # Newest first by stamp, the order ``crew_store.read_events`` answers one crew's in.
+    events = sorted(ledger["events"], key=lambda line: str(line.get("ts") or ""), reverse=True)[
+        : max(0, limit)
+    ]
+    settings = await asyncio.to_thread(crew_store.read_settings, owner, repo, root)
+    answers = await asyncio.to_thread(_recent_answers, owner, repo, skips, root)
+    evicted_answers = await asyncio.to_thread(crew_answer_store.evicted, owner, repo, root)
     return {
-        "crew": crew_store.read_crew(owner, repo, crew_id, root),
-        "items": crew_store.list_work_items(owner, repo, crew_id, root),
-        "events": crew_store.read_events(owner, repo, root, crew_id=crew_id, limit=limit),
-        "settings": crew_store.read_settings(owner, repo, root),
+        "crew": crew,
+        "items": ledger["items"],
+        "events": events,
+        "settings": settings,
         "skipped_numbers": sorted(row["number"] for row in skips.values()),
         "recent_skips": [
             {"number": row["number"], "reason": row["reason"], "scope": row["scope"]}
-            for row in crew_store.recent_skips(owner, repo, root, limit=_MAX_RECENT_SKIPS)
+            for row in recent
         ],
-        "recent_answers": _recent_answers(owner, repo, skips, root),
+        "recent_answers": answers,
         "counts": {
-            "open": crew_store.open_slot_count(owner, repo, crew_id, root),
+            "open": sum(
+                1 for item in ledger["items"] if item.get("phase") not in crew_store.TERMINAL_PHASES
+            ),
             # The fold counts what its bounded collections evicted so a crew can be
             # told ONCE PER SNAPSHOT that something was dropped. Left in the fold
-            # value alone, nothing that reads ever said it -- and this payload is what
+            # value alone, nothing that reads ever said it, and this payload is what
             # ``issue_radar_crew_read`` serves.
             "evicted_items": folded["evicted_items"],
             "evicted_skips": folded["evicted_skips"],
-            "evicted_answers": crew_answer_store.evicted(owner, repo, root),
+            "evicted_answers": evicted_answers,
         },
     }
 
@@ -676,7 +682,7 @@ def _recent_answers(
     owner: str, repo: str, skips: dict[str, Any], root: Any
 ) -> list[dict[str, Any]]:
     """The human answers that still stand (their number is out of the skip index),
-    newest first, capped like ``recent_skips``.
+    newest first, capped like ``recent_skips``. Blocking (it reads the answers file).
 
     The ``human-answered`` wake names who removed the label, and a wake that lands
     while the crew is mid-turn is dropped. This is the same fact on the read every
@@ -729,8 +735,8 @@ async def _handle_crews_list(request: web.Request) -> web.Response:
     key, early = await _query_preamble(request)
     if early is not None:
         return early
-    page = await asyncio.to_thread(
-        partial(_crews_page, key.owner, key.repo, routes._scope(key))
+    page = await _crews_page(
+        key.owner, key.repo, routes._scope(key), crew_slots.dashboard_state(request)
     )
     return web.json_response({**routes._identity(key), **page})
 
@@ -813,9 +819,8 @@ async def _handle_crew_read(request: web.Request) -> web.Response:
         if missing is not None:
             return missing
     limit = _bounded_limit(request.query.get("limit") or "", _DEFAULT_EVENTS, _MAX_EVENTS)
-    page = await asyncio.to_thread(
-        partial(_crew_page, key.owner, key.repo, crew_id, limit, routes._scope(key))
-    )
+    state = crew_slots.dashboard_state(request)
+    page = await _crew_page(key.owner, key.repo, crew_id, limit, routes._scope(key), state)
     # Process memory, not the store: the verdict comes from the crew's live session.
     page_crew = page.get("crew") or {}
     page["triage_model_unavailable"] = crew_model.unavailable_triage_model(page_crew)
@@ -826,14 +831,9 @@ async def _handle_crew_read(request: web.Request) -> web.Response:
     # would keep. The watchdog pass and the wake both write a hold they see at once,
     # and the release patch clears it on the record and in process memory alike.
     held = bool(crew_model.triage_model(page_crew)) and page_crew.get("model_held") is True
-    state = request.app.get("state")
-    slot = (
-        state.get_slot(crew_runtime._slot_key(page_crew))
-        if held and state is not None and hasattr(state, "get_slot")
-        else None
-    )
+    found = crew_slots.status(state, crew_runtime._slot_key(page_crew)) if held else None
     page["model_held"] = held
-    page["held_model"] = str(getattr(slot, "model", "") or "") if slot is not None else ""
+    page["held_model"] = crew_slots.slot_model(found)
     return web.json_response({**routes._identity(key), **page})
 
 
@@ -880,17 +880,15 @@ async def _handle_crew_update(request: web.Request) -> web.Response:
     if was_armed and not _auto_approve_armed(crew):
         withdrawn = "unattended off" if not crew.get("unattended") else "not live"
         await _revoke_execution(request, crew, withdrawn)
-    state = request.app.get("state")
+    state = crew_slots.dashboard_state(request)
     # A triage model switched off may still be on the slot; the watchdog's next
     # pass puts the work model back. A changed triage model also clears the crew's
     # withheld verdict, so the new setting gets a fresh try. Run with no slot too:
     # releasing a hold this process holds does not depend on the slot being here.
-    slot = (
-        state.get_slot(crew_runtime._slot_key(crew))
-        if state is not None and hasattr(state, "get_slot")
-        else None
+    slot = crew_slots.live_slot(state, crew_runtime._slot_key(crew))
+    crew_model.note_triage_change(
+        slot, before, crew, released=body.get("model_held") is False, state=state
     )
-    crew_model.note_triage_change(slot, before, crew, released=body.get("model_held") is False)
     prompt_fields = ("extra_prompt", "auto_merge")
     if state is not None and any(before.get(f) != crew.get(f) for f in prompt_fields):
         # The armed loop caches its prompt; without this an idle-timer turn keeps
@@ -929,8 +927,8 @@ async def _revoke_execution(
     """Un-arm a crew the human just stopped, BEFORE the route answers.
 
     Writing the record is not stopping the crew. Its autonudge loop is a live timer
-    in another service and its slot still carries ``_trust``, and nothing in
-    ``enabled``/``paused_reason``/``retired_at``/``unattended`` reaches either one —
+    in another service and its slot still carries its grant, and nothing in
+    ``enabled``/``paused_reason``/``retired_at``/``unattended`` reaches either one:
     the watchdog does, on the app's poll interval. So a route that returned after the
     store write left a window in which an idle timer fires and the crew takes one
     more auto-approved, unattended turn after a human pressed stop. Revoking here
@@ -941,7 +939,7 @@ async def _revoke_execution(
     reach in-memory state must not turn a successful pause into a 500 — and the
     watchdog re-revokes on its next cycle.
     """
-    state = request.app.get("state")
+    state = crew_slots.dashboard_state(request)
     if state is None:
         return
     try:
@@ -1106,10 +1104,12 @@ async def _crew_work(
     crew, missing = await _require_crew(key, crew_id, must_be_live=True)
     if missing is not None:
         return missing
-    # The entry lands in the CREW's own crew log, whichever caller writes it, so the
-    # unit is resolved from the crew's slot rather than from the caller's session. A
-    # crew with no live session has no log to append to and the store refuses.
-    session_id = _crew_live_unit(request, crew)
+    # The entry lands in the crew log of the CREW's own slot, whichever caller writes
+    # it, so the slot comes from the crew's record and never from the caller's
+    # session. A crew whose slot is not live has no log to append to and the store
+    # refuses.
+    state = crew_slots.dashboard_state(request)
+    slot_key = crew_store.crew_slot_key(crew)
 
     if crew_level:
         # Refused rather than dropped. Every field named here patches a WORK ITEM,
@@ -1127,14 +1127,14 @@ async def _crew_work(
                  "code": "item_fields_without_number"},
                 status=400,
             )
-        checkpoint = await routes._st(
-            key,
-            crew_store.record_crew_checkpoint,
+        checkpoint = await crew_store.record_crew_checkpoint(
             key.owner,
             key.repo,
             crew_id,
             event_text,
-            session_id=session_id,
+            routes._scope(key),
+            state=state,
+            slot_key=slot_key,
         )
         return web.json_response(checkpoint)
 
@@ -1161,9 +1161,7 @@ async def _crew_work(
     skip_reason: str | None = None
     if str(patch.get("phase") or "") == "skipped":
         skip_reason = _skip_reason(body, event_text)
-    committed = await routes._st(
-        key,
-        crew_store.commit_work_progress,
+    committed = await crew_store.commit_work_progress(
         key.owner,
         key.repo,
         crew_id,
@@ -1173,7 +1171,9 @@ async def _crew_work(
         event_text,
         skip_reason=skip_reason,
         skip_scope=routes._str_field(body, "skip_scope"),
-        session_id=session_id,
+        root=routes._scope(key),
+        state=state,
+        slot_key=slot_key,
     )
     return web.json_response(committed)
 
@@ -1237,22 +1237,20 @@ async def _handle_crew_pause(request: web.Request) -> web.Response:
 # ── the crew fabric (pipeline view) ─────────────────────────────────────────
 
 
-def _fabric_page(
-    owner: str, repo: str, root: Any, *, include_pull_titles: bool = True
+async def _fabric_page(
+    owner: str, repo: str, root: Any, *, include_pull_titles: bool = True, state: Any = None
 ) -> dict[str, Any]:
-    """The ``items`` half of ``GET /crew/fabric``, computed in ONE off-loop call.
+    """The ``items`` half of ``GET /crew/fabric``.
 
     No provider gate: the fold reads the crew store, which keys and persists a
-    GitLab repo's crews exactly like a GitHub repo's. Kept parallel to
-    ``_crews_page`` / ``_crew_page``: one off-loop hop that reads every crew's
-    items and the ledger, rather than a hop per crew. *include_pull_titles* is
-    off for GitLab, whose issue and MR numbers are separate sequences.
+    GitLab repo's crews exactly like a GitHub repo's. *include_pull_titles* is off
+    for GitLab, whose issue and MR numbers are separate sequences.
     """
     return {
         "schema": crew_store.FABRIC_SCHEMA,
         "phases": list(crew_store.SPINE_PHASES),
-        "items": crew_store.fold_fabric(
-            owner, repo, root, include_pull_titles=include_pull_titles
+        "items": await crew_store.fold_fabric(
+            owner, repo, root, include_pull_titles=include_pull_titles, state=state
         ),
     }
 
@@ -1275,14 +1273,12 @@ async def _handle_crew_fabric(request: web.Request) -> web.Response:
     key, early = await _query_preamble(request)
     if early is not None:
         return early
-    page = await asyncio.to_thread(
-        partial(
-            _fabric_page,
-            key.owner,
-            key.repo,
-            routes._scope(key),
-            include_pull_titles=key.is_github,
-        )
+    page = await _fabric_page(
+        key.owner,
+        key.repo,
+        routes._scope(key),
+        include_pull_titles=key.is_github,
+        state=crew_slots.dashboard_state(request),
     )
     return web.json_response(
         {**routes._identity(key), "generated_at": store._now_iso(), **page}
@@ -1453,3 +1449,11 @@ def register_crew_routes(app: web.Application) -> None:
     _add("PUT", "/crew/work", _handle_crew_work)
     _add("POST", "/crew/pause", _handle_crew_pause)
     _add("POST", "/issue/comment", _handle_issue_comment)
+    # The app's own shutdown (a disable's teardown, an update, the gateway exiting)
+    # stops the crews: the grants first, then the loops. Appended before the watcher's
+    # cleanup, so the crews are stopped before the loop that supervises them is. A
+    # failed append is logged, as the watcher's is, so it cannot break registration.
+    try:
+        app.on_cleanup.append(crew_runtime.on_app_shutdown)
+    except Exception:
+        logger.warning("issue-radar: could not register the crews' shutdown hook", exc_info=True)

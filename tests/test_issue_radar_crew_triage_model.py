@@ -6,24 +6,35 @@ The rule under test is the whole contract of the setting:
     exactly as one always has;
   * set, a turn with no open item in an acting phase runs on the triage model,
     and any acting item puts the crew back on its work model;
-  * the switch lands between turns, through the slot's deferred session reset;
+  * the switch lands between turns, through ``ctx.chat_slots.set_model``, which
+    answers ``""`` once set and otherwise the reason it waits;
   * a model a person picked in the crew's session holds the slot until the crew's
     model settings change -- the crew switches only a model it chose itself;
   * a triage model the session withheld falls back to the work model and is
     named for the crew page.
+
+The crew code reads the slot's model state from ``ctx.chat_slots.status`` and moves it
+with ``ctx.chat_slots.set_model``. A model switch needs a live session, so those two
+answer from :class:`_Seam`: the status from the slot's own fields, and the switch by
+the host's ``chat_slot_controls.switch_model`` contract, through the host's own
+deferral and reset (``session_control.model_switch_deferred``,
+``arm_model_switch_reset``). The end-to-end test at the bottom runs the host's real
+seam.
 """
 
 from __future__ import annotations
 
 import ast
 import asyncio
-import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
+import pytest
+
 import kiro_crew
+from backend import _host
 from backend import crew_model as cm
 from backend import crew_store as cs
 from kiro_crew.dashboard.chat_utils import session_key_for
@@ -32,10 +43,26 @@ WORK = "claude-opus-4.5"
 TRIAGE = "claude-haiku-4.5"
 
 
+#: The slot the stand-in seam answers for each key: the newest one made under it.
+_SLOTS: dict[str, Any] = {}
+
+
+class _TmpPathCase:
+    @pytest.fixture(autouse=True)
+    def _per_test_dirs(self, tmp_path):
+        """Hand ``setUp`` pytest's per-test directory for the radar store root.
+
+        Background writers (the crew-log writer, the store's ``mkdir`` on read) can
+        re-create a self-removed directory after cleanup; pytest owns ``tmp_path``.
+        """
+        self._tmp_path = tmp_path
+
+
 class _Slot:
     """The slot attributes the switch reads and writes, and nothing else."""
 
     def __init__(self, key: str = "crew-c_1", model: str = WORK) -> None:
+        _SLOTS[key] = self
         self.key = key
         self.model = model
         self.running = False
@@ -72,8 +99,65 @@ def _item(phase: str) -> dict[str, Any]:
     return {"number": 7, "phase": phase}
 
 
+class _Seam:
+    """``ctx.chat_slots.status`` and ``set_model`` for a slot with no live session."""
+
+    def __init__(self) -> None:
+        #: Model ids the model picker refuses for the slot's harness (``ValueError``).
+        self.refused: set[str] = set()
+        self.calls: list[tuple[str, str]] = []
+
+    def status(self, state: Any, key: str) -> dict[str, Any] | None:
+        slot = _SLOTS.get(key)
+        if slot is None:
+            return None
+        gen = slot._model_pick_gen
+        return {
+            "key": key,
+            "running": slot.running,
+            "model": slot.model or "",
+            "model_pick_generation": gen if isinstance(gen, int) else None,
+            "model_pick_by_runtime": isinstance(gen, int)
+            and slot._model_runtime_pick_gen == gen,
+            "model_withheld": slot.model_withheld,
+            "retry_queued": False,
+        }
+
+    def set_model(self, state: Any, slot: Any, model: str) -> str:
+        """The host's ``switch_model``: between turns only, through its own deferral."""
+        from kiro_crew.dashboard.session_control import (
+            arm_model_switch_reset,
+            model_switch_deferred,
+        )
+
+        self.calls.append((slot.key, model))
+        if model in self.refused:
+            raise ValueError(f"{model} is not a model this harness runs")
+        if slot.running:
+            return "turn running"
+        deferred = model_switch_deferred(state, slot)
+        if deferred:
+            return str(deferred)
+        if getattr(slot, "_pending_model_pick", None) is not None:
+            return "pick pending"
+        if (slot.model or "") == model:
+            return ""
+        slot.model = model
+        slot._model_pick_gen += 1
+        arm_model_switch_reset(state, slot)
+        slot._dirty = True
+        return ""
+
+
 class _Isolated(unittest.TestCase):
     def setUp(self) -> None:
+        _SLOTS.clear()
+        self.seam = _Seam()
+        ctx = _host.bound()
+        prior = ctx.chat_slots
+        ctx.chat_slots = self.seam
+        self.addCleanup(setattr, ctx, "chat_slots", prior)
+        self.addCleanup(_SLOTS.clear)
         cm._withheld.clear()
         cm._written.clear()
         cm._held.clear()
@@ -165,6 +249,37 @@ class TestApplyTurnModel(_Isolated):
         )
         self.assertEqual(slot.model, WORK)
         self.assertIsNone(slot._pending_reset_history_key)
+
+    def test_a_switch_the_seam_makes_wait_is_retried_on_the_next_pass(self):
+        """``set_model`` answering a reason writes nothing, and the next pass asks again."""
+        slot = _Slot()
+        slot.running = True
+        crew = _crew(triage_model=TRIAGE)
+        self.assertFalse(cm.apply_turn_model(_State({slot.key}), slot, crew, []))
+        slot.running = False
+        self.assertTrue(cm.apply_turn_model(_State({slot.key}), slot, crew, []))
+        self.assertEqual(slot.model, TRIAGE)
+
+    def test_a_triage_model_the_picker_refuses_falls_back_and_is_named(self):
+        """An id the slot's harness cannot run (``set_model`` raises ``ValueError``) is
+        treated as a withheld one: every turn runs on the work model, and the crew page
+        names it, instead of the crew asking again every pass."""
+        self.seam.refused.add(TRIAGE)
+        slot = _Slot()
+        crew = _crew(triage_model=TRIAGE)
+        self.assertFalse(cm.apply_turn_model(_State({slot.key}), slot, crew, []))
+        self.assertEqual(slot.model, WORK)
+        self.assertEqual(cm.unavailable_triage_model(crew), TRIAGE)
+        self.assertFalse(cm.triage_in_effect(crew))
+        self.assertEqual(cm.turn_model(crew, []), WORK)
+
+    def test_without_the_seam_nothing_is_switched(self):
+        _host.bound().chat_slots = None
+        slot = _Slot()
+        self.assertFalse(
+            cm.apply_turn_model(_State({slot.key}), slot, _crew(triage_model=TRIAGE), [])
+        )
+        self.assertEqual(slot.model, WORK)
 
     def test_another_slot_mid_turn_on_the_session_is_left_alone(self):
         # The session_set_model pick's own deferral, through its own predicate: a
@@ -272,7 +387,7 @@ class TestSwitchingOff(_Isolated):
         # A restart empties the module's memory while the slot keeps the triage
         # model it persisted; the edit that clears the setting is what marks it.
         slot = _Slot(model=TRIAGE)
-        cm.note_triage_change(slot, _crew(triage_model=TRIAGE), _crew())
+        cm.note_triage_change(slot, _crew(triage_model=TRIAGE), _crew(), state=_State())
         self.assertTrue(cm.apply_turn_model(_State(), slot, _crew(), []))
         self.assertEqual(slot.model, WORK)
 
@@ -493,11 +608,13 @@ class TestAPersonsPickWins(_Isolated):
 #: and what the bump means to the crew. "pick": a person's (or an agent's
 #: ``session_set_model``) choice, which holds a crew's slot. "runtime": the
 #: gateway's own write, which must stamp ``_model_runtime_pick_gen`` so the crew
-#: does not read it as a pick. "crew": the crew's own switch.
+#: does not read it as a pick. The crew's own switch is the host's
+#: ``ctx.chat_slots.set_model``, and this app's backend writes no generation at all.
 PICK_GEN_WRITERS: dict[tuple[str, str], tuple[str, int]] = {
     # The model route's transaction; the in-turn /model <id> on KAS shares it.
     ("dashboard/chat_api/slot_model.py", "switch_slot_model"): ("pick", 3),
-    ("dashboard/chat_api/slot_model.py", "api_chat_slots_model"): ("pick", 1),
+    # Switch All Sessions: the model-changing commit and the effort-only commit.
+    ("dashboard/chat_api/slot_model.py", "api_chat_slots_model"): ("pick", 2),
     # Settings' "follow the default" press: a person's choice for their own chats.
     # A crew's slot is app-owned, so the press never counts or clears it.
     ("dashboard/chat_follow_default.py", "_clear_loaded"): ("pick", 1),
@@ -510,7 +627,6 @@ PICK_GEN_WRITERS: dict[tuple[str, str], tuple[str, int]] = {
     ("dashboard/server_runtime/config_watch.py", "_switch_provider"): ("runtime", 1),
     # A code channel's session starts on the Slack Code default model a person set.
     ("slack/code_channels/binding.py", "create_bound_session"): ("pick", 1),
-    ("backend/crew_model.py", "apply_turn_model"): ("crew", 1),
 }
 
 
@@ -632,41 +748,34 @@ class TestWithheldVerdictReset(_Isolated):
         self.assertEqual(cm.unavailable_triage_model(_crew(triage_model=TRIAGE)), "")
 
 
-def test_a_session_set_model_pick_survives_the_crews_passes(tmp_path, monkeypatch):
-    """The real pick path end to end: queued by the verb, committed at turn start."""
+def test_the_hosts_real_seam_switches_the_slot_and_a_pick_holds_it(tmp_path):
+    """End to end on the host's real ``ctx.chat_slots`` over a real dashboard state.
+
+    The crew moves its own slot with ``set_model`` and reads the pick generation from
+    ``status``. A person's pick (the model picker's commit: the model and a generation
+    bump) then holds the slot through the crew's passes with and without work to do.
+    A ``session_set_model`` pick cannot reach an app's slot at all (the host answers
+    "app-scoped sessions are not addressable"), so the picker is the person's way in.
+    """
     from chat_test_helpers import _make_state
 
-    from kiro_crew.dashboard import session_control as sc
-    from kiro_crew.dashboard.chat_utils import slot_history_key
-
-    monkeypatch.setattr(sc, "session_control_enabled", lambda: True)
     for store in (cm._withheld, cm._written, cm._held, cm._hold_seen_at):
         store.clear()
     state = _make_state(tmp_path)
-    caller = state.get_or_create_slot("chat-1")
-    slot = state.get_or_create_slot("crew-c_1", model=WORK)
+    slot = state.get_or_create_slot("issue-radar-c_1", model=WORK, app="issue-radar")
     crew = _crew(triage_model=TRIAGE)
+    seam = _host.chat_slots()
     try:
+        before = seam.status(state, slot.key)["model_pick_generation"]
         assert cm.apply_turn_model(state, slot, crew, []) is True
         assert slot.model == TRIAGE
-        out = asyncio.run(
-            sc.set_model_target(
-                state,
-                caller_session_key=slot_history_key(caller),
-                target="crew-c_1",
-                model="sonnet",
-            )
-        )
-        picked = out["model"]
-        assert picked not in ("", TRIAGE, WORK)
-        # Queued, not yet committed: the crew leaves it to commit.
-        assert cm.apply_turn_model(state, slot, crew, [_item("claimed")]) is False
-        assert sc.apply_pending_model_pick(state, slot) is True
-        assert slot.model == picked
-        # Committed: a watchdog pass with work to do, and one without, both keep it.
+        after = seam.status(state, slot.key)["model_pick_generation"]
+        assert after == before + 1, "the crew's own switch is a deliberate pick"
+        assert cm.is_managed(slot)
+        _pick(slot, "claude-sonnet-4.5")
         assert cm.apply_turn_model(state, slot, crew, [_item("claimed")]) is False
         assert cm.apply_turn_model(state, slot, crew, []) is False
-        assert slot.model == picked
+        assert slot.model == "claude-sonnet-4.5"
         assert cm.is_held(crew)
     finally:
         for store in (cm._withheld, cm._written, cm._held, cm._hold_seen_at):
@@ -690,13 +799,12 @@ class TestStoreField(unittest.TestCase):
         self.assertEqual(cs._validated_crew_patch({"model_held": False}), {"model_held": False})
 
 
-class TestStoredHold(unittest.TestCase):
+class TestStoredHold(_TmpPathCase, unittest.TestCase):
     """The hold on the crew record: set compare-and-set, released by a model edit."""
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = self._tmp_path / "radar-root"
+        self.root.mkdir()
         self.crew = cs.create_crew(
             "o", "r", {"name": "Leo", "model": WORK, "triage_model": TRIAGE}, self.root
         )

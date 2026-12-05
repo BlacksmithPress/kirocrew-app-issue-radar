@@ -1,6 +1,7 @@
 """Tests for the Issue Radar crew store: crew records, per-repo settings, and the
 crew LEDGER -- work items, progress lines and the repository-shared skip index --
-which is a fold of ``radar/recorded`` crew log entries rather than files of its own.
+which is a fold of ``app:issue-radar/recorded`` crew log entries (and the built-in's
+``radar/recorded`` ones) rather than files of its own.
 
 Weighted toward invariants whose failure is SILENT:
 
@@ -12,9 +13,9 @@ Weighted toward invariants whose failure is SILENT:
   * **One entry per update.** Delta, line and skip row ride on ONE appended entry.
   * **The skip index is repo-wide and first-decision-wins.**
 
-Tests use a ``tmp_path`` root and their own crew log data home. A recording test
-creates the slot's unit first (:func:`_unit`) and passes it as ``session_id``, as the
-write route does.
+Tests use a ``tmp_path`` root and their own crew log data home. A recording test opens
+the crew's slot through the host's ``ctx.chat_slots`` and serves it on a crew log unit
+first (:func:`_live_crew`, :func:`_unit`); the append resolves the live unit itself.
 
 The fold's bounds live in
 ``test_issue_radar_crew_store_fold_bounds.py``, progress lines and crew-level sweeps in
@@ -22,10 +23,11 @@ The fold's bounds live in
 repo-wide, first-decision-wins invariant above, and the skip row a pass's one entry
 carries) in ``test_issue_radar_crew_store_skip_index.py``, the pre-projection carry in
 ``test_issue_radar_crew_store_legacy_carry.py``, the writes refused against a record
-that cannot be proven in ``test_issue_radar_crew_store_write_refusal.py``, the
-unit-order file in ``test_issue_radar_crew_store_unit_order.py`` and non-finite numbers
-in ``test_issue_radar_crew_store_non_finite.py``; the shared crew and ledger helpers
-live in ``issue_radar_crew_store_helpers.py``.
+that cannot be proven in ``test_issue_radar_crew_store_write_refusal.py`` and non-finite
+numbers in ``test_issue_radar_crew_store_non_finite.py``; the shared crew and ledger
+helpers live in ``issue_radar_crew_store_helpers.py``, and the seam itself (the cursor,
+the restart refold, the legacy fold, the refusal codes) in
+``test_issue_radar_crew_ledger_seam.py``.
 """
 
 import json
@@ -34,6 +36,7 @@ import pytest
 from issue_radar_crew_store_helpers import (  # noqa: F401 -- the autouse fixture registers by import
     OWNER,
     REPO,
+    L,
     _crew,
     _entries,
     _isolated_crew_log,
@@ -42,11 +45,20 @@ from issue_radar_crew_store_helpers import (  # noqa: F401 -- the autouse fixtur
     _record,
     _tick,
     _unit,
+    slots,
 )
 
+from backend import crew_ledger_fold
 from backend import crew_store as cs
 from kiro_crew.crew_log import emit as crew_log_emit
-from kiro_crew.crew_log import projection as crew_log_projection
+
+
+def _fold(entries):
+    """The app's own fold over ``(time_ms, data)`` pairs, rendered."""
+    state = crew_ledger_fold.start()
+    for stamp, data in entries:
+        crew_ledger_fold.step(state, data, stamp)
+    return crew_ledger_fold.render(state)
 
 # ── crews ───────────────────────────────────────────────────────────────────
 
@@ -54,7 +66,9 @@ from kiro_crew.crew_log import projection as crew_log_projection
 def test_create_assigns_id_slot_key_and_seed(tmp_path):
     crew = _crew(tmp_path)
     assert crew["id"].startswith("c_")
-    assert crew["slot_key"] == f"crew-{crew['id']}"
+    # A crew created now is born under this app's own key; one the built-in created
+    # keeps its ``crew-<id>`` key (``crew_slot_key``).
+    assert crew["slot_key"] == f"issue-radar-{crew['id']}"
     # The seed defaults to the name but is a SEPARATE field, so a later rename
     # keeps the face.
     assert crew["avatar_seed"] == "Andromeda"
@@ -65,10 +79,12 @@ def test_create_assigns_id_slot_key_and_seed(tmp_path):
 
 
 def test_a_crew_id_in_use_anywhere_is_never_minted_again(tmp_path, monkeypatch):
-    """A crew's id names its slot, and a slot is a data-home-wide name the crew log
-    lists units by: two crews in different repositories with one id would fold each
-    other's ledgers into one record. Creation checks every repository's crew records
-    and the crew log's slot listing before an id is taken, so a clash cannot happen."""
+    """A crew's id names its slot, and a slot is a data-home-wide name: two crews in
+    different repositories with one id would share one slot and one crew log. Creation
+    checks every repository's crew records, retired ones included, before an id is
+    taken, so a clash cannot happen. Only the app's own records reserve an id: the
+    crew log is not listed (no listing of it is offered to an app), so a slot with a
+    crew log and no record anywhere does not."""
     other = cs.create_crew("someone", "elsewhere", {"name": "Twin"}, root=tmp_path)
     from backend import store as radar_store
 
@@ -77,8 +93,9 @@ def test_a_crew_id_in_use_anywhere_is_never_minted_again(tmp_path, monkeypatch):
     )
     foreign = cs.create_crew("group", "project", {"name": "Far"}, root=gitlab_root)
     assert gitlab_root != tmp_path and "@providers" in str(gitlab_root)
-    _unit("c_deadbeef")  # a slot the crew log knows, with no crew record anywhere
-    minted = iter([other["id"][2:], foreign["id"][2:], "deadbeef", "0badf00d"])
+    retired = cs.create_crew("someone", "elsewhere", {"name": "Gone"}, root=tmp_path)
+    cs.retire_crew("someone", "elsewhere", retired["id"], tmp_path)
+    minted = iter([other["id"][2:], foreign["id"][2:], retired["id"][2:], "0badf00d"])
     monkeypatch.setattr(cs.secrets, "token_hex", lambda n: next(minted))
     crew = cs.create_crew(OWNER, REPO, {"name": "Third"}, root=tmp_path)
     assert crew["id"] == "c_0badf00d", "the three ids in use were passed over"
@@ -332,8 +349,8 @@ def test_a_settings_file_missing_the_needs_human_label_reads_the_default(tmp_pat
 
 # ── the ledger: work items ──────────────────────────────────────────────────
 #
-# Every write below is one ``radar/recorded`` entry appended to the crew's live
-# unit, and every read is the ``radar`` fold of that unit. The properties are the
+# Every write below is one ``app:issue-radar/recorded`` entry appended to the crew
+# log of the crew's live slot, and every read is the app's fold of its slot's units. The properties are the
 # ones the file store had; what changed is that they now hold by construction of
 # one append rather than by three files and three locks.
 
@@ -406,7 +423,7 @@ def test_second_editing_item_is_refused_and_nothing_is_appended(tmp_path):
     # An append-only log cannot take a line back, so the refusal happens BEFORE the
     # append: the refused update left no entry behind.
     assert len(_entries(sid)) == before
-    assert cs.read_work_item(OWNER, REPO, cid, 2264, tmp_path) is None
+    assert L.read_work_item(OWNER, REPO, cid, 2264, tmp_path) is None
 
 
 def test_editing_slot_frees_when_the_first_item_parks(tmp_path):
@@ -440,9 +457,9 @@ def test_every_unfinished_item_consumes_a_slot(tmp_path):
     cid = crew["id"]
     _item(tmp_path, cid, sid, 1, {"phase": "awaiting-ci"}, "ci")
     _item(tmp_path, cid, sid, 2, {"phase": "awaiting-reply"}, "reply")
-    assert cs.open_slot_count(OWNER, REPO, cid, tmp_path) == 2
+    assert L.open_slot_count(OWNER, REPO, cid, tmp_path) == 2
     _item(tmp_path, cid, sid, 2, {"phase": "skipped"}, "skip")
-    assert cs.open_slot_count(OWNER, REPO, cid, tmp_path) == 1
+    assert L.open_slot_count(OWNER, REPO, cid, tmp_path) == 1
 
 
 def test_escalated_is_no_longer_a_phase(tmp_path):
@@ -490,7 +507,7 @@ def test_terminal_phase_frees_the_slot_and_stamps_finished(tmp_path):
     _item(tmp_path, cid, sid, 1, {"phase": "implementing"})
     done = _item(tmp_path, cid, sid, 1, {"phase": "resolved"}, "merge")
     assert done["finished_at"]
-    assert cs.open_slot_count(OWNER, REPO, cid, tmp_path) == 0
+    assert L.open_slot_count(OWNER, REPO, cid, tmp_path) == 0
 
 
 def test_reopening_clears_the_finish_stamp_so_the_next_one_counts(tmp_path):
@@ -517,7 +534,7 @@ def test_reopening_clears_the_finish_stamp_so_the_next_one_counts(tmp_path):
     assert live["finished_at"] is None, "a reopened item still claims it finished"
     assert live["outcome"] is None, "a reopened item still carries its old outcome"
     # Folded, not just in the returned dict -- the stat card reads the fold.
-    stored = cs.read_work_item(OWNER, REPO, cid, 1, tmp_path)
+    stored = L.read_work_item(OWNER, REPO, cid, 1, tmp_path)
     assert stored["finished_at"] is None
     assert stored["outcome"] is None
 
@@ -553,8 +570,8 @@ def test_work_items_are_scoped_per_crew(tmp_path):
     # Same issue number, different crew -- must not collide, and must not trip the
     # one-editor rule, which is per crew.
     _item(tmp_path, b["id"], sid_b, 2251, {"phase": "implementing"})
-    assert cs.read_work_item(OWNER, REPO, a["id"], 2251, tmp_path)["crew_id"] == a["id"]
-    assert cs.read_work_item(OWNER, REPO, b["id"], 2251, tmp_path)["crew_id"] == b["id"]
+    assert L.read_work_item(OWNER, REPO, a["id"], 2251, tmp_path)["crew_id"] == a["id"]
+    assert L.read_work_item(OWNER, REPO, b["id"], 2251, tmp_path)["crew_id"] == b["id"]
 
 
 # ── the ledger: one entry per update ────────────────────────────────────────
@@ -584,6 +601,7 @@ def test_one_call_appends_exactly_one_entry_carrying_only_what_it_set(tmp_path):
     )
 
     (entry,) = _entries(sid)
+    assert entry.type == "app:issue-radar/recorded" and entry.src == "app:issue-radar"
     data = entry.data
     assert data["crew_id"] == cid and data["owner"] == OWNER and data["repo"] == REPO
     assert data["number"] == 2251 and data["phase"] == "implementing"
@@ -622,7 +640,7 @@ def test_record_then_fold_is_a_round_trip(tmp_path):
         "ci",
         "opened the pull request",
     )
-    item = cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
+    item = L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
     assert item == result["item"]
     assert item["phase"] == "awaiting-ci"
     assert (item["decision"], item["why"], item["next"]) == (
@@ -643,40 +661,47 @@ def test_record_then_fold_is_a_round_trip(tmp_path):
         2251,
         "awaiting-ci",
     )
-    assert cs.read_ledger(OWNER, REPO, cid, tmp_path)["phase_lines"]["2251"] == [
+    assert L.read_ledger(OWNER, REPO, cid, tmp_path)["phase_lines"]["2251"] == [
         {"phase": "awaiting-ci", "at": line["ts"]}
     ]
 
 
 def test_the_answer_is_the_line_the_log_holds(tmp_path):
-    """The write answers with the entry AS THE FILE HOLDS IT, not an approximation.
+    """The write answers with the entry AS THE LOG HOLDS IT, not an approximation.
 
     The line's id is content-addressed over its timestamp, and that timestamp comes
     off the log's own clock when the writer appends -- so an answer stamped on this
-    side would name an id no reader could find. The writer is drained first and the
-    landed entry read back, which ``durable`` reports.
+    side would name an id no reader could find. The append answers only once the
+    writer appended this very submission, and the fold reads it back.
     """
     crew, sid = _live_crew(tmp_path)
     cid = crew["id"]
     result = _record(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim", "took #7")
     assert result["durable"] is True
-    (stored,) = cs.read_events(OWNER, REPO, tmp_path, crew_id=cid)
+    (stored,) = L.read_events(OWNER, REPO, tmp_path, crew_id=cid)
     assert stored == result["event"]
-    assert cs.read_work_item(OWNER, REPO, cid, 7, tmp_path) == result["item"]
+    assert L.read_work_item(OWNER, REPO, cid, 7, tmp_path) == result["item"]
 
 
 def test_a_write_without_a_live_session_is_refused_by_name(tmp_path):
-    """No unit, no record -- and the refusal names the condition, so the route can
+    """No live slot, no record -- and the refusal names the condition, so the route can
     answer 409 ``crew_log_unavailable`` instead of a generic conflict."""
     crew = _crew(tmp_path)
     cid = crew["id"]
     with pytest.raises(cs.CrewLedgerUnavailable, match="no live session"):
         _record(tmp_path, cid, "", 7, {"phase": "claimed"}, "claim", "took #7")
-    # A live session whose crew log does not exist yet (created on its first turn).
-    with pytest.raises(cs.CrewLedgerUnavailable, match="first turn"):
-        _record(tmp_path, cid, "acp-never-ran", 7, {"phase": "claimed"}, "claim", "took #7")
     with pytest.raises(cs.CrewLedgerUnavailable):
-        cs.record_crew_checkpoint(OWNER, REPO, cid, "queue empty", tmp_path, session_id="")
+        L.record_crew_checkpoint(OWNER, REPO, cid, "queue empty", tmp_path)
+    # A live slot whose session has not run a turn: no unit resolves yet.
+    key = crew["slot_key"]
+    slots().open(key)
+    slots().unserve(key)
+    with pytest.raises(cs.CrewLedgerUnavailable, match="first turn"):
+        _record(tmp_path, cid, "", 7, {"phase": "claimed"}, "claim", "took #7")
+    # A unit that resolves but whose crew log does not exist yet (created on its first turn).
+    slots()._units[f"dashboard:{key}"] = "acp-never-ran"
+    with pytest.raises(cs.CrewLedgerUnavailable, match="first turn"):
+        _record(tmp_path, cid, "", 7, {"phase": "claimed"}, "claim", "took #7")
     assert isinstance(cs.CrewLedgerUnavailable("x"), cs.CrewStoreError)
 
 
@@ -703,14 +728,13 @@ def test_a_crew_with_no_crew_log_reads_as_the_empty_record(tmp_path):
     """The read path fails closed to NOTHING, never raises: it runs on every cycle."""
     crew = _crew(tmp_path)
     cid = crew["id"]
-    assert cs.crew_log_units(OWNER, REPO, cid, tmp_path) == ()
-    ledger = cs.read_ledger(OWNER, REPO, cid, tmp_path)
+    ledger = L.read_ledger(OWNER, REPO, cid, tmp_path)
     assert (ledger["items"], ledger["events"], ledger["skips"]) == ([], [], {})
     assert ledger["counts"] == {"open": 0, "evicted_items": 0, "evicted_skips": 0}
-    assert cs.list_work_items(OWNER, REPO, cid, tmp_path) == []
-    assert cs.read_events(OWNER, REPO, tmp_path) == []
-    assert cs.read_skips(OWNER, REPO, tmp_path) == {}
-    assert cs.is_skipped(OWNER, REPO, 42, tmp_path) is False
+    assert L.list_work_items(OWNER, REPO, cid, tmp_path) == []
+    assert L.read_events(OWNER, REPO, tmp_path) == []
+    assert L.read_skips(OWNER, REPO, tmp_path) == {}
+    assert L.is_skipped(OWNER, REPO, 42, tmp_path) is False
 
 
 def test_a_crew_folds_across_every_unit_its_slot_ran_under(tmp_path):
@@ -726,15 +750,17 @@ def test_a_crew_folds_across_every_unit_its_slot_ran_under(tmp_path):
 
     assert later["next"] == "read it", "the earlier unit's fields were not joined"
     assert later["phase"] == "implementing"
-    assert [e["kind"] for e in cs.read_events(OWNER, REPO, tmp_path, crew_id=cid)] == [
+    assert [e["kind"] for e in L.read_events(OWNER, REPO, tmp_path, crew_id=cid)] == [
         "implement",
         "claim",
     ]
-    assert cs.crew_log_units(OWNER, REPO, cid, tmp_path) == (first, second)
-    # The LIVE unit applies last whatever the header clocks say.
-    assert cs.crew_log_units(OWNER, REPO, cid, tmp_path, live_session_id=first) == (second, first)
     # One entry per unit: the second write did not re-state the first unit's record.
     assert len(_entries(first)) == 1 and len(_entries(second)) == 1
+    # The LIVE unit applies last whatever the header clocks say: served on the first
+    # unit again, its entry is the newer one, and the read restarts and refolds in
+    # that order rather than continuing a cursor whose order no longer holds.
+    slots()._units[f"dashboard:{crew['slot_key']}"] = first
+    assert L.read_work_item(OWNER, REPO, cid, 7, tmp_path)["phase"] == "claimed"
 
 
 def test_a_read_continued_from_its_checkpoint_equals_a_cold_fold(tmp_path):
@@ -742,17 +768,17 @@ def test_a_read_continued_from_its_checkpoint_equals_a_cold_fold(tmp_path):
     cid = crew["id"]
     for number, phase in ((7, "claimed"), (9, "investigating"), (7, "implementing")):
         _item(tmp_path, cid, sid, number, {"phase": phase}, "claim")
-        warm = cs.read_ledger(OWNER, REPO, cid, tmp_path)
-        crew_log_projection.forget_slot_folds()
-        assert cs.read_ledger(OWNER, REPO, cid, tmp_path) == warm
+        warm = L.read_ledger(OWNER, REPO, cid, tmp_path)
+        cs.forget_folds()
+        assert L.read_ledger(OWNER, REPO, cid, tmp_path) == warm
 
 
 def test_the_clearable_fields_are_one_list_everywhere():
-    """The entry type declares the list; the store re-exports it; the app's record
-    tool declaration names it to the model. Three spellings, one pin."""
+    """The app's vocabulary declares the list; the store re-exports it; the app's
+    record tool declaration names it to the model. Three spellings, one pin."""
     from issue_radar_agent_tools_helpers import RECORD_TOOL, descriptor
 
-    from kiro_crew.crew_log.entry_types import RADAR_CLEARABLE_FIELDS
+    from backend.crew_vocab import RADAR_CLEARABLE_FIELDS
 
     assert tuple(cs.CLEARABLE_FIELDS) == tuple(RADAR_CLEARABLE_FIELDS)
     clear = descriptor(RECORD_TOOL)["inputSchema"]["properties"]["clear"]["description"]
@@ -761,68 +787,63 @@ def test_the_clearable_fields_are_one_list_everywhere():
 
 
 def test_an_append_the_writer_refused_raises_instead_of_answering(tmp_path, monkeypatch):
-    """The writer drains and the entry is not in the log: it was refused. A refusal
-    is not a commit -- the write raises, the caller is told, and the fold shows
-    nothing. Synthesizing an answer is reserved for a writer still holding the
-    entry past the flush budget."""
-    from kiro_crew.crew_log import emit as crew_log_emit
-
+    """The writer's own completion of this submission says it refused the entry. A
+    refusal is not a commit -- the write raises, the caller is told, and the fold shows
+    nothing."""
     crew, sid = _live_crew(tmp_path)
     cid = crew["id"]
-    monkeypatch.setattr(crew_log_emit, "on_radar_recorded", lambda *_a, **_k: None)
+    monkeypatch.setattr(crew_log_emit, "on_app_recorded", lambda *_a, **_k: (None, True))
     with pytest.raises(cs.CrewLedgerNotRecorded):
         _record(tmp_path, cid, sid, 2251, {"phase": "claimed"}, "claim", "took it")
-    assert cs.list_work_items(OWNER, REPO, cid, tmp_path) == []
+    assert L.list_work_items(OWNER, REPO, cid, tmp_path) == []
     assert _entries(sid) == []
 
 
-def test_a_log_gone_at_read_back_is_a_refusal_not_a_record(tmp_path, monkeypatch):
-    """The writer drains, but the session's log cannot be opened when the entry is
-    read back -- deleted under the write. The write cannot show the entry exists, so
-    it raises rather than handing the caller a synthetic record; the synthetic
-    answer is made only while the writer still holds the entry."""
+def test_an_append_the_writer_never_started_is_a_refusal_not_a_record(tmp_path, monkeypatch):
+    """The writer did not start the append within the seam's wait, so it is abandoned
+    and never lands: the write cannot show the entry exists, so it raises rather than
+    handing the caller a record that is nowhere."""
     crew, sid = _live_crew(tmp_path)
     cid = crew["id"]
-    projection = cs._projection()
-    monkeypatch.setattr(projection, "open_session_log", lambda unit: None)  # the log vanished
+    monkeypatch.setattr(crew_log_emit, "on_app_recorded", lambda *_a, **_k: (None, False))
     with pytest.raises(cs.CrewLedgerNotRecorded):
         _record(tmp_path, cid, sid, 2251, {"phase": "claimed"}, "claim", "took it")
+    assert L.list_work_items(OWNER, REPO, cid, tmp_path) == []
 
 
-def test_a_read_back_that_fails_once_does_not_turn_a_landed_entry_into_a_refusal(
+def test_a_read_back_that_fails_does_not_turn_a_landed_entry_into_a_refusal(
     tmp_path, monkeypatch
 ):
-    """A transient failure reading the entry back is retried once; the second read
-    finds the landed entry and the write answers it as durable."""
+    """The entry landed (the append answered with it) and only the fold's read back
+    failed: the write answers from the fold advanced over the landed entry, durable,
+    and the next read confirms it. The update is applied once."""
     crew, sid = _live_crew(tmp_path)
     cid = crew["id"]
-    projection = cs._projection()
-    real_open = projection.open_session_log
-    real_recorded = crew_log_emit.on_radar_recorded
+    seam = type(slots().sdk)
+    real_append = seam.append_log_entry
+    real_read = seam.read_log
     failures = {"left": 0}
 
-    def recorded(*a, **k):
-        real_recorded(*a, **k)
+    async def append(self, state, key, action, data):
+        landed = await real_append(self, state, key, action, data)
         failures["left"] = 1  # armed AFTER the append: the next read is the read-back
+        return landed
 
-    class _FlakyHandle:
-        def __init__(self, inner):
-            self._inner = inner
+    async def read(self, state, key, **kw):
+        if failures["left"]:
+            failures["left"] -= 1
+            error = RuntimeError("transient")
+            error.code = "crew_log_unreadable"
+            raise error
+        return await real_read(self, state, key, **kw)
 
-        def iter_from(self, *a, **k):
-            if failures["left"]:
-                failures["left"] -= 1
-                raise OSError("transient")
-            return self._inner.iter_from(*a, **k)
-
-        def __getattr__(self, name):
-            return getattr(self._inner, name)
-
-    monkeypatch.setattr(crew_log_emit, "on_radar_recorded", recorded)
-    monkeypatch.setattr(projection, "open_session_log", lambda unit: _FlakyHandle(real_open(unit)))
+    monkeypatch.setattr(seam, "append_log_entry", append)
+    monkeypatch.setattr(seam, "read_log", read)
     res = _record(tmp_path, cid, sid, 2251, {"phase": "claimed"}, "claim", "took it")
     assert res["durable"] is True and failures["left"] == 0
+    assert res["item"]["phase"] == "claimed"
     assert len(_entries(sid)) == 1
+    assert len(L.read_events(OWNER, REPO, tmp_path, crew_id=cid)) == 1
 
 
 def test_an_explicit_null_clears_a_field_instead_of_being_dropped(tmp_path):
@@ -864,7 +885,7 @@ def test_an_explicit_null_clears_a_field_instead_of_being_dropped(tmp_path):
     assert cleared["ci_state"] == {} and cleared["labels_applied"] == []
     assert cleared["outcome"] is None
     # Durable: the fold re-reads the same answer.
-    assert cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)["pr_number"] is None
+    assert L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)["pr_number"] is None
     # Carried as names, not as nulls -- the entry type refuses a typed null.
     last = _entries(sid)[-1].data
     assert sorted(last["clear"]) == sorted(
@@ -883,13 +904,9 @@ def test_two_updates_with_the_same_line_but_different_fields_both_fold(tmp_path)
     """The collapse of a repeated entry keys on the whole update, not on the line's
     display identity: two same-millisecond calls with equal event text but
     different patches must both apply, while an exact repeat applies once."""
-    from kiro_crew.crew_log import projection as crew_log
-    from kiro_crew.crew_log.schema import Entry
 
     def entry(seq, data):
-        return Entry(
-            type=cs.LEDGER_ENTRY_TYPE, seq=seq, time=1_789_000_000_000, src="gateway", data=data
-        )
+        return (1_789_000_000_000, data)
 
     base = {
         "crew_id": "c_0a1b2c3d",
@@ -901,7 +918,7 @@ def test_two_updates_with_the_same_line_but_different_fields_both_fold(tmp_path)
     }
     first = {**base, "pr_number": 100}
     second = {**base, "next": "watch round 2"}  # same ms, same text, other fields
-    value = crew_log.fold("radar", [entry(1, first), entry(2, second), entry(3, dict(second))])
+    value = _fold([entry(1, first), entry(2, second), entry(3, dict(second))])
     (item,) = value["items"]
     assert item["pr_number"] == 100, "the first update folded"
     assert item["next"] == "watch round 2", "the second update folded too"
@@ -909,7 +926,7 @@ def test_two_updates_with_the_same_line_but_different_fields_both_fold(tmp_path)
     assert len(value["events"]) == 2
     # And a repeated ``tried`` is the tell that a repeat was applied twice.
     tried = {**base, "tried": {"approach": "hasattr guard", "rejected_because": "loses the ACL"}}
-    value = crew_log.fold("radar", [entry(1, tried), entry(2, dict(tried))])
+    value = _fold([entry(1, tried), entry(2, dict(tried))])
     assert [t["approach"] for t in value["items"][0]["tried"]] == ["hasattr guard"]
 
 
@@ -918,8 +935,6 @@ def test_a_retried_update_stamped_later_is_still_applied_once():
     sent again; the retry is the same update stamped seconds later. Its line id
     carries the stamp, so the repeat check keys on the payload alone: the update and
     its event apply once, and a re-applied ``tried`` does not list twice."""
-    from kiro_crew.crew_log import projection as crew_log
-    from kiro_crew.crew_log.schema import Entry
 
     data = {
         "crew_id": "c_0a1b2c3d",
@@ -930,13 +945,9 @@ def test_a_retried_update_stamped_later_is_still_applied_once():
         "event_kind": "implement",
         "tried": {"approach": "pywin32", "rejected_because": "no wheel"},
     }
-    first = Entry(
-        type=cs.LEDGER_ENTRY_TYPE, seq=1, time=1_789_000_000_000, src="gateway", data=data
-    )
-    retry = Entry(
-        type=cs.LEDGER_ENTRY_TYPE, seq=2, time=1_789_000_007_000, src="gateway", data=dict(data)
-    )
-    value = crew_log.fold("radar", [first, retry])
+    first = (1_789_000_000_000, data)
+    retry = (1_789_000_007_000, dict(data))
+    value = _fold([first, retry])
     assert len(value["events"]) == 1, "one line for the update and its retry"
     assert [t["approach"] for t in value["items"][0]["tried"]] == ["pywin32"]
 
@@ -947,23 +958,15 @@ def test_an_identical_update_after_an_intervening_one_is_a_new_update():
     is recording a new transition, and it applies -- a history-wide check would
     silently drop it. A retry is the next update for its item, so the narrow check
     still catches it."""
-    from kiro_crew.crew_log import projection as crew_log
-    from kiro_crew.crew_log.schema import Entry
 
     base = {"crew_id": "c_0a1b2c3d", "owner": OWNER, "repo": REPO, "number": 7}
     blocked = {**base, "phase": "awaiting-ci", "event": "waiting on CI", "event_kind": "ci"}
     working = {**base, "phase": "implementing", "event": "CI green, back on it", "event_kind": "ci"}
 
     def entry(seq, data):
-        return Entry(
-            type=cs.LEDGER_ENTRY_TYPE,
-            seq=seq,
-            time=1_789_000_000_000 + seq * 1000,
-            src="gateway",
-            data=dict(data),
-        )
+        return (1_789_000_000_000 + seq * 1000, dict(data))
 
-    value = crew_log.fold("radar", [entry(1, blocked), entry(2, working), entry(3, blocked)])
+    value = _fold([entry(1, blocked), entry(2, working), entry(3, blocked)])
     (item,) = value["items"]
     assert item["phase"] == "awaiting-ci", "the return to awaiting-ci applied"
     assert [e["text"] for e in value["events"]] == [
@@ -972,7 +975,5 @@ def test_an_identical_update_after_an_intervening_one_is_a_new_update():
         "waiting on CI",
     ]
     # And a retry of that last update (same payload, next in line) is still one update.
-    value = crew_log.fold(
-        "radar", [entry(1, blocked), entry(2, working), entry(3, blocked), entry(4, blocked)]
-    )
+    value = _fold([entry(1, blocked), entry(2, working), entry(3, blocked), entry(4, blocked)])
     assert len(value["events"]) == 3

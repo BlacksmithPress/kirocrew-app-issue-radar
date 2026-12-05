@@ -1,14 +1,16 @@
 """Issue Radar — in-process watcher: new tracked items, and the crews' unblock signals.
 
-A single asyncio background loop, started from ``register_routes(app)`` via
-``app.on_startup`` and cancelled on ``app.on_cleanup``. Every
-:data:`POLL_INTERVAL_SEC` seconds (or :data:`POLL_INTERVAL_ENV`) it makes up to three passes over the connected repos:
+A single asyncio background loop, started by the app's ``on_startup`` hook (the
+``app.on_startup`` callback ``register_routes`` collects) and cancelled by its
+``on_shutdown``. Every :data:`POLL_INTERVAL_SEC` seconds (or
+:data:`POLL_INTERVAL_ENV`) it makes up to three passes over the connected repos:
 
   1. **new-item notification** — each repo that has opted in (per-repo setting
      ``notify_on_new_issue``) is checked for tracked items (GitHub/GitLab issues,
      Azure DevOps work items) created since the last check, and a Kiro Crew
-     dashboard notification is pushed (``state.notify`` — the bell, persisted to
-     the notification history) when new ones appear;
+     dashboard notification is pushed on this app's ``new-issues`` channel
+     (``POST /api/notifications/push`` with the app's own token: the bell, persisted
+     to the notification history) when new ones appear;
   2. **crew sweep** (:func:`crew_runtime.sweep_repo`) — every repo with a live crew
      has its crews' open work items compared against the six unblock signals, and
      the owning crew is woken when one moves;
@@ -38,8 +40,8 @@ zero-LLM/zero-token — it shells out to the user's existing provider CLI sessio
 high-water mark stored in ``watch-state.json``.
 
 Fail-safe / best-effort by design:
-  * a disabled app is silent, crews included — revoked inside the disable request
-    by ``crew_runtime.on_app_disabled``, with the ``is_app_enabled`` gate below as
+  * a disabled app is silent, crews included: stopped inside the disable request
+    by the app's own ``on_shutdown`` hook, with the ``is_app_enabled`` gate below as
     the backstop for a disable this process was never told about;
   * only repos with ``notify_on_new_issue`` set are polled for NEW ITEMS — the
     crew sweep deliberately does not inherit that gate (see :func:`_poll_once`);
@@ -56,9 +58,7 @@ import os
 from functools import partial
 from typing import Any
 
-from aiohttp import web
-
-from . import ci_watch, crew_runtime, provider, store
+from . import _host, ci_watch, crew_runtime, gateway_rest, provider, store
 from ._host import is_app_enabled
 
 logger = logging.getLogger("kirocrew.app.issue-radar")
@@ -89,6 +89,17 @@ _POLL_LIMIT = 30
 # How many issue titles to enumerate in a single multi-issue notification.
 _NOTIFY_LIST_CAP = 4
 
+#: Channel id of the new-issue notification, mirroring ``app.json``'s
+#: ``notifications.channels``. The bus namespaces it as ``issue-radar.new-issues``.
+CHANNEL_NEW_ISSUES = "new-issues"
+
+#: The dashboard page the notification opens. Path-only: the bus refuses any
+#: external link, so the issue URL travels in the note's metadata.
+_APP_URL = "/issue-radar"
+
+_MAX_TITLE_CHARS = 200
+_MAX_BODY_CHARS = 1000
+
 # Module-level strong ref so the task isn't garbage-collected mid-flight.
 _watch_task: asyncio.Task | None = None
 
@@ -115,20 +126,20 @@ def poll_interval_secs() -> int:
     return max(low, min(high, value))
 
 
-async def start_watcher(app: web.Application) -> None:
-    """``app.on_startup`` hook — launch the single background poll loop.
+async def start_watcher() -> None:
+    """Startup callback: launch the single background poll loop.
 
     Idempotent: a second call while a loop is already running is a no-op.
     """
     global _watch_task
     if _watch_task is not None and not _watch_task.done():
         return
-    _watch_task = asyncio.create_task(_watch_loop(app), name="issue-radar-watch")
+    _watch_task = asyncio.create_task(_watch_loop(), name="issue-radar-watch")
     logger.info("issue-radar watcher started (every %ds)", poll_interval_secs())
 
 
-async def stop_watcher(app: web.Application) -> None:
-    """``app.on_cleanup`` hook — cancel the loop on gateway shutdown."""
+async def stop_watcher() -> None:
+    """Cleanup callback: cancel the loop (disable, reload or gateway shutdown)."""
     global _watch_task
     task = _watch_task
     _watch_task = None
@@ -143,7 +154,7 @@ async def stop_watcher(app: web.Application) -> None:
         logger.debug("issue-radar watcher shutdown raised", exc_info=True)
 
 
-async def _watch_loop(app: web.Application) -> None:
+async def _watch_loop() -> None:
     # Register the crew dismissal hook BEFORE the first sleep. The watchdog also
     # installs it every cycle (idempotent, and its restart backstop), but that
     # first cycle is a full POLL_INTERVAL_SEC away, and until the hook exists a
@@ -155,23 +166,6 @@ async def _watch_loop(app: web.Application) -> None:
         crew_runtime.install_slot_close_hook()
     except Exception:  # pragma: no cover - defensive; never block the loop
         logger.debug("issue-radar crew close hook install failed", exc_info=True)
-    # Same timing argument, and a sharper consequence: until the disable hook is
-    # registered, switching the app off only writes a flag, and the crews keep
-    # their auto-approve grants until this loop next wakes. Registered here so the
-    # window does not exist for the first minute of every gateway's life either.
-    #
-    # Announced only from here — once per process — because the watchdog
-    # re-registers every cycle and a warning there would be a log flood.
-    try:
-        if not crew_runtime.install_app_disable_hook(app.get("state")):
-            logger.warning(
-                "issue-radar: this gateway has no app-disable hook registry, so "
-                "disabling the app stops the crews on the next %ds sweep rather "
-                "than immediately",
-                poll_interval_secs(),
-            )
-    except Exception:  # pragma: no cover - defensive; never block the loop
-        logger.debug("issue-radar crew disable hook install failed", exc_info=True)
     # First tick waits a full interval so gateway startup isn't hit with gh
     # subprocesses the moment it comes up. The interval is re-read every cycle (an
     # environment read), and a change is logged once.
@@ -183,14 +177,14 @@ async def _watch_loop(app: web.Application) -> None:
                 logger.info("issue-radar watcher interval now %ds", current)
                 interval = current
             await asyncio.sleep(interval)
-            await _poll_once(app)
+            await _poll_once()
         except asyncio.CancelledError:
             break
         except Exception:  # never let one bad cycle kill the loop
             logger.warning("issue-radar watch cycle failed", exc_info=True)
 
 
-async def _poll_once(app: web.Application) -> None:
+async def _poll_once() -> None:
     """One sweep across every connected repo.
 
     TWO independent passes per repo, and the difference between their gates is
@@ -203,6 +197,10 @@ async def _poll_once(app: web.Application) -> None:
       — not a fetch switch, and a crew that stopped reconciling its own pull
       requests because the user muted a bell would stall every open item with no
       trace of why. The app's enabled gate below is the switch that stops crews.
+
+    The crews get the dashboard state ``ctx.chat_slots`` takes
+    (``_host.dashboard_state``), read each cycle so a re-enable's new context is
+    the one used; nothing here reads anything off it.
     """
     # A disabled app must be silent (the user turned Issue Radar off) — and that
     # includes the crews, whose whole runtime hangs off this loop. Returning here
@@ -210,22 +208,23 @@ async def _poll_once(app: web.Application) -> None:
     # nudge loop fires regardless of any app's enabled flag, so both have to be
     # taken away explicitly.
     #
-    # THE BACKSTOP, not the first line. ``crew_runtime.on_app_disabled`` revokes
-    # inside the disable request itself, so an operator using the dashboard or the
-    # API has stopped crews by the time it returns. This branch exists for the
-    # disables nothing can tell us about: ``kirocrew app disable`` in another
-    # process, an ``installed.json`` edited on disk, and a gateway restart that
-    # re-armed loops for an app that is off. Both paths are needed, and the
+    # THE BACKSTOP, not the first line. The app's own ``on_shutdown`` hook stops
+    # the crews inside the disable request itself, so an operator using the
+    # dashboard or the API has stopped crews by the time it returns. This branch
+    # exists for the disables nothing can tell us about: ``kirocrew app disable`` in
+    # another process, an ``installed.json`` edited on disk, and a gateway restart
+    # that re-armed loops for an app that is off. Both paths are needed, and the
     # difference between them is a poll interval of unattended, auto-approved turns.
     #
     # In-memory only (no config read, no gh), and done once per disable transition
     # since nothing re-establishes trust or a loop while the app is off.
     global _crews_suspended
+    state = _host.dashboard_state()
     if not await asyncio.to_thread(is_app_enabled, APP_NAME):
         if not _crews_suspended:
             _crews_suspended = True
             try:
-                await crew_runtime.suspend_crews(app.get("state"))
+                await crew_runtime.suspend_crews(state)
             except Exception:
                 logger.warning("issue-radar: suspending crews failed", exc_info=True)
         return
@@ -251,7 +250,7 @@ async def _poll_once(app: web.Application) -> None:
         )
         if settings.get("notify_on_new_issue"):
             try:
-                await _poll_repo(app, key)
+                await _poll_repo(key)
             except Exception:
                 # Per-repo failure (CLI/network/etc.) must not stop the sweep.
                 logger.warning(
@@ -260,7 +259,7 @@ async def _poll_once(app: web.Application) -> None:
         if ci_watch.opted_in(settings, key):
             ci_keys.append(key)
         try:
-            await crew_runtime.sweep_repo(app, key)
+            await crew_runtime.sweep_repo(state, key)
         except Exception:
             # Same containment: one repo's crews failing must not stop the others,
             # and must not take the new-issue notification down with them.
@@ -269,12 +268,12 @@ async def _poll_once(app: web.Application) -> None:
             )
     if ci_keys:
         try:
-            await ci_watch.poll_ci_failures(app, ci_keys)
+            await ci_watch.poll_ci_failures(ci_keys)
         except Exception:
             logger.warning("issue-radar CI watch failed", exc_info=True)
 
 
-async def _poll_repo(app: web.Application, key: provider.RepoKey) -> None:
+async def _poll_repo(key: provider.RepoKey) -> None:
     """Detect issues opened in ``key``'s repo since the last poll and notify."""
     owner, repo = key.owner, key.repo
     scope = store.provider_root(root=None, provider=key.provider, host=key.host)
@@ -313,22 +312,28 @@ async def _poll_repo(app: web.Application, key: provider.RepoKey) -> None:
     await asyncio.to_thread(
         partial(store.write_watch_state, owner, repo, current_max, root=scope)
     )
-    _notify_new_issues(app, key, new_issues)
+    await _notify_new_issues(key, new_issues)
 
 
-def _notify_new_issues(
-    app: web.Application, key: provider.RepoKey, new_issues: list[dict[str, Any]]
-) -> None:
-    """Push one dashboard notification summarizing the new issues for a repo."""
+def _clip(text: str, limit: int) -> str:
+    text = text.strip()
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+async def _notify_new_issues(key: provider.RepoKey, new_issues: list[dict[str, Any]]) -> None:
+    """Push one dashboard notification summarizing the new issues for a repo.
+
+    Through the gateway's ``POST /api/notifications/push`` with this app's token on
+    its ``new-issues`` channel, so the channel's mute and priority settings apply.
+    Best effort: the mark has already advanced, so a note the gateway refuses is
+    not offered again, and nothing here raises into the poll loop.
+    """
     owner, repo = key.owner, key.repo
     # Each provider addresses its tracked-item list differently (GitHub hangs it
     # off the repository, GitLab inserts /-/, Azure DevOps scopes work items to
     # the project and drops the repository entirely), so the link comes from
     # provider.tracked_items_url rather than from a branch here.
     issues_url = provider.tracked_items_url(key)
-    state = app.get("state")
-    if state is None:  # gateway state not attached (shouldn't happen post-startup)
-        return
 
     ordered = sorted(new_issues, key=lambda i: int(i["number"]))
     count = len(ordered)
@@ -350,14 +355,29 @@ def _notify_new_issues(
         url = issues_url
 
     try:
-        # state.notify never raises (it swallows validation errors), but guard
-        # anyway so notification delivery can never bubble into the poll loop.
-        state.notify(
-            "issue-radar",
-            title,
-            body,
-            meta={"app": "issue-radar", "owner": owner, "repo": repo, "url": url, "count": count},
+        answer = await gateway_rest.push_notification(
+            CHANNEL_NEW_ISSUES,
+            title=_clip(title, _MAX_TITLE_CHARS),
+            body=_clip(body, _MAX_BODY_CHARS),
+            url=_APP_URL,
+            group_key=f"new-issues:{key.provider}:{key.host}:{owner}/{repo}".lower(),
+            meta={
+                "app": APP_NAME,
+                "owner": owner,
+                "repo": repo,
+                "issue_url": str(url or ""),
+                "count": count,
+            },
         )
-        logger.info("issue-radar notified %d new issue(s) in %s/%s", count, owner, repo)
-    except Exception:  # pragma: no cover - defensive
+    except Exception:  # pragma: no cover - defensive; never fatal to the poll loop
         logger.debug("issue-radar notify failed for %s/%s", owner, repo, exc_info=True)
+        return
+    if gateway_rest.push_outcome(answer) == gateway_rest.DELIVERED:
+        logger.info("issue-radar notified %d new issue(s) in %s/%s", count, owner, repo)
+    else:
+        logger.warning(
+            "issue-radar: the new-issue note for %s/%s was not delivered (%s)",
+            owner,
+            repo,
+            answer.refused or answer.code or answer.status,
+        )

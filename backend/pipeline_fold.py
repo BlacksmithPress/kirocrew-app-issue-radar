@@ -16,6 +16,13 @@ than the last:
 * **L2 — one item.** Which agent sessions have worked it, and what each cost:
   model, turns, credits, wall time, and the pull request it produced.
 
+WHERE IT READS. The scheduled jobs write their trail and their dispatch queue into
+this app's own data directory (``ctx.data_dir / "pipeline"``, owner ruling D10), so
+the fold opens no path in the gateway's data home. The per-turn cost of a session
+comes from the gateway's ``GET /api/usage/turns`` with this app's own token, which
+answers only the rows stamped with this app (``gateway_rest``): a session the
+scheduled jobs ran under another name shows its turns as zero.
+
 READ-ONLY BY CONSTRUCTION. Nothing here writes, creates, or mutates any file,
 record, or remote object. That is deliberate and load-bearing: the jobs whose
 output this reads are live, and a record that merely *describes* state must
@@ -30,6 +37,7 @@ does not exist yet.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -39,11 +47,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator, Sequence
 
-from ._host import hooks
+from . import _host
 from . import store as issue_radar_store
 from ._host import app_dir
-from ._host import data_home
-from ._host import workspace_dir
 from ._host import redact
 
 logger = logging.getLogger(__name__)
@@ -155,38 +161,43 @@ def _printable(raw: Any, limit: int = 160) -> str:
 
 
 def _read_text_bounded(path: Path, limit: int, what: str) -> str:
-    """Read a file as text through the sensitive-path gate, under a size cap.
+    """Read a file as text through the gateway's no-follow read gate, under a size cap.
 
-    Routed through ``hooks.safe_read_file_bytes`` so the centralized
-    ``is_sensitive_path`` check, realpath canonicalization and ``O_NOFOLLOW``
-    open all apply: a symlink planted where a data file is expected cannot turn
+    Routed through the backend SDK's ``read_bytes_nofollow`` so the gateway's
+    sensitive-path check, realpath canonicalization, no-follow open and hardlink
+    refusal all apply: a link planted where a data file is expected cannot turn
     this into a credential read.
 
-    The reader enforces its OWN ceiling, which is lower than this module's. Both
-    halves are handled: the effective limit is the smaller of the two, and the
+    The reader enforces its OWN ceiling (the gateway's general cap, which may be
+    lower than this module's), so the effective limit is the smaller of the two:
+    *limit* is checked before the read and again on the bytes read, and the
     reader's refusal is translated into ``FoldError`` as well. Relying on the
     comparison alone would leave a file between the two ceilings passing this
-    check and then raising out of the route as an HTTP 500.
+    check and then raising out of the route as an HTTP 500. A gateway without the
+    reader refuses the read.
     """
-    effective = min(limit, hooks.MAX_FILE_BYTES)
     try:
         stat = path.stat()
     except FileNotFoundError:
         return ""
     except OSError as exc:
         raise FoldError(f"{what} could not be examined: {exc.strerror}") from exc
-    if stat.st_size > effective:
-        raise FoldError(f"{what} is larger than the {effective}-byte ceiling; refusing to read it")
+    if stat.st_size > limit:
+        raise FoldError(f"{what} is larger than the {limit}-byte ceiling; refusing to read it")
 
+    too_large = _host.file_too_large_error()
     try:
-        data = hooks.safe_read_file_bytes(str(path))
-    except hooks.FileTooLargeError as exc:
-        # Reachable if the file grows between the stat above and the read, or if
-        # the reader's cap moves below ours. Either way it is a refusal to report,
-        # not an unhandled crash.
+        data = _host.read_bytes_nofollow(str(path))
+    except too_large as exc:
+        # Reachable if the file grows between the stat above and the read, or when
+        # the reader's cap is below ours. Either way a refusal to report.
         raise FoldError(f"{what} exceeded the reader's size cap") from exc
+    except _host.HostCapabilityMissing as exc:
+        raise FoldError(f"{what} could not be read: the gateway offers no safe reader") from exc
     if data is None:
         raise FoldError(f"{what} was refused by the sensitive-path gate")
+    if len(data) > limit:
+        raise FoldError(f"{what} is larger than the {limit}-byte ceiling; refusing to read it")
     return data.decode("utf-8", errors="replace")
 
 
@@ -517,6 +528,9 @@ MAPPED_EVENTS: frozenset[str] = frozenset(
 # Source resolution
 # --------------------------------------------------------------------------
 
+#: The folder of this app's data directory the scheduled jobs write into (D10).
+PIPELINE_DIR_NAME = "pipeline"
+
 AUDIT_LOG_NAME = "gh-autofix-audit.jsonl"
 
 #: The queue is ONE FILE PER REPOSITORY; the trail above is not. The scheduled
@@ -535,7 +549,13 @@ _SLUG_SAFE = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123
 
 
 def _workspace() -> Path:
-    return workspace_dir()
+    """``ctx.data_dir / "pipeline"``, composed without creating anything.
+
+    ``app_dir`` is pure path composition (the data directory's parent), so the
+    ``data`` segment is restated here, as :func:`_issue_cache_dir` does: the fold
+    writes nothing, and a helper that materialised the directory would make it.
+    """
+    return app_dir(issue_radar_store.APP_NAME) / "data" / PIPELINE_DIR_NAME
 
 
 def _repo_slug(repo: str) -> str:
@@ -1223,24 +1243,25 @@ def list_step_items(
 # L2 — the sessions that worked one item
 # --------------------------------------------------------------------------
 
-#: Hard ceiling on how many usage shards one fold will open -- a SAFETY bound, not
-#: a reporting window.
-#:
-#: This was a 30-day window whose comment claimed shards are retained for 30 days so
-#: "scanning more buys nothing". That premise is false: a real installation was
-#: holding 37 shards. The L2 table's whole point is the total summed ACROSS RETRIES,
-#: and an item can be reworked for weeks -- so a window silently turned "what this
-#: item cost" into "what it cost recently", under-reporting exactly the long-running
-#: items whose cost matters most. Truncating a total without telling the reader is
-#: the failure mode this feature refuses elsewhere; it should not have been here.
-#:
-#: The bound is now whatever the writer retains, and this ceiling only stops an
-#: unbounded read if retention ever grows without limit. Each shard read is itself
-#: byte-bounded, so the cost is linear in retained days.
-MAX_USAGE_SHARDS = 400
+#: How far back the usage read asks (``GET /api/usage/turns?days=``): the route's
+#: own ceiling (``MAX_WINDOW_DAYS``), which it clamps to rather than refuses. The
+#: L2 table's point is the total summed ACROSS RETRIES, and an item can be reworked
+#: for weeks, so it asks for the longest window the gateway answers.
+USAGE_WINDOW_DAYS = 90
+
+#: Most usage reads one item's table makes at once.
+USAGE_READ_CONCURRENCY = 4
 
 #: Numeric usage fields summed per session.
 USAGE_SUMS = ("input", "output", "cache_create", "cache_read", "cost", "credits", "turns")
+
+
+class UsageUnavailable(FoldError):
+    """The gateway did not answer a session's usage read.
+
+    A ``FoldError`` so a handler that does not know the distinction still answers
+    with a visible error, never a total that silently left a session out.
+    """
 
 
 @dataclass
@@ -1303,27 +1324,6 @@ class SessionRow:
         }
 
 
-def _usage_dir() -> Path:
-    return data_home() / "usage" / "tokens"
-
-
-def _usage_shards(limit: int = MAX_USAGE_SHARDS) -> list[Path]:
-    """Return every retained usage shard, newest first, capped at ``limit``.
-
-    Shard names are local dates, so the set is derived from the filename rather
-    than from mtime: a shard rewritten later still belongs to its own day.
-
-    Every retained shard is read, not a recent slice of them -- see
-    ``MAX_USAGE_SHARDS`` for why a window was wrong here.
-    """
-    directory = _usage_dir()
-    try:
-        entries = sorted(directory.glob("*.jsonl"), reverse=True)
-    except OSError:
-        return []
-    return entries[: max(1, min(limit, MAX_USAGE_SHARDS))]
-
-
 def _number(raw: Any) -> float:
     """Coerce a usage field to a finite float, or 0.0.
 
@@ -1339,35 +1339,24 @@ def _number(raw: Any) -> float:
     return value
 
 
-def list_item_sessions(
-    number: int,
-    *,
-    repo: str,
-    root: Path | None = None,
-    shard_limit: int = MAX_USAGE_SHARDS,
-) -> list[SessionRow]:
-    """Return every session that worked item ``number``, newest first.
+def item_slots(number: int, *, repo: str, root: Path | None = None) -> dict[str, bool]:
+    """``{slot key: is current}`` for every session that worked item ``number``.
 
     Slots come from the dispatch queue entry -- the current ``slot`` plus every
-    retired key in ``previous_slots`` -- and the per-turn usage shards supply the
-    cost. An item with no queue entry has no sessions to report, which is a real
-    answer rather than an error: the early pipeline steps run as batch jobs and
-    open no session at all.
+    retired key in ``previous_slots`` (at most :data:`MAX_SLOTS_PER_ITEM`). An item
+    with no queue entry has no sessions, which is a real answer rather than an
+    error: the early pipeline steps run as batch jobs and open no session at all.
 
     ``repo`` (``owner/repo``) selects which repository's queue shard to read, and
-    is what makes the plain-number lookup below correct. Issue numbers are
+    is what makes the plain-number lookup correct. Issue numbers are
     per-repository, so before the queue was sharded this join could return
     another repository's slots -- and therefore another repository's sessions and
     credit costs -- for an item that merely shared a number. It is REQUIRED for
     that reason: there is no repository whose shard is the right one to guess.
-
-    The usage shards themselves are NOT per-repository and need no scoping: they
-    are keyed by slot, and a slot key is globally unique.
     """
     item = _bounded_int(number)
     if item is None:
         raise FoldError("item number out of range")
-
     entry = _read_queue(repo=repo, root=root).get(item, {})
     current_slot = entry.get("slot")
     current_slot = current_slot if isinstance(current_slot, str) and current_slot else ""
@@ -1377,46 +1366,29 @@ def list_item_sessions(
         if isinstance(previous, list)
         else []
     )
-    wanted = {
+    return {
         s: (s == current_slot) for s in ([current_slot] if current_slot else []) + previous_list
     }
-    if not wanted:
-        return []
 
+
+def session_rows(
+    slots: dict[str, bool], usage: dict[str, Sequence[dict[str, Any]]]
+) -> list[SessionRow]:
+    """One :class:`SessionRow` per slot, its turns summed from *usage*, newest first.
+
+    *usage* maps a slot key to its per-turn rows as ``GET /api/usage/turns``
+    answers them (oldest first): ``ts``, ``model`` and the numeric fields. A slot
+    with no rows keeps zero totals. Identity and context are LAST-WINS rather than
+    summed: a model or a window is a property of the session, not a quantity.
+    """
     sessions: dict[str, SessionRow] = {
         slot: SessionRow(slot=_printable(slot, 80), current=is_current)
-        for slot, is_current in wanted.items()
+        for slot, is_current in slots.items()
     }
-
-    # OLDEST first. The shard list is newest-first because that is how the window
-    # is capped, but the identity fields below are last-wins, so iterating in that
-    # order let the OLDEST shard have the final say and a resumed session reported
-    # the model and phase it started on weeks ago rather than its current ones.
-    for shard in reversed(_usage_shards(shard_limit)):
-        # An unreadable shard PROPAGATES rather than being skipped. Skipping it
-        # dropped that day's rows from a figure presented as the lifetime total, so
-        # the operator read a smaller number with nothing saying it was partial --
-        # the same defect as the 30-shard window removed above, arriving by a
-        # different route. This feature refuses that trade everywhere else (the
-        # oversized-audit-log refusal is deliberate for the same reason): an honest
-        # error the reader can see beats a total whose definition quietly changed.
-        text = _read_text_bounded(shard, MAX_LOG_BYTES, "A usage shard")
-        for record, ok in _iter_jsonl(text):
-            if not ok or record is None:
+    for slot, row in sessions.items():
+        for record in usage.get(slot) or ():
+            if not isinstance(record, dict):
                 continue
-            # Only per-turn TOKEN records. The shard is a mixed log and every
-            # reader in the owning module gates on this discriminator at each of
-            # its five read sites; omitting it here let any other record that
-            # happens to carry a `slot` field add its numbers to a session's
-            # totals. Credits is the headline figure of this table, so a polluted
-            # sum is not a cosmetic error -- it is the wrong answer to the one
-            # question the table exists to answer.
-            if record.get("_type") != "tokens":
-                continue
-            slot = record.get("slot")
-            if not isinstance(slot, str) or slot not in sessions:
-                continue
-            row = sessions[slot]
             row.rows += 1
             row.input += _number(record.get("input"))
             row.output += _number(record.get("output"))
@@ -1426,19 +1398,9 @@ def list_item_sessions(
             row.credits += _number(record.get("credits"))
             row.turns += _number(record.get("turns"))
             row.duration_ms += _number(record.get("duration_ms"))
-            # Identity and context are LAST-WINS rather than summed: a model or a
-            # window is a property of the session, not a quantity, and summing a
-            # context window across turns would report a nonsense number.
-            for attr, key in (
-                ("model", "model"),
-                ("agent", "agent"),
-                ("surface", "surface"),
-                ("last_phase", "phase"),
-                ("last_stop_reason", "stop_reason"),
-            ):
-                value = record.get(key)
-                if isinstance(value, str) and value:
-                    setattr(row, attr, _printable(value, 80))
+            model = record.get("model")
+            if isinstance(model, str) and model:
+                row.model = _printable(model, 80)
             row.context_used = _number(record.get("context_used")) or row.context_used
             row.context_window = _number(record.get("context_window")) or row.context_window
             ts = _parse_ts(record.get("ts"))
@@ -1447,13 +1409,47 @@ def list_item_sessions(
                     row.started_at = ts
                 if row.last_at is None or ts > row.last_at:
                     row.last_at = ts
-
-    ordered = sorted(
+    return sorted(
         sessions.values(),
         key=lambda r: (r.current, r.last_at or 0.0),
         reverse=True,
     )
-    return ordered
+
+
+def list_item_sessions(
+    number: int,
+    *,
+    repo: str,
+    root: Path | None = None,
+    usage: dict[str, Sequence[dict[str, Any]]] | None = None,
+) -> list[SessionRow]:
+    """Every session that worked item ``number``, newest first: :func:`item_slots`
+    joined with the per-turn *usage* already read for those slots."""
+    return session_rows(item_slots(number, repo=repo, root=root), usage or {})
+
+
+async def read_slot_usage(slots: Sequence[str]) -> dict[str, list[dict[str, Any]]]:
+    """Each slot's per-turn usage rows from ``GET /api/usage/turns``, with this app's token.
+
+    The gateway answers only the rows stamped with this app, so a slot another
+    program ran answers no rows. Any answer that is not a 200 with a ``turns``
+    list (no token or origin, a transport error, a disabled app, an unexpected
+    status) raises :class:`UsageUnavailable` rather than reporting a partial total.
+    """
+    from . import gateway_rest
+
+    gate = asyncio.Semaphore(USAGE_READ_CONCURRENCY)
+
+    async def _one(slot: str) -> tuple[str, list[dict[str, Any]]]:
+        async with gate:
+            answer = await gateway_rest.usage_turns(slot, days=USAGE_WINDOW_DAYS)
+        turns = (answer.body or {}).get("turns")
+        if answer.refused or answer.status != 200 or not isinstance(turns, list):
+            raise UsageUnavailable("the session usage could not be read from the gateway")
+        return slot, [t for t in turns if isinstance(t, dict)]
+
+    pairs = await asyncio.gather(*(_one(slot) for slot in dict.fromkeys(slots)))
+    return dict(pairs)
 
 
 #: Numeric session columns a view might render, in display order.

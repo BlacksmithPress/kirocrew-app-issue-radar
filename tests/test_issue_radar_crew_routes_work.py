@@ -11,6 +11,7 @@ from typing import Any
 from unittest import mock
 
 from aiohttp import web
+from crew_slot_helpers import ledger_entries
 from issue_radar_crew_routes_helpers import (
     OWNER,
     REPO,
@@ -20,10 +21,9 @@ from issue_radar_crew_routes_helpers import (
 )
 from off_loop_helpers import off_loop
 
-from kiro_crew import mcp_core
 from backend import crew_routes, crew_store
-from kiro_crew.crew_log.schema import KIND_SESSION
-from kiro_crew.crew_log.store import CrewLog
+from kiro_crew import mcp_core
+from kiro_crew.apps.chat_slot_crew_log import ChatSlotLogError
 
 # ── PUT /crew/work ──────────────────────────────────────────────────────────
 
@@ -109,7 +109,7 @@ class TestWorkItems(_CrewRouteCase):
         self.assertIsNone(item["pr_number"])
         self.assertEqual(item["next"], "")
         self.assertEqual(item["claim_comment_id"], 6, "set beats clear in one call")
-        stored = off_loop(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
+        stored = self.read(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
         self.assertIsNone(stored["pr_number"])
         self.assertEqual(stored["phase"], "awaiting-ci", "an unnamed field is untouched")
 
@@ -125,7 +125,7 @@ class TestWorkItems(_CrewRouteCase):
             self.assertEqual(res.status, 400, bad)
             self.assertEqual(_payload(res)["code"], "invalid_clear", bad)
         self.assertIsNone(
-            off_loop(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
+            self.read(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
         )
         # A crew-level line has no item to clear a field on.
         res = await self.call(
@@ -143,14 +143,65 @@ class TestWorkItems(_CrewRouteCase):
         self.assertEqual(res.status, 400)
         self.assertEqual(_payload(res)["code"], "item_fields_without_number")
 
-    async def test_an_append_the_writer_refused_is_503_not_a_record(self):
-        """A drained writer whose entry is not in the log refused it. The caller is
-        told so -- 503 `ledger_not_recorded`, retryable -- and is never handed an
-        item that exists nowhere (the old answer was 200 with `durable: false`)."""
-        from kiro_crew.crew_log import emit as crew_log_emit
+    async def _refused_by_the_seam(self, crew: dict, error: ChatSlotLogError) -> web.Response:
+        """``PUT /crew/work`` while ``ctx.chat_slots.append_log_entry`` refuses with *error*."""
+
+        async def _refuse(_seam, _state, _key, _action, _data):
+            raise error
+
+        with mock.patch.object(type(self.slots.sdk), "append_log_entry", _refuse):
+            return await self.call(
+                "PUT",
+                "/crew/work",
+                body={
+                    "owner": OWNER,
+                    "repo": REPO,
+                    "crew_id": crew["id"],
+                    "number": 7,
+                    "phase": "claimed",
+                    "event": "took it",
+                    "event_kind": "claim",
+                },
+            )
+
+    async def test_an_append_the_crew_log_refused_is_503_not_a_record(self):
+        """The crew log's writer gave the submission up (``not_recorded``). The caller is
+        told so -- 503 `ledger_not_recorded`, retryable -- and is never handed an item
+        that exists nowhere."""
+        crew = self.crew("Andromeda")
+        res = await self._refused_by_the_seam(
+            crew, ChatSlotLogError("not_recorded", "the crew log writer refused this entry")
+        )
+        self.assertEqual(res.status, 503)
+        self.assertEqual(_payload(res)["code"], "ledger_not_recorded")
+        self.assertNotIn("Retry-After", res.headers)
+        self.assertIsNone(
+            self.read(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
+        )
+        self.assertEqual(self.ledger(crew["id"]), [])
+
+    async def test_a_spent_append_budget_is_503_with_retry_after(self):
+        """The seam's per-app byte budget (``rate_limited``) maps onto the same retryable
+        503, and the wait it names becomes ``Retry-After``."""
+        crew = self.crew("Andromeda")
+        res = await self._refused_by_the_seam(
+            crew, ChatSlotLogError("rate_limited", "budget spent", retry_after=2.2)
+        )
+        self.assertEqual(res.status, 503)
+        self.assertEqual(_payload(res)["code"], "ledger_not_recorded")
+        self.assertEqual(res.headers.get("Retry-After"), "3")
+        self.assertEqual(self.ledger(crew["id"]), [])
+
+    async def test_an_append_that_was_abandoned_is_503_not_a_record(self):
+        """An append the writer had not started within the seam's wait is abandoned and
+        never lands (``landed=False``): not a record, the same retryable 503."""
+        from types import SimpleNamespace
+
+        async def _abandoned(_seam, _state, _key, _action, _data):
+            return SimpleNamespace(landed=False, entry=None)
 
         crew = self.crew("Andromeda")
-        with mock.patch.object(crew_log_emit, "on_radar_recorded", lambda *_a, **_k: None):
+        with mock.patch.object(type(self.slots.sdk), "append_log_entry", _abandoned):
             res = await self.call(
                 "PUT",
                 "/crew/work",
@@ -167,7 +218,7 @@ class TestWorkItems(_CrewRouteCase):
         self.assertEqual(res.status, 503)
         self.assertEqual(_payload(res)["code"], "ledger_not_recorded")
         self.assertIsNone(
-            off_loop(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
+            self.read(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
         )
         self.assertEqual(self.ledger(crew["id"]), [])
 
@@ -190,7 +241,7 @@ class TestWorkItems(_CrewRouteCase):
         self.assertEqual(res.status, 400)
         self.assertEqual(_payload(res)["code"], "event_required")
         self.assertIsNone(
-            off_loop(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
+            self.read(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
         )
 
     async def test_an_unknown_event_kind_is_400_and_writes_nothing(self):
@@ -212,7 +263,7 @@ class TestWorkItems(_CrewRouteCase):
         self.assertEqual(_payload(res)["code"], "invalid_event_kind")
         # Validated BEFORE the upsert, so the item was never written.
         self.assertIsNone(
-            off_loop(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
+            self.read(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
         )
 
     async def test_a_bad_number_is_400(self):
@@ -399,7 +450,7 @@ class TestTheRecordToolEmptiesLabelsWithClear(_CrewRouteCase):
             )
 
     def stored_labels(self, crew: dict) -> object:
-        item = off_loop(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
+        item = self.read(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
         return item["labels_applied"]
 
     async def test_clear_empties_the_labels_the_crew_applied(self):
@@ -522,7 +573,7 @@ class TestSharedSkipIndex(_CrewRouteCase):
         # And it did not become the reader's own work item — the index is the
         # shared surface, the work item stays the author's.
         self.assertIsNone(
-            off_loop(crew_store.read_work_item, OWNER, REPO, reader["id"], 42, self.root)
+            self.read(crew_store.read_work_item, OWNER, REPO, reader["id"], 42, self.root)
         )
 
     async def test_a_needs_human_pass_is_accepted_and_indexed_for_the_fleet(self):
@@ -550,7 +601,7 @@ class TestSharedSkipIndex(_CrewRouteCase):
                 )
         # Two passes, no slot held by either crew.
         self.assertEqual(
-            off_loop(crew_store.open_slot_count, OWNER, REPO, author["id"], self.root), 0
+            self.read(crew_store.open_slot_count, OWNER, REPO, author["id"], self.root), 0
         )
 
     async def test_a_skip_is_indexed_even_with_no_skip_scope(self):
@@ -636,8 +687,8 @@ class TestSharedSkipIndex(_CrewRouteCase):
 
 
 class TestWorkWriteIsOneEntry(_CrewRouteCase):
-    """The write route appends ONE ``radar/recorded`` entry to the crew's live crew
-    log, and answers with the record that entry produces.
+    """The write route appends ONE ``app:issue-radar/recorded`` entry to the crew log of
+    the crew's live slot, and answers with the record that entry produces.
 
     Delta, line and skip row ride one entry, so a crash leaves no partial state. With no
     log to record into, the refusal is NAMED so an agent can tell it from a rejection.
@@ -647,15 +698,7 @@ class TestWorkWriteIsOneEntry(_CrewRouteCase):
         return f"dashboard:{crew['slot_key']}"
 
     def _entries(self, crew: dict) -> list:
-        return off_loop(self._read_entries, self._units[crew["id"]])
-
-    @staticmethod
-    def _read_entries(unit_id: str) -> list:
-        handle = CrewLog.open(KIND_SESSION, unit_id)
-        try:
-            return [e for e in handle.iter_from(1) if e.type == crew_store.LEDGER_ENTRY_TYPE]
-        finally:
-            del handle
+        return self.entries(crew)
 
     async def test_a_pass_is_one_entry_carrying_item_line_and_skip(self):
         crew = self.crew("Andromeda")
@@ -709,7 +752,7 @@ class TestWorkWriteIsOneEntry(_CrewRouteCase):
         self.assertEqual(_payload(res)["code"], "crew_conflict")
         self.assertEqual(self._entries(crew), before)
         self.assertIsNone(
-            off_loop(crew_store.read_work_item, OWNER, REPO, crew["id"], 9, self.root)
+            self.read(crew_store.read_work_item, OWNER, REPO, crew["id"], 9, self.root)
         )
 
     async def test_a_crew_whose_slot_has_no_live_session_is_told_so(self):
@@ -729,8 +772,16 @@ class TestWorkWriteIsOneEntry(_CrewRouteCase):
         self.assertEqual(self.ledger(crew["id"]), [])
 
     async def test_a_live_session_whose_log_has_not_been_created_yet_is_told_so(self):
+        from types import SimpleNamespace
+
         crew = self.crew("Andromeda", live=False)
-        self.state.sessions.bind(f"dashboard:{crew['slot_key']}", "acp-not-yet")
+        key = crew["slot_key"]
+        # The slot is live and its session resolves, but the session has not run its
+        # first turn, so it has no crew log yet.
+        off_loop(lambda: self.slots.open(key))
+        self.state.sessions.get_provider.side_effect = lambda session_key: (
+            SimpleNamespace(session_id="acp-not-yet") if session_key == f"dashboard:{key}" else None
+        )
         res = await self.call(
             "PUT",
             "/crew/work",
@@ -801,9 +852,10 @@ class TestWorkWriteIsOneEntry(_CrewRouteCase):
         self.assertEqual(res.status, 200)
         item = _payload(res)["item"]
         self.assertEqual((item["phase"], item["next"]), ("implementing", "read it"))
-        self.assertEqual(
-            crew_store.crew_log_units(OWNER, REPO, crew["id"], self.root), (first, second)
-        )
+        # The earlier entry stays in the first unit and the new one lands in the second;
+        # the read joins them in the slot's durable succession.
+        self.assertEqual([e.data["event"] for e in ledger_entries(first)], ["seeded"])
+        self.assertEqual([e.data["event"] for e in ledger_entries(second)], ["fixing"])
         page = _payload(
             await self.call("GET", "/crew", query={"owner": OWNER, "repo": REPO, "id": crew["id"]})
         )

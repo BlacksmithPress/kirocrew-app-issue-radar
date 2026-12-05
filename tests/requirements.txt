@@ -5,17 +5,18 @@
 # gateway itself.
 #
 # Kiro Crew is a TEST dependency here, pinned to one commit of its public source:
-# the backend drives the host's provider-CLI runners, crew sessions, crew log,
-# security event log and grant registry, and the suite exercises those real
-# collaborators the way the built-in's suite did. The backend still imports none
-# of it (tests/test_no_host_imports.py); it reaches the host only through
-# backend/_host.py, by name, at call time. The pin is the Kiro Crew commit that
-# carries every wheel-copy change this tree ports (PORTING.md), the first host
-# whose crew ledger order, winget ids, harness answers, synthetic credentials and
-# model-pick writers these tests expect.
+# the backend reaches the host only through the App Kit context and the backend
+# SDK (backend/_host.py), and the suite builds that context from the host's real
+# seams (tests/harness.py) and exercises the real collaborators behind them (the
+# gateway-run gh, the push and usage routes, the security event log, the grant
+# registry) the way the built-in's suite did. The backend imports none of it
+# (tests/test_no_host_imports.py). The pin must carry App Kit level 53
+# (backend/_host.py REQUIRED_SDK_LEVEL): it is the kirodotdev/KiroCrew main commit
+# that carries both seams this app needs at the levels they landed at (#47396 at
+# level 52, #47398 at level 53).
 aiohttp==3.14.3
 pytest==9.0.3
 pytest-asyncio==0.21.2
 pytest-timeout==2.2.0
 pytest-xdist==3.5.0
-kirocrew @ https://github.com/kirodotdev/KiroCrew/archive/46f62deab7468ec5d0ba153556a4f545b1966ec1.tar.gz
+kirocrew @ https://github.com/kirodotdev/KiroCrew/archive/de5c2b3651c6d5c43b9810ac0b9400d19c2cc6b8.tar.gz

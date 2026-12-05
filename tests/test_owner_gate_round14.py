@@ -92,7 +92,6 @@ def _quiet(tmp_path):
         mock.patch.object(
             crew_routes, "_require_crew", new=mock.AsyncMock(return_value=(LIVE_CREW, None))
         ),
-        mock.patch.object(crew_routes, "_crew_live_unit", return_value="unit-1"),
     ):
         yield
 

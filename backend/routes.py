@@ -62,10 +62,7 @@ scoping (``_st``), the SEL audit and the provider-neutral error aliases -- plus
 ``/connect``, the probe-gated list-poll decision and ``register_routes``. The
 handlers live in the private ``http_routes`` package, one module per
 responsibility, and reach every gate and monkeypatch seam through this module at
-call time, so a patch on ``routes.<name>`` still intercepts them. The config and
-UI-language helpers it imports (``KiroCrewConfig``, ``ui_language_tag``,
-``normalize_ui_language_tag``) are re-exported for callers but are not seams:
-``http_routes.ai`` reads its own bindings of them.
+call time, so a patch on ``routes.<name>`` still intercepts them.
 """
 
 from __future__ import annotations
@@ -78,21 +75,19 @@ from typing import Any
 
 from aiohttp import web
 
-from . import github_client, pipeline_routes, provider, store, watch
+from . import _host, github_client, pipeline_routes, provider, store, watch
 from ._host import is_app_enabled
-from ._host import KiroCrewConfig  # noqa: F401 -- re-exported, not a seam
-from ._host import (  # noqa: F401 -- re-exported, not a seam
-    normalize_ui_language_tag,
-    ui_language_tag,
-)
-from ._host import LoopBoundLock
-from . import _host
+from .loop_lock import LoopBoundLock
 
 # The handlers and their helpers live in ``http_routes`` (one module per
 # responsibility, see its package docstring). Every name is re-exported here: the
 # route layer's tests patch and read them as ``routes.<name>``, ``crew_routes``
 # reaches its shared gates this way, and other modules' docs cite them so.
 from .http_routes.ai import (  # noqa: F401
+    ONESHOT_ISSUE_AI,
+    ONESHOT_LABEL_RECO,
+    ONESHOT_PULL_AI,
+    ONESHOT_TAGGING,
     _AI_BODY_MAX_CHARS,
     _AI_MAX_SUGGESTIONS,
     _LANG_HINT_FIELD,
@@ -394,9 +389,9 @@ def _connected(key: provider.RepoKey) -> bool:
 def _require_enabled(handler):
     """Deny requests when Issue Radar is disabled (deny-by-default). Routes are
     registered once at gateway startup, so a default-disabled / opt-in app would
-    otherwise stay callable. ``is_app_enabled`` is a synchronous installed.json
-    read, so it runs off the event loop (same as watch.py / the dashboard
-    notifications_push handler)."""
+    otherwise stay callable. ``is_app_enabled`` (``ctx.lifecycle.is_enabled``) is a
+    synchronous read of the app's install record, so it runs off the event loop
+    (same as watch.py); a gateway that cannot say reads as disabled."""
 
     @wraps(handler)
     async def _wrapped(request: web.Request) -> web.Response:
@@ -486,10 +481,9 @@ async def _handle_connect(request: web.Request) -> web.Response:
 
     try:
         # Off-loop: on a non-github.com URL this reads the operator's
-        # ``dashboard.gitlab_hosts`` allowlist, and ``KiroCrewConfig.load()`` is
-        # synchronous file I/O + validation. Cheap per call, but it is the
-        # gateway's single event loop, and every other blocking call in this
-        # module is already threaded for the same reason.
+        # ``dashboard.gitlab_hosts`` allowlist, which is synchronous config file
+        # I/O. Cheap per call, but it is the gateway's single event loop, and every
+        # other blocking call in this module is already threaded for the same reason.
         key = await asyncio.to_thread(provider.parse_repo_url, url)
     except github_client.RepoUrlError as exc:
         return web.json_response({"error": str(exc)}, status=400)
@@ -688,15 +682,16 @@ async def _poll_can_serve_cache(
 # The built-in page read three things straight from the dashboard: the GitLab
 # allowlist (its config query), the agent roster and the model list (its shared
 # pickers). All three paths are outside an installed app's API grant, so the app
-# answers them under its own prefix.
+# answers them under its own prefix, each through a public seam.
 
 
 async def _handle_gitlab_hosts(request: web.Request) -> web.Response:
     """GET /gitlab-hosts -- the operator's ``dashboard.gitlab_hosts`` allowlist.
 
     The list the connect panel's instance picker offers, read the way ``/connect``
-    enforces it (``gitlab_client.allowed_hosts``: a config read that fails yields
-    an empty list, so no instance is offered that the server would refuse).
+    enforces it (``gitlab_client.allowed_hosts``, the backend SDK's ``gitlab_hosts``:
+    a config read that fails yields an empty list, so no instance is offered that
+    the server would refuse).
     """
     from . import gitlab_client
 
@@ -704,25 +699,22 @@ async def _handle_gitlab_hosts(request: web.Request) -> web.Response:
     return web.json_response({"gitlab_hosts": sorted(hosts)})
 
 
-async def _proxy_dashboard_read(request: web.Request, surface: str) -> web.StreamResponse:
-    handler = _host.dashboard_handler(surface)
-    if handler is None:
-        return web.json_response(
-            {"error": f"this Kiro Crew gateway does not serve its {surface} list to apps",
-             "code": "host_unavailable"},
-            status=503,
-        )
-    return await handler(request)
-
-
 async def _handle_models(request: web.Request) -> web.StreamResponse:
-    """GET /models -- the model list the dashboard's own pickers show (``/api/models``)."""
-    return await _proxy_dashboard_read(request, "models")
+    """GET /models -- the model list the dashboard's own pickers show (``ctx.model_list``).
+
+    The gateway's own ``GET /api/models`` answer to this request, its access rules
+    unchanged; a gateway without the seam answers a coded 503.
+    """
+    return await _host.model_list(request)
 
 
 async def _handle_agents(request: web.Request) -> web.StreamResponse:
-    """GET /agents -- the agent catalog the dashboard's pickers show (``/api/agents/catalog``)."""
-    return await _proxy_dashboard_read(request, "agents")
+    """GET /agents -- the agent catalog the dashboard's pickers show (``ctx.agent_roster``).
+
+    The gateway's own ``GET /api/agents/catalog`` answer to this request; a gateway
+    without the seam answers a coded 503.
+    """
+    return await _host.agent_roster(request)
 
 
 # ── write-permission gate (label + state edits) ─────────────────────────────
@@ -881,8 +873,8 @@ def _register_on(app: Any) -> None:
     # Background new-issue watcher: a single in-process asyncio loop (NOT a cron
     # job) that polls opted-in repos every ~60s and pushes a KiroCrew
     # notification when a new issue is opened. The collector keeps these
-    # callbacks; the app's ``on_startup`` / ``on_shutdown`` hooks run them
-    # (``app_hooks.py``). Guarded so a failure can never break registration.
+    # callbacks; the app's ``on_startup`` / ``on_shutdown`` hooks run them, with no
+    # argument (``app_hooks.py``). Guarded so a failure can never break registration.
     try:
         app.on_startup.append(watch.start_watcher)
         app.on_cleanup.append(watch.stop_watcher)
@@ -935,7 +927,7 @@ class _RouteCollector:
 
     It never reaches the gateway's application: routes become records, and the
     ``on_startup`` / ``on_cleanup`` callbacks are kept for the app's own
-    lifecycle hooks, which call them with ``ctx.http_app``.
+    lifecycle hooks, which await each with no argument.
     """
 
     def __init__(self) -> None:
@@ -954,9 +946,9 @@ _lifecycle: dict[str, list[Any]] = {"startup": [], "cleanup": []}
 def register_routes(ctx: Any) -> list[_host.Route]:
     """The ``backend.hooks.routes`` hook: bind *ctx* and return the route records.
 
-    Reports through ``ctx.health`` what this gateway lacks: an App Kit level
-    below 1, and any host service an operation will be refused without
-    (``_host.capability_issues``). Registering never touches the filesystem.
+    Reports through ``ctx.health`` what this gateway lacks: an App Kit level below
+    the one this app requires, and any public seam an operation will be refused
+    without (``_host.capability_issues``). Registering never touches the filesystem.
     """
     _host.bind(ctx)
     collector = _RouteCollector()
@@ -966,11 +958,6 @@ def register_routes(ctx: Any) -> list[_host.Route]:
     health = getattr(ctx, "health", None)
     mark = getattr(health, "mark_degraded", None)
     if callable(mark):
-        if _host.sdk_level(ctx) < _host.REQUIRED_SDK_LEVEL:
-            mark(
-                "this Kiro Crew gateway predates App Kit level 1: owner-only routes "
-                "refuse every caller"
-            )
         for issue in _host.capability_issues():
             mark(issue)
     return collector.routes

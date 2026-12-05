@@ -15,25 +15,18 @@ Every test patches the ``gh`` layer or scopes the store to ``tmp_path``.
 
 import asyncio
 import json
-import os
-import shutil
-import tempfile
 import time
 import unittest
-from pathlib import Path
 from unittest import mock
 
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import make_mocked_request
-from off_loop_helpers import off_loop
 
 from backend import crew_runtime as cr
-from backend import crew_store as cs
 from backend import github_client as gh
 from backend import gitlab_queries as glq
 from backend import provider, routes, store
-from kiro_crew.crew_log import projection as crew_log_projection
 
 OWNER, REPO = "o", "r"
 
@@ -42,9 +35,11 @@ OWNER, REPO = "o", "r"
 
 
 class DepsCacheStoreTest(unittest.TestCase):
-    def setUp(self):
-        self.root = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.root, True)
+    @pytest.fixture(autouse=True)
+    def _per_test_root(self, tmp_path):
+        # The store mkdirs its root on read, so pytest owns the directory, not the test.
+        self.root = tmp_path / "radar-root"
+        self.root.mkdir()
 
     def test_round_trips(self):
         edges = [{"blocked": 10, "blocker": 5, "source": "native"}]
@@ -148,9 +143,11 @@ class DepsCacheCompareAndSetTest(unittest.TestCase):
     NEW = [{"blocked": 2, "blocker": 1, "source": "native"}]
     OLD = [{"blocked": 4, "blocker": 3, "source": "native"}]
 
-    def setUp(self):
-        self.root = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.root, True)
+    @pytest.fixture(autouse=True)
+    def _per_test_root(self, tmp_path):
+        # The store mkdirs its root on read, so pytest owns the directory, not the test.
+        self.root = tmp_path / "radar-root"
+        self.root.mkdir()
 
     def test_an_older_write_is_refused_and_the_stored_graph_unchanged(self):
         now = time.time()
@@ -1313,219 +1310,6 @@ class FingerprintOpenBlockersTest(unittest.TestCase):
         self.assertIsNone(fp["open_blockers"])
 
 
-class _FakeSlot:
-    """Stand-in for a chat slot; records prompts, never runs a real turn."""
-
-    def __init__(self, key="crew-x", agent="", model="", workspace=""):
-        self.key = key
-        self.title = ""
-        self._titled = False
-        self._trust = False
-        self._trust_scope = ""
-        self.agent = agent
-        self.model = model
-        self.workspace = workspace
-        self.messages: list = []
-        self.running = False
-
-    def append(self, role, content, cls="", **kw):
-        self.messages.append({"role": role, "content": content, "cls": cls})
-
-    def enqueue_or_run_prompt(self, prompt, run_chat_coro, state):
-        return True
-
-
-class _FakeState:
-    """Minimal DashboardState — just the calls the sweep/watchdog reach."""
-
-    def __init__(self):
-        self.slots: dict[str, _FakeSlot] = {}
-        self.created: list = []
-        self.pushes = 0
-        self.capped: list = []
-
-    def get_slot(self, key):
-        return self.slots.get(key)
-
-    async def run_background_turn(self, slot, coro):
-        self.capped.append(str(getattr(slot, "key", "")))
-        return await coro
-
-    def get_or_create_slot(self, name="", agent="", workspace="default", model="", app="", **kw):
-        self.created.append(name)
-        slot = self.slots.get(name)
-        if slot is None:
-            slot = _FakeSlot(name, agent=agent, model=model, workspace=workspace)
-            self.slots[name] = slot
-        return slot
-
-    def push_slots_update(self):
-        self.pushes += 1
-
-    def push_slot_title(self, key, title):
-        self.pushes += 1
-
-
-class SweepDepUnblockTest(unittest.IsolatedAsyncioTestCase):
-    """End-to-end through ``sweep_repo``: the last blocker closing wakes the crew
-    exactly once, and a still-open blocker does not."""
-
-    @pytest.fixture(autouse=True)
-    def _per_test_dirs(self, tmp_path):
-        """Hand ``setUp`` pytest's per-test directory for the radar store root.
-
-        Background writers (the crew-log fold, the store's ``mkdir`` on read) can
-        re-create a self-removed directory after cleanup; pytest owns ``tmp_path``.
-        """
-        self._tmp_path = tmp_path
-
-    def setUp(self):
-        self.root = self._tmp_path / "radar-root"
-        self.root.mkdir()
-        self.key = provider.key_from_parts(OWNER, REPO)
-        # A crew's ledger is the fold of its own crew log, so seeding a work item
-        # records into the unit its slot runs on, as the write route does.
-        from kiro_crew.crew_log import emit as crew_log_emit
-
-        # The crew log lands in the rootdir conftest's per-test KIROCREW_HOME pin, not
-        # in a home of this test's own. The eager fold worker resolves the home when it
-        # folds, and the conftest stops that worker before its pin lifts.
-        env = mock.patch.dict(os.environ, {"KIROCREW_CREW_LOG": "1"})
-        env.start()
-        self.addCleanup(env.stop)
-        crew_log_emit.reset_caches()
-        crew_log_projection.forget_slot_folds()
-        self.addCleanup(crew_log_projection.forget_slot_folds)
-        self.addCleanup(crew_log_emit.reset_caches)
-        self.addCleanup(crew_log_emit.drain_for_shutdown, 2.0)
-
-    def _seed_item(self, crew_id: str, number: int, phase: str) -> None:
-        from kiro_crew.crew_log.schema import KIND_SESSION
-        from kiro_crew.crew_log.store import CrewLog
-
-        sid = f"acp-{crew_id}"
-        CrewLog.create(
-            KIND_SESSION, sid, owner="owner", agent="kirocrew", slot=cs.slot_key_for(crew_id)
-        )
-        # Off the event loop, as production makes it (``off_loop`` says why).
-        off_loop(
-            cs.commit_work_progress,
-            OWNER,
-            REPO,
-            crew_id,
-            number,
-            {"phase": phase},
-            "claim",
-            "seeded",
-            root=self.root,
-            session_id=sid,
-        )
-
-    def _client(self):
-        client = mock.Mock()
-        client.get_issue_detail.return_value = {"comments": 0, "state": "open"}
-        client.enrich_pulls_by_number.return_value = []
-        return client
-
-    async def _sweep(self, client):
-        app = {"state": _FakeState()}
-        with (
-            mock.patch.object(provider, "client_for", return_value=client),
-            mock.patch.object(cr.provider, "client_for", return_value=client),
-            mock.patch.object(cr, "wake_crew", new=mock.AsyncMock(return_value=True)) as wake,
-        ):
-            woken = await cr.sweep_repo(app, self.key, self.root)
-        return woken, wake
-
-    def _write_graph(self, blocker_state):
-        store.write_deps_cache(
-            OWNER,
-            REPO,
-            [{"blocked": 2201, "blocker": 5, "source": "native"}],
-            {"5": {"kind": "issue", "state": blocker_state, "title": "blocker"}},
-            root=self.root,
-            fetched_at=time.time(),
-        )
-
-    async def test_fires_once_when_the_last_blocker_closes(self):
-        crew = cs.create_crew(OWNER, REPO, {"name": "Andromeda", "unattended": True}, self.root)
-        self._seed_item(crew["id"], 2201, "awaiting-reply")
-
-        # Seed: the blocker is still open.
-        self._write_graph("open")
-        client = self._client()
-        woken, wake = await self._sweep(client)
-        self.assertEqual(woken, {})  # first observation seeds, no wake
-        wake.assert_not_awaited()
-
-        # Make the item due again, then close the blocker.
-        stored = cr.read_signals(OWNER, REPO, self.root)
-        stored[f"{crew['id']}:2201"]["checked_at"] = 0
-        cr.write_signals(OWNER, REPO, stored, self.root)
-        self._write_graph("closed")
-
-        woken, wake = await self._sweep(client)
-        self.assertEqual(woken, {crew["id"]: [cr.SIG_DEP_UNBLOCKED]})
-        wake.assert_awaited_once()
-
-        # A THIRD sweep with the blocker still closed must NOT re-fire.
-        stored = cr.read_signals(OWNER, REPO, self.root)
-        stored[f"{crew['id']}:2201"]["checked_at"] = 0
-        cr.write_signals(OWNER, REPO, stored, self.root)
-        woken, wake2 = await self._sweep(client)
-        self.assertEqual(woken, {})
-        wake2.assert_not_awaited()
-
-    async def test_does_not_fire_while_a_blocker_remains_open(self):
-        crew = cs.create_crew(OWNER, REPO, {"name": "Andromeda", "unattended": True}, self.root)
-        self._seed_item(crew["id"], 2201, "awaiting-reply")
-        # Two blockers; only one closes.
-        store.write_deps_cache(
-            OWNER,
-            REPO,
-            [
-                {"blocked": 2201, "blocker": 5, "source": "native"},
-                {"blocked": 2201, "blocker": 6, "source": "native"},
-            ],
-            {
-                "5": {"kind": "issue", "state": "open", "title": ""},
-                "6": {"kind": "issue", "state": "open", "title": ""},
-            },
-            root=self.root,
-            fetched_at=time.time(),
-        )
-        client = self._client()
-        await self._sweep(client)
-        stored = cr.read_signals(OWNER, REPO, self.root)
-        stored[f"{crew['id']}:2201"]["checked_at"] = 0
-        cr.write_signals(OWNER, REPO, stored, self.root)
-
-        store.write_deps_cache(
-            OWNER,
-            REPO,
-            [
-                {"blocked": 2201, "blocker": 5, "source": "native"},
-                {"blocked": 2201, "blocker": 6, "source": "native"},
-            ],
-            {
-                "5": {"kind": "issue", "state": "closed", "title": ""},
-                "6": {"kind": "issue", "state": "open", "title": ""},
-            },
-            root=self.root,
-            fetched_at=time.time() + 1,
-        )
-        woken, wake = await self._sweep(client)
-        self.assertEqual(woken, {})
-        wake.assert_not_awaited()
-
-
-if __name__ == "__main__":
-    unittest.main()
-
-
-# ── /deps cold-cache + sweep deps refresh ────────────────────────────────────
-
-
 class DepsColdCacheTest(unittest.TestCase):
     """An issues-cache MISS resolves through the authoritative loader instead of
     persisting a wrong-empty graph (the unknown-vs-empty distinction)."""
@@ -1735,9 +1519,11 @@ class SlowRebuildInterleaveTest(unittest.TestCase):
     sweep's write completes LAST. Driven by controlled captured timestamps
     against the real store — no sleeps."""
 
-    def setUp(self):
-        self.root = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.root, True)
+    @pytest.fixture(autouse=True)
+    def _per_test_root(self, tmp_path):
+        # The store mkdirs its root on read, so pytest owns the directory, not the test.
+        self.root = tmp_path / "radar-root"
+        self.root.mkdir()
 
     def test_a_slow_rebuild_cannot_overwrite_a_newer_graph(self):
         # Older graph: #11 still reads as blocking. Newer graph: it was

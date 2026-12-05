@@ -85,7 +85,7 @@ class Router:
 @pytest.fixture(autouse=True)
 def _isolate(_floor_monkeypatch, tmp_path):
     _floor_monkeypatch.setenv("KIROCREW_HOME", str(tmp_path / "home"))
-    _floor_monkeypatch.setattr(gl, "sel", lambda: SimpleNamespace(log_api_access=lambda **kw: None))
+    _floor_monkeypatch.setattr(gl, "_audit", lambda *a, **kw: None)
     _floor_monkeypatch.setattr(gl, "allowed_hosts", lambda: frozenset({"gitlab.acme.example"}))
     _floor_monkeypatch.setattr(store, "app_data_dir", lambda _name: tmp_path / "data")
 

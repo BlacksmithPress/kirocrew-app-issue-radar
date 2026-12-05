@@ -5,16 +5,14 @@ Four things live here, in this module and the ``crew_runtime_*`` owners it serve
 from:
 
 1. **Session launch/attach** (:func:`ensure_crew_session`, :func:`launch_crew`).
-   A crew is an app-owned dashboard slot keyed ``crew-<id>``, which is the only
-   worker shape without a wall-clock ceiling shorter than one issue's lifecycle.
-   ``auto_research``'s campaign worker is the working precedent for the session
-   shape, including the parts that look redundant: the explicit title with
-   ``_titled = True`` (the loop's messages never trigger the auto-titler), and
-   re-deriving the crew's auto-approve grant from the watchdog every cycle because
-   the grant is in-memory only and a gateway restart drops it. The grant itself
-   follows the TASK RUNNER instead: a scoped, expiring, SEL-audited grant held
-   through the App Kit's worker auto-approve seam (:func:`autoapprove_scope`), never
-   the unbounded ``slot._trust`` flag a human clicks.
+   A crew is one of this app's own dashboard chat slots (``ctx.chat_slots``), keyed
+   ``issue-radar-<id>``, or ``crew-<id>`` for a crew the built-in created, which
+   keeps its key. It is titled once (``set_title``, so the loop's messages never
+   trigger the auto-titler), and the crew's auto-approve grant is re-derived from
+   the watchdog every cycle because the grant is in-memory only and a gateway
+   restart drops it. The grant follows the TASK RUNNER: a scoped, expiring,
+   SEL-audited grant held through the App Kit's worker auto-approve seam
+   (:func:`autoapprove_scope`), never the unbounded trust a human clicks.
 
 2. **Brief injection by presence check** (:func:`brief_is_present`). Not a
    schedule, not a turn counter — one rule that covers session start,
@@ -801,7 +799,7 @@ async def detect_human_answers(
     owner, repo = key.owner, key.repo
     settings = await asyncio.to_thread(partial(crew_store.read_settings, owner, repo, scope))
     label = str(settings.get("needs_human_label") or "").strip()
-    skips = await asyncio.to_thread(partial(crew_store.read_skips, owner, repo, scope))
+    skips = await crew_store.read_skips(owner, repo, scope, state=state)
     candidates = {
         k: row for k, row in skips.items() if row.get("scope") in crew_store.ANSWERABLE_SKIP_SCOPES
     }
@@ -1139,8 +1137,8 @@ async def detect_new_work(
     held: dict[str, tuple[set[int], set[int]]] = {}
     for crew in live:
         cid = str(crew.get("id"))
-        items = await asyncio.to_thread(
-            partial(crew_store.list_work_items, owner, repo, cid, scope)
+        items = await crew_store.list_work_items(
+            owner, repo, cid, scope, state=state, slot_key=crew_store.crew_slot_key(crew)
         )
         live_items = [it for it in items if it.get("phase") not in crew_store.TERMINAL_PHASES]
         for into, group in ((owned, items), (held, live_items)):
@@ -1162,7 +1160,7 @@ async def detect_new_work(
     if issues is not None and new_work_on:
         needs_human = str(settings.get("needs_human_label") or "").strip().casefold()
         blocked = {_prompt.CLAIM_LABEL.casefold()} | ({needs_human} if needs_human else set())
-        skips = await asyncio.to_thread(partial(crew_store.read_skips, owner, repo, scope))
+        skips = await crew_store.read_skips(owner, repo, scope, state=state)
         skipped = {int(k) for k in skips if str(k).isdigit()}
         for crew in live:
             cid = str(crew.get("id"))
@@ -1475,8 +1473,13 @@ def _is_due(item: dict[str, Any], stored: dict[str, Any] | None, now: float) -> 
     return (now - float(last)) >= interval
 
 
-async def sweep_repo(app: Any, key: provider.RepoKey, root: Path | None = None) -> dict[str, Any]:
+async def sweep_repo(
+    state: Any, key: provider.RepoKey, root: Path | None = None
+) -> dict[str, Any]:
     """One zero-LLM pass over every crew's open work items in ``key``'s repo.
+
+    *state* is the dashboard handle ``ctx.chat_slots`` takes (``_host.dashboard_state``),
+    or ``None`` when the gateway offers none: then no crew is supervised or woken.
 
     Returns ``{crew_id: [signal, ...]}`` for the crews that were woken (the return
     value is what the tests assert on; the loop ignores it).
@@ -1495,7 +1498,6 @@ async def sweep_repo(app: Any, key: provider.RepoKey, root: Path | None = None) 
     crews = await asyncio.to_thread(partial(crew_store.list_crews, key.owner, key.repo, scope))
     if not crews:
         return {}
-    state = app.get("state") if hasattr(app, "get") else None
     if state is not None:
         # Runs BEFORE the signal pass and over ALL crews, not just the ones with a
         # due item: re-establishing trust and re-arming a lost loop is exactly what
@@ -1544,15 +1546,14 @@ async def sweep_repo(app: Any, key: provider.RepoKey, root: Path | None = None) 
     due: list[tuple[dict[str, Any], dict[str, Any]]] = []
     open_keys: set[str] = set()
     for crew in live:
-        items = await asyncio.to_thread(
-            partial(
-                crew_store.list_work_items,
-                key.owner,
-                key.repo,
-                str(crew.get("id")),
-                scope,
-                open_only=True,
-            )
+        items = await crew_store.list_work_items(
+            key.owner,
+            key.repo,
+            str(crew.get("id")),
+            scope,
+            open_only=True,
+            state=state,
+            slot_key=crew_store.crew_slot_key(crew),
         )
         for item in items:
             ikey = _item_key(str(crew.get("id")), item.get("number"))
@@ -1771,17 +1772,17 @@ __all__ = sorted(n for n in set(globals()) | set(_EXPORTS) if not n.startswith("
 
 if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and IDEs
     from .crew_runtime_prompt import (  # noqa: F401
-        _BRIEF_PATH,
         BRIEF_SENTINEL,
         CLAIM_LABEL,
+        _BRIEF_PATH,
         _assemble_turn_prompt,
         _brief_cache,
         _merge_rule,
+        _transcript_rows,
         brief_is_present,
         brief_text,
         build_snapshot,
         compose_nudge,
-        compose_turn_prompt,
         compose_turn_prompt_async,
         may_arm_auto_merge,
         never_block,
@@ -1789,27 +1790,26 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         writable_labels,
     )
     from .crew_runtime_session import (  # noqa: F401
-        _ADMISSION_HOOK,
-        _GRANTS,
-        _HAS_SECURITY,
         APP_NAME,
         DEFAULT_IDLE_SECS,
         GRANT_SOURCE,
-        NO_PERMIT_CARD,
         TRUST_TTL_SECS,
+        _ADMISSION_HOOK,
+        _GRANTS,
+        _TurnAdmission,
         _apply_turn_model,
-        _autonudge_instance,
-        _call_if_present,
-        _capped_run_chat,
         _current_crew,
         _grant_name,
         _hold_grant,
         _record_model_hold,
         _rehydrate,
+        _set_title,
         _slot_key,
         _slot_title,
         _tell_admission,
+        _titled,
         _turn_model_items,
+        arm_crew_loop,
         autoapprove_scope,
         dispatch_crew_turn,
         ensure_crew_session,
@@ -1820,12 +1820,12 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         sync_trust,
     )
     from .crew_runtime_supervision import (  # noqa: F401
-        _CREW_SLOT_PREFIX,
-        _STAND_DOWN_REASONS,
         DISMISSED_PAUSE_REASON,
         STOOD_DOWN_PAUSE_REASON,
+        _STAND_DOWN_REASON_NAMES,
         _crew_for_slot_key,
         _disabling,
+        _drop_brief_from_loop,
         _is_crew_slot_key,
         _lookup_scopes,
         _note_revocation,
@@ -1835,12 +1835,14 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         _reconcile_trust,
         _retire_stood_down_loop,
         _revoke_generation,
+        _revoke_trust,
+        _stand_down_reasons,
         _stood_down,
         _trust_inputs,
         _wake_crew_body,
-        install_app_disable_hook,
         install_slot_close_hook,
         on_app_disabled,
+        on_app_shutdown,
         refresh_crew_loop_message,
         revoke_crew_execution,
         revoke_crew_grants,
@@ -1848,12 +1850,8 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
     )
 
 if TYPE_CHECKING:  # names it serves from outside the owner family, from their homes
-    from ._host import teardown  # noqa: F401
-    from . import crew_model  # noqa: F401
-    from ._host import register_slot_close_hook, register_slot_close_undo_hook  # noqa: F401
-    from ._host import CONSECUTIVE_FAILURE_REASON, SESSION_START_FAILURE_REASON  # noqa: F401
-    from ._host import rehydrate_slot_from_history_async  # noqa: F401
-    from ._host import _run_chat  # noqa: F401
-    from ._host import slot_history_key  # noqa: F401
     from ._host import worker_grants  # noqa: F401
-    from ._host import redact_credentials, redact_exfiltration_urls  # noqa: F401
+    from . import (  # noqa: F401
+        crew_model,
+        crew_slots,
+    )

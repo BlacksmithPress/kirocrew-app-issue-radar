@@ -7,12 +7,18 @@ lifecycle dispatcher calls ``on_startup(ctx)`` and ``on_shutdown(ctx)``.
 prefix, so a test request uses the URL a dashboard request uses and
 ``ctx.http_app`` is that application, as the gateway's is.
 
-:func:`make_ctx` builds the context at App Kit level 1 with the host's real
-``ScrubSDK``, ``AuditSDK`` and worker auto-approve seam (``auto_approve``) and an
-owner gate that is the host's own
-(Kiro Crew is a pinned test dependency). Its ``data_dir`` follows the data home
-the way the built-in's ``app_data_dir`` did: resolved when read, so a test that
-moves ``KIROCREW_HOME`` moves the app's data with it.
+:func:`make_ctx` builds the context at the pinned host's App Kit level with the
+host's real seams, each built the way ``build_app_context`` builds it from this
+app's manifest (Kiro Crew is a pinned test dependency): ``ScrubSDK``, ``AuditSDK``,
+the worker auto-approve seam (``auto_approve``), the lifecycle seam, the chat slot
+seam (``chat_slots``, over the dashboard state of ``http_app`` once :func:`mount`
+sets it), the gateway-run ``gh`` (``github_cli``) and an owner gate that is the
+host's own. ``ctx.turns``, ``model_list``, ``agent_roster``, ``app_token`` and
+``gateway_origin`` need a running gateway, so a test that reaches them passes its
+own stand-in; without one they are absent and the operation is refused, as on a
+gateway that does not offer them. Its ``data_dir`` and ``data_home`` follow the
+data home the way the gateway's do: resolved when read, so a test that moves
+``KIROCREW_HOME`` moves the app's data with it.
 """
 
 from __future__ import annotations
@@ -45,14 +51,19 @@ class FakeCtx:
 
     name = APP_NAME
 
-    def __init__(self, *, data_dir: Path | None = None, sdk_level: int = 1, **seams: Any) -> None:
+    def __init__(
+        self, *, data_dir: Path | None = None, sdk_level: int | None = None, **seams: Any
+    ) -> None:
+        from kiro_crew.apps.app_sdk_level import APP_SDK_LEVEL
         from kiro_crew.apps.audit_sdk import AuditSDK
         from kiro_crew.apps.scrub_sdk import ScrubSDK
 
         self._data_dir = data_dir
-        self.sdk_level = sdk_level
+        self.sdk_level = APP_SDK_LEVEL if sdk_level is None else sdk_level
         self.scrub = seams.pop("scrub", ScrubSDK())
-        self.audit = seams.pop("audit", AuditSDK(APP_NAME))
+        # ``build_app_context`` names the app itself, which is what lets
+        # ``record_or_raise`` write the fail-closed row the glab/az spawns need.
+        self.audit = seams.pop("audit", AuditSDK(APP_NAME, named_by_gateway=True))
         self.http_app = seams.pop("http_app", None)
         self.health = seams.pop("health", FakeHealth())
         self.logger = seams.pop("logger", None)
@@ -60,6 +71,13 @@ class FakeCtx:
         # context carries the host's seam; a test modelling an older gateway, or an
         # owner who has not approved the permission, passes ``auto_approve=None``.
         self.auto_approve = seams.pop("auto_approve", _host_worker_grants())
+        self.lifecycle = seams.pop("lifecycle", _host_lifecycle())
+        # ``permissions.chatSlots``: the host's seam, which reads the dashboard state
+        # it is handed (``request.app["state"]``, or ``http_app["state"]``).
+        self.chat_slots = seams.pop("chat_slots", _host_chat_slots())
+        # ``permissions.githubCli``: the host's seam. It runs the real ``gh``, so a
+        # test that reaches GitHub replaces it with a recording stand-in.
+        self.github_cli = seams.pop("github_cli", _host_github_cli())
         owner_gate = seams.pop("require_owner", _host_owner_gate)
         if owner_gate is not None:
             self.require_owner = owner_gate
@@ -78,6 +96,33 @@ class FakeCtx:
     def data_dir(self, value: Path) -> None:
         self._data_dir = value
 
+    @property
+    def data_home(self) -> Path:
+        from kiro_crew.config.paths import data_home
+
+        return data_home()
+
+
+def _host_lifecycle() -> Any:
+    """``ctx.lifecycle``: the host's ``AppLifecycleSDK`` for this app."""
+    from kiro_crew.apps.lifecycle_sdk import AppLifecycleSDK
+
+    return AppLifecycleSDK(APP_NAME)
+
+
+def _host_chat_slots() -> Any:
+    """``ctx.chat_slots``: the host's ``ChatSlotSDK`` for this app."""
+    from kiro_crew.apps.chat_slot_sdk import ChatSlotSDK
+
+    return ChatSlotSDK(APP_NAME)
+
+
+def _host_github_cli() -> Any:
+    """``ctx.github_cli``: the host's ``GithubCliSDK`` for this app."""
+    from kiro_crew.apps.github_cli_sdk import GithubCliSDK
+
+    return GithubCliSDK(APP_NAME)
+
 
 def _host_worker_grants() -> Any:
     """``ctx.auto_approve``: the host's ``WorkerAutoApprove`` for this app."""
@@ -95,8 +140,8 @@ async def _host_owner_gate(request: Any, operation: str) -> Any | None:
 
 
 def make_ctx(home: Path | None = None, **overrides: Any) -> FakeCtx:
-    """A level-1 context. *home* is accepted for symmetry and ignored: ``data_dir``
-    follows ``KIROCREW_HOME`` unless an override pins it."""
+    """A context at the pinned host's level. *home* is accepted for symmetry and
+    ignored: ``data_dir`` follows ``KIROCREW_HOME`` unless an override pins it."""
     return FakeCtx(**overrides)
 
 

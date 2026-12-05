@@ -55,31 +55,14 @@ GH_TIMEOUT_SEC = 20.0
 GH_PAGINATE_TIMEOUT_SEC = 120.0
 
 
-# ── gh spawn hardening ───────────────────────────────────────────────────────
+# ── the gh chokepoint ───────────────────────────────────────────────────────
 #
-# These gh calls are benign-allowlisted in the repo's spawn audit: gh needs the
-# host's OWN authenticated session and cannot be sandbox-routed (the sandbox
-# would hide ~/.config/gh + the keychain, breaking auth). As defense-in-depth
-# WITHIN that classification, every spawn goes through ``_gh_run``, which
-# (1) resolves a validated ``gh`` (never a shim on the agent-writable
-# front of PATH) and (2) hands the child a MINIMAL environment — PATH/HOME/XDG
-# plus gh's own auth/network vars — instead of the gateway's full env, so
-# unrelated secrets (AWS/Slack/SSH) can never leak to a substituted or
-# compromised gh.
-
-_GH_OVERRIDE_ENV = github_transport.GH_OVERRIDE_ENV
-
-
-def _gh_bin() -> str:
-    """Absolute path to an acceptable ``gh``, resolved and cached by the shared
-    runner (``github_runner.resolve_gh``): the well-known install dirs first,
-    then the ambient ``PATH``, accepting the user's own install (Homebrew
-    included) while refusing a binary owned by another user, a world-writable
-    one, or one inside the agent-writable project/workspace tree. Set
-    ``KIROCREW_ISSUE_RADAR_GH`` to an absolute path to override (still
-    validated), or ``KIROCREW_PROVIDER_BIN_STRICT=1`` to require a root-owned
-    ``gh``. Raises :class:`GhSetupError` if no acceptable executable is found."""
-    return github_transport.resolve_binary(override_env=_GH_OVERRIDE_ENV)
+# Every gh call runs in the gateway, through ``ctx.github_cli`` (see
+# ``github_transport``): the gateway picks its own trusted ``gh``, hands it a
+# minimal environment and the person's login, holds the argv to the catalog
+# commands this app declares, and never gives the app the token. There is no
+# binary for this app to resolve, so the built-in's ``KIROCREW_ISSUE_RADAR_GH``
+# override has nothing to override; the gateway's own ``KIROCREW_GH_BIN`` applies.
 
 
 def _stderr_tail(proc: subprocess.CompletedProcess) -> str:
@@ -95,18 +78,12 @@ def _stderr_tail(proc: subprocess.CompletedProcess) -> str:
 def _gh_run(
     argv: list[str], *, timeout: float, input_text: str | None = None
 ) -> subprocess.CompletedProcess:
-    """Single Issue Radar chokepoint for every ``gh`` call — delegates to the
-    shared hardened runner (``github_runner.run_gh``): validated gh as
-    argv[0], minimal env, bounded timeout, and an SEL tool-invocation event on
-    success, failure, and timeout. This wrapper keeps Issue Radar's error
-    taxonomy (GhSetupError/GhCliError) so routes and the connect dialog are
-    untouched."""
-    return github_transport.run(
-        argv,
-        timeout=timeout,
-        input_text=input_text,
-        gh_bin=_gh_bin,
-    )
+    """Single Issue Radar chokepoint for every ``gh`` call: the gateway runs it
+    (``ctx.github_cli``, through ``github_transport.run``) with the argv matched to
+    a declared command, a bounded timeout and an audit row per call. This wrapper
+    keeps Issue Radar's error taxonomy (GhSetupError/GhCliError) so routes and the
+    connect dialog are untouched."""
+    return github_transport.run(argv, timeout=timeout, input_text=input_text)
 
 
 def _run_gh_api(

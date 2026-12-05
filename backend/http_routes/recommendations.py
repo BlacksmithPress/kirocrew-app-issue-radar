@@ -17,7 +17,13 @@ from aiohttp import web
 
 from .. import provider, store
 
-from .ai import _LANG_HINT_FIELD, _language_directive, _resolve_ui_language
+from ..llm_json import parse_llm_json
+from .ai import (
+    _LANG_HINT_FIELD,
+    ONESHOT_LABEL_RECO,
+    _language_directive,
+    _resolve_ui_language,
+)
 
 logger = logging.getLogger("kirocrew.app.issue-radar")
 
@@ -207,8 +213,8 @@ async def _compute_label_recommendations(
     """One-shot, tool-less, ephemeral-session model call proposing NEW labels.
 
     Runs through the same :func:`_run_oneshot_model` as :func:`_compute_issue_ai`
-    (``kirocrew-lite``, ``REJECT_ALL``, release + destroy), so the start priority
-    read from who asked lives in one place. Output is validated: names that
+    (``ctx.turns.run_oneshot``, on behalf of the request), so who the turn is
+    charged to and its start priority are decided in one place. Output is validated: names that
     already exist are dropped (so every proposal is genuinely new), ``category``
     is constrained to the known set,
     ``color`` is validated to 6-hex (else a per-category default), text fields are
@@ -220,17 +226,13 @@ async def _compute_label_recommendations(
     prose surfaces already do) because it also has to stamp the cache with the
     same tag, and two independent reads could disagree if the language moved
     between them."""
-    from .._host import parse_llm_json
     from .._host import redact
 
     prompt = _build_reco_prompt(owner, repo, existing_labels, issues, ui_language=ui_language)
 
-    import uuid
-
     from .. import routes  # circular import: backend.routes imports this module
 
-    key = f"issue-radar-reco:{owner}/{repo}:{uuid.uuid4().hex}"
-    text = await routes._run_oneshot_model(request, key, prompt)
+    text = await routes._run_oneshot_model(request, ONESHOT_LABEL_RECO, prompt)
 
     data = parse_llm_json(text) or {}
     existing_lc = {str(lab.get("name", "")).strip().lower() for lab in existing_labels}

@@ -1,33 +1,25 @@
 """Carrying a crew's pre-projection files into its crew log, once.
 
 The markers the carry leaves, the legacy work-item and skip readers with the clamps
-that make each row fit one entry, the preview a read folds in before the
-carry has run, and the carry itself. Callers reach every name here through
+that make each row fit one entry, the preview a read folds in before the carry has
+run, and the carry itself, which appends through ``ctx.chat_slots.append_log_entry``
+like every other ledger write. Callers reach every name here through
 :mod:`backend.crew_store`.
 """
 
 from __future__ import annotations
 
-import logging
+import asyncio
+import json
 import time
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from . import crew_ledger_fold as fold
 from ._host import atomic_write_module
-from ._host import data_home
-from ._host import RADAR_NUMBER_BOUNDS
-from ._host import log_exception_text
 
-from .crew_store_log import (
-    _APPEND_FLUSH_SECONDS,
-    _ENTRY_SRC,
-    LEDGER_ENTRY_TYPE,
-    CrewLedgerNotRecorded,
-    _projection,
-    _undrained,
-    _unit_last_seq,
-)
+from .crew_store_log import CrewLedgerNotRecorded, append_entry
 from .crew_store_records import (
     PHASES,
     _finite_int,
@@ -37,6 +29,7 @@ from .crew_store_records import (
     logger,
     skips_path,
 )
+from .crew_vocab import RADAR_NUMBER_BOUNDS, RADAR_TEXT_LIMIT, RADAR_TRIED_LIMIT
 
 #: Marker files the one-time carry leaves behind, so the pre-projection files are
 #: never read twice and a second crew does not re-carry the repository's passes.
@@ -54,7 +47,25 @@ _SKIPS_CARRY_BEGUN_MARKER = "skipped.json.carrying"
 #: ``RADAR_TEXT_LIMIT``, which equals the cap the record tool accepts: the carry is
 #: one-shot and marks itself finished, so a legacy value this cuts is gone from the
 #: live ledger with nothing left to re-read it from.
-_MAX_CARRIED_TEXT = 5000
+_MAX_CARRIED_TEXT = RADAR_TEXT_LIMIT
+
+#: The most bytes of entry data the carry builds one entry with. The crew log's line
+#: is 64 KiB (``MAX_ENTRY_BYTES``) and carries the type, the signature and the
+#: envelope beside the data, so the data keeps a margin under it. The seam is still
+#: the judge: an append it refuses as too large leaves the carry unfinished.
+_ENTRY_DATA_BYTES = 63 * 1024
+
+
+def _entry_fits(data: Mapping[str, Any]) -> bool:
+    """Whether *data* would fit one crew log entry, measured as the store encodes it.
+
+    ASCII-escaped, so a character that serializes to six bytes is counted as six.
+    """
+    try:
+        text = json.dumps(dict(data), ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+    except (TypeError, ValueError):
+        return False
+    return len(text) <= _ENTRY_DATA_BYTES
 
 
 # ── carrying the pre-projection files forward ───────────────────────────────
@@ -73,13 +84,13 @@ def _legacy_text(value: Any, limit: int = _MAX_CARRIED_TEXT) -> str:
 def _legacy_ci_state(value: dict[str, Any]) -> dict[str, Any]:
     """The members of a legacy ``ci_state`` the record tool would have accepted.
 
-    The fold's own bounder (:func:`projection.radar_ci_state`): only the kept keys,
+    The fold's own bounder (:func:`crew_ledger_fold.radar_ci_state`): only the kept keys,
     each with the tool's type and ceiling, anything else dropped -- one oversized
     value is what could make a row unfit for an entry. Legacy files were written by
     ``json.dumps``, so a counter can only be an int or a float here; a float is not
     a counter and is dropped like any other wrong shape.
     """
-    return _projection().radar_ci_state(value)
+    return fold.radar_ci_state(value)
 
 
 #: Free-text members of a carried entry, clamped together when the row must shrink.
@@ -205,7 +216,7 @@ def _legacy_item_entries(
                 # Not a row the fold would have kept either -- it drops a ``tried``
                 # without a non-blank ``approach``. Counted so the event says so.
                 dropped += 1
-    tried_limit = _projection().RADAR_TRIED_LIMIT
+    tried_limit = RADAR_TRIED_LIMIT
     if len(rows) > tried_limit:
         # The fold keeps an item's newest ``tried_limit`` approaches, so rows past
         # that ceiling would be evicted by the very read that folded them. Left out
@@ -415,81 +426,45 @@ def _legacy_carry_rows(
 
 
 def _legacy_preview(
-    owner: str, repo: str, crew_id: str, root: Path | None, base: Any
+    owner: str, repo: str, crew_id: str, root: Path | None, base: dict[str, Any]
 ) -> dict[str, Any] | None:
     """The record *crew_id*'s pending carry WOULD fold to, or ``None`` for no carry.
 
     The read half of the upgrade carry. A carry appends, so it can only run from a
-    write: it needs a crew log to append into, it takes the crew's write lock, and it
-    refuses its caller when a row did not land. A READ has none of those -- it may be
-    asked with no live session at all, and it must not raise -- so without this the
-    first read after an upgrade answers the EMPTY record while the pre-projection
-    files sit there waiting for a write to consume them. Those reads are not
-    cosmetic: they are the pre-investigate nudge snapshot (``list_work_items``,
-    ``open_slot_count``) and the repository's shared skip index (``read_skips``), so
-    the first turn of an upgraded crew would be told it has no open items and that no
-    issue has been passed on -- and act on it, with forge comments that cannot be
-    taken back, before any carry runs.
+    write: it needs a live slot whose crew log it appends into, it takes the crew's
+    write lock, and it refuses its caller when a row did not land. A READ has none of
+    those (it may be asked with no live slot at all, and it must not raise), so
+    without this the first read after an upgrade answers the EMPTY record while the
+    pre-projection files sit there waiting for a write to consume them. Those reads
+    are the pre-investigate nudge snapshot (``list_work_items``, ``open_slot_count``)
+    and the repository's shared skip index (``read_skips``), so the first turn of an
+    upgraded crew would be told it has no open items and that no issue has been passed
+    on, and act on it before any carry runs.
 
-    So the read FOLDS the pending entries in without appending them, over the same
-    base, through the same projection, from the same payloads the carry builds
-    (:func:`_legacy_carry_rows`). The answer is the post-carry record by construction
-    rather than by agreement, and the carry stays the only thing that makes it
-    PERMANENT -- which is why this is not a second authority: it appends nothing,
-    marks nothing, and stops answering the moment the log holds the rows.
+    So the read FOLDS the pending entries in without appending them, over *base* (a
+    private copy of the crew's fold), through the same fold, from the same payloads
+    the carry builds (:func:`_legacy_carry_rows`), stamped with this side's clock. It
+    appends nothing, marks nothing, and stops answering the moment the log holds the
+    rows. It is reached only on the write path's own carry trigger: no ledger entry
+    has ever folded into this crew's record, or a carry began and did not finish.
 
-    Three things stop it resurrecting state the log has settled. It is reached only
-    on the write path's OWN carry trigger -- no radar entry has ever folded into this
-    crew's record, or a carry began and did not finish -- so the two agree on when a
-    carry is owed as well as on what it carries, and a crew whose every write was an
-    idle sweep is not previewed for good. A row whose number the folded base already
-    holds is left out by the shared builder, so a half-finished carry previews only
-    what is still missing rather than re-stating an item the crew has since worked.
-    And it folds ONTO the base, so entries that carry events but no item keep them.
-
-    Never raises: every failure answers ``None``, which is the record the caller
-    already had.
+    Blocking (it reads the pre-projection files). Never raises: every failure answers
+    ``None``, which is the record the caller already had.
     """
     try:
-        if not (not base.state["crew_id"] or _carry_pending(owner, repo, crew_id, root)):
+        if base["crew_id"] and not _carry_pending(owner, repo, crew_id, root):
             return None
-        from ._host import emit as crew_log_emit
-
-        projection = _projection()
         pending, _unfit = _legacy_carry_rows(
-            owner,
-            repo,
-            crew_id,
-            root,
-            folded=base.state,
-            # The same size gate the carry applies, so a row the carry will shrink is
-            # previewed shrunk. Asked through the emitter because that is the
-            # serializer the append uses; it is a pure byte check that does not need
-            # the log switched ON, which is what lets a crew whose recording is off
-            # still READ its pre-projection state instead of the empty record.
-            fits=crew_log_emit.radar_entry_fits,
+            owner, repo, crew_id, root, folded=base, fits=_entry_fits
         )
         if not pending:
             # Nothing to bring forward: an upgraded install with no pre-projection
-            # files, or every row already carried. Not an error and not an empty
-            # answer -- the caller keeps the record it folded.
+            # files, or every row already carried.
             return None
-        from ._host import Entry
-
-        entries = tuple(
-            Entry(
-                type=LEDGER_ENTRY_TYPE,
-                # One past what the fold consumed, which is all ``advance`` asks.
-                # These objects are never written: the carry's own append takes each
-                # seq from the store under the store's lock.
-                seq=base.last_seq + offset,
-                time=int(time.time() * 1000),
-                src=_ENTRY_SRC,
-                data=data,
-            )
-            for offset, data in enumerate(pending, start=1)
-        )
-        return dict(projection.projection_of(projection.advance(base, entries)).value)
+        stamp = int(time.time() * 1000)
+        for data in pending:
+            fold.step(base, data, stamp)
+        return fold.render(base)
     except Exception:
         logger.warning(
             "crew ledger: could not preview crew %s's pending carry; reading the "
@@ -500,104 +475,99 @@ def _legacy_preview(
         return None
 
 
-def _carry_legacy_forward(
+def _begin_carry(owner: str, repo: str, crew_id: str, root: Path | None) -> None:
+    """Write the begun markers of the carry about to run (blocking)."""
+    crew_dir = crews_dir(owner, repo, root) / _require_crew_id(crew_id)
+    legacy_skips = skips_path(owner, repo, root)
+    if crew_dir.is_dir() and not (crew_dir / _ITEMS_CARRIED_MARKER).exists():
+        _mark_carry_begun(crew_dir / _ITEMS_CARRY_BEGUN_MARKER)
+    if legacy_skips.is_file() and not (
+        crews_dir(owner, repo, root) / _SKIPS_CARRIED_MARKER
+    ).exists():
+        _mark_carry_begun(legacy_skips.parent / _SKIPS_CARRY_BEGUN_MARKER)
+
+
+def _finish_carry(owner: str, repo: str, crew_id: str, root: Path | None) -> None:
+    """Mark the carry finished (blocking, best-effort: a lost marker re-runs it)."""
+    crew_dir = crews_dir(owner, repo, root) / _require_crew_id(crew_id)
+    legacy_skips = skips_path(owner, repo, root)
+    try:
+        if crew_dir.is_dir():
+            (crew_dir / _ITEMS_CARRIED_MARKER).touch(mode=0o600, exist_ok=True)
+            (crew_dir / _ITEMS_CARRY_BEGUN_MARKER).unlink(missing_ok=True)
+        if legacy_skips.is_file():
+            (crews_dir(owner, repo, root) / _SKIPS_CARRIED_MARKER).touch(
+                mode=0o600, exist_ok=True
+            )
+            (legacy_skips.parent / _SKIPS_CARRY_BEGUN_MARKER).unlink(missing_ok=True)
+    except OSError:
+        logger.warning(
+            "crew ledger: could not mark the pre-projection files as carried", exc_info=True
+        )
+
+
+async def _carry_legacy_forward(
+    state: Any,
     owner: str,
     repo: str,
     crew_id: str,
-    session_id: str,
+    slot_key: str,
     root: Path | None = None,
     *,
     folded: Mapping[str, Any] | None = None,
 ) -> bool:
-    """Append the pre-projection files' state into *session_id*'s crew log, once.
+    """Append the pre-projection files' state into the crew slot's crew log, once.
 
-    Runs on a crew's first write -- the one before any radar entry has folded into
-    its record -- and again on a later write while an earlier carry is unfinished.
-    Two things are carried: the crew's own work-item files, and -- by whichever crew
-    of the repository writes first -- the repository's shared skip index, whose rows
-    keep the crew that decided them and when. A pass is one entry and a work item is
-    one entry per rejected approach it carries (at least one), so the work is bounded
-    by the files and by each item's clamped `tried` history, and happens once per crew
-    and once per repository.
+    Runs on a crew's first write (the one before any ledger entry has folded into its
+    record) and again on a later write while an earlier carry is unfinished. Two
+    things are carried: the crew's own work-item files, and (by whichever crew of the
+    repository writes first) the repository's shared skip index, whose rows keep the
+    crew that decided them and when. A pass is one entry and a work item is one entry
+    per rejected approach it carries (at least one).
 
-    *folded* is the crew's record as folded before this carry. A row whose number
-    the record already holds is NOT emitted again: it landed on an earlier run, or
-    the crew has since written that item itself, and a carried entry re-states the
-    file's fields as an update, so re-emitting it would set a live item back to its
-    pre-projection state. Only rows the record lacks are appended.
+    *folded* is a private copy of the crew's record as folded before this carry. A row
+    whose number the record already holds is NOT emitted again: a carried entry
+    re-states the file's fields as an update, so re-emitting it would set a live item
+    back to its pre-projection state. Only rows the record lacks are appended.
 
-    A marker beside the carried files records that the carry FINISHED; the files
-    are left in place and never read again. The marker is written only when every
-    row was carried and read back from the log -- a drained writer is not proof,
-    since the writer can refuse an entry and drain quietly. A row that could not be
-    carried -- unreadable, not a record, without a number that can be recovered,
-    or too large for one entry at every clamp -- is named in the log and leaves the
-    carry unfinished, so the files stay unmarked and the next write tries again:
-    marking a carry finished with a row left behind would discard that row's state
-    for good.
+    Each row goes through ``ctx.chat_slots.append_log_entry``, whose answer is that
+    append's own completion, so a row is carried exactly when its append answered
+    ``landed``. The first refusal stops the carry and refuses the write that ran it
+    (the ledger error the refusal maps onto): the files stay unmarked and the next
+    write carries again, skipping the rows that landed. A row that could not be built
+    (unreadable, not a record, without a recoverable number, too large at every clamp)
+    leaves the carry unfinished the same way: marking it finished with a row left
+    behind would discard that row's state for good, since the files are never read
+    again once marked.
 
     Returns whether anything was appended, so the caller re-folds.
     """
-    from ._host import emit as crew_log_emit
-
-    crew_dir = crews_dir(owner, repo, root) / _require_crew_id(crew_id)
-    items_marker = crew_dir / _ITEMS_CARRIED_MARKER
-    legacy_skips = skips_path(owner, repo, root)
-    skips_marker = crews_dir(owner, repo, root) / _SKIPS_CARRIED_MARKER
-    seq_before = _unit_last_seq(session_id)
-    # Marked BEGUN before a single row is read, so a crash mid-carry leaves the marker
+    # Marked BEGUN before a single row is read, so a stop mid-carry leaves the marker
     # pair ``_carry_pending`` reads as unfinished. Written HERE and not in the shared
     # row builder, which is what lets the read-side preview use the same builder and
     # still be a read.
-    if crew_dir.is_dir() and not items_marker.exists():
-        _mark_carry_begun(crew_dir / _ITEMS_CARRY_BEGUN_MARKER)
-    if legacy_skips.is_file() and not skips_marker.exists():
-        _mark_carry_begun(legacy_skips.parent / _SKIPS_CARRY_BEGUN_MARKER)
-    carried, unfit = _legacy_carry_rows(
-        owner, repo, crew_id, root, folded=folded, fits=crew_log_emit.radar_entry_fits
+    await asyncio.to_thread(_begin_carry, owner, repo, crew_id, root)
+    carried, unfit = await asyncio.to_thread(
+        _legacy_carry_rows, owner, repo, crew_id, root, folded=folded, fits=_entry_fits
     )
+    appended = False
     for data in carried:
-        crew_log_emit.on_radar_recorded(session_id, data)
-    if carried:
-        if not crew_log_emit.flush(timeout=_APPEND_FLUSH_SECONDS):
-            # The carried rows are still in the writer. The write that triggered the
-            # carry would now refold a record MISSING them -- a carried editing item
-            # among them, and the one-editor rule could admit a second editor into a
-            # log that cannot take a line back. So the write is refused, the crew is
-            # marked undrained (its next write drains before it folds), and the files
-            # stay unmarked so the carry runs again if anything did not land.
-            logger.warning("crew ledger: the carry-forward did not drain within the flush budget")
-            _undrained[(str(data_home()), crew_id)] = (session_id, seq_before, carried[-1])
-            raise CrewLedgerNotRecorded(
-                "the carry of this crew's pre-projection files is still queued in the "
-                "crew log writer; send this update again shortly"
-            )
-        if not _all_landed(session_id, seq_before, carried):
-            # Drained, but a row the writer was handed is not in the file: it refused
-            # it. The record this write would fold is short of that row, so the write
-            # is refused too; the files stay unmarked and are carried again next time,
-            # and the warning names the crew so a row refused every time is found.
+        try:
+            await append_entry(state, slot_key, data)
+        except Exception:
             logger.warning(
                 "crew ledger: the carry-forward for crew %s did not fully land; the "
                 "pre-projection files stay unmarked and are carried again on the next write",
                 crew_id,
             )
-            raise CrewLedgerNotRecorded(
-                "a row of this crew's pre-projection files did not land in the crew "
-                "log; send this update again"
-            )
+            raise
+        appended = True
     if unfit:
-        # A row that could not be carried -- unreadable, not a record, without a
-        # recoverable number in the tool's range, or too large for one entry at every
-        # clamp -- REFUSES this write, the same answer as a row that did not land.
-        # Marking the carry finished would discard that row's stored state for good,
-        # since the files are never read again once marked; folding without it is
-        # worse than refusing, because an omitted row in an editing phase leaves its
-        # item out of the record the one-editor rule reads, so another item can enter
-        # that phase while the row still holds it, and a later carry then brings a
-        # second editor into the record. The files stay unmarked and the rows are
-        # named, so a retry appends only what is still missing once the named files
-        # are repaired or moved aside.
+        # A row that could not be carried REFUSES this write, the same answer as a row
+        # that did not land. Folding without it is worse than refusing: an omitted row
+        # in an editing phase leaves its item out of the record the one-editor rule
+        # reads. The files stay unmarked and the rows are named, so a retry appends only
+        # what is still missing once the named files are repaired or moved aside.
         logger.warning(
             "crew ledger: %d pre-projection record(s) could not be carried into the crew "
             "log; the files stay unmarked and are tried again on the next write: %s",
@@ -609,18 +579,8 @@ def _carry_legacy_forward(
             f"crew log ({', '.join(unfit[:5])}); repair or move the named file(s) "
             "aside, then send this update again"
         )
-    try:
-        if crew_dir.is_dir():
-            items_marker.touch(mode=0o600, exist_ok=True)
-            (crew_dir / _ITEMS_CARRY_BEGUN_MARKER).unlink(missing_ok=True)
-        if legacy_skips.is_file():
-            skips_marker.touch(mode=0o600, exist_ok=True)
-            (legacy_skips.parent / _SKIPS_CARRY_BEGUN_MARKER).unlink(missing_ok=True)
-    except OSError:
-        logger.warning(
-            "crew ledger: could not mark the pre-projection files as carried", exc_info=True
-        )
-    return bool(carried)
+    await asyncio.to_thread(_finish_carry, owner, repo, crew_id, root)
+    return appended
 
 
 def _touch(path: Path) -> None:
@@ -661,27 +621,3 @@ def _carry_pending(owner: str, repo: str, crew_id: str, root: Path | None = None
         repo_dir / _SKIPS_CARRIED_MARKER
     ).exists()
     return items_unfinished or skips_unfinished
-
-
-def _all_landed(session_id: str, seq_before: int, payloads: list[dict[str, Any]]) -> bool:
-    """Whether every one of *payloads* is in *session_id*'s log past *seq_before*.
-
-    Read from the file rather than inferred from the writer: a drained writer can
-    have REFUSED an entry (too large, undeclared field) and be quiet about it.
-    """
-    projection = _projection()
-    try:
-        handle = projection.open_session_log(session_id)
-        if handle is None:
-            return False
-        since = [
-            e.data
-            for e in handle.iter_from(seq_before + 1, known=projection.KNOWN_TYPES)
-            if e.type == LEDGER_ENTRY_TYPE
-        ]
-    except Exception:
-        log_exception_text(
-            logger, logging.DEBUG, "crew ledger: could not read the carried entries back"
-        )
-        return False
-    return all(any(landed == data for landed in since) for data in payloads)

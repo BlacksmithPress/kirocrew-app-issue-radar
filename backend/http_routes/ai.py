@@ -1,11 +1,11 @@
 """The one-shot AI summaries: issue triage (``/issue-ai``) and PR summary (``/pull-ai``).
 
-Also owns what every AI surface shares: ``_run_oneshot_model`` (one tool-less,
-ephemeral ``kirocrew-lite`` session with ``REJECT_ALL`` approvals, released and
-destroyed on every path) and the output language (``_ui_language``,
-``_resolve_ui_language``, ``_language_directive``). Untrusted repo text is fenced
-in the prompt as data, model output is redacted, and each cache is partitioned by
-the language its prose was written in.
+Also owns what every AI surface shares: ``_run_oneshot_model`` (one tool-less model
+call through ``ctx.turns.run_oneshot``, charged to the person whose click it
+answers) and the output language (``_ui_language``, ``_resolve_ui_language``,
+``_language_directive``). Untrusted repo text is fenced in the prompt as data,
+model output is redacted, and each cache is partitioned by the language its prose
+was written in.
 """
 
 from __future__ import annotations
@@ -17,10 +17,8 @@ from functools import partial
 
 from aiohttp import web
 
-from .. import provider, store
-from .._host import KiroCrewConfig
-from .._host import normalize_ui_language_tag, ui_language_tag
-from .._host import owner_start_priority
+from .. import _host, provider, store
+from ..llm_json import parse_llm_json
 
 logger = logging.getLogger("kirocrew.app.issue-radar")
 
@@ -36,27 +34,22 @@ _AI_MAX_SUGGESTIONS = 6
 def _ui_language() -> str:
     """Dashboard UI language as a validated BCP-47 tag, or ``""`` when unknown.
 
-    ``""`` covers both "never chosen" (the config's follow-the-browser sentinel,
-    resolved in the SPA where the backend cannot see it) and a malformed or
-    unshipped stored value — see :func:`kiro_crew.context.ui_language_tag`. The
-    prompt then carries no language directive at all, byte-identical to what it
-    always sent, and the model keeps answering in English.
+    The backend SDK's ``ui_language`` (level 26), the resolver the gateway's own
+    chat titles use. ``""`` covers both "never chosen" (the config's
+    follow-the-browser sentinel, resolved in the SPA where the backend cannot see
+    it) and a malformed or unshipped stored value, and also a gateway without the
+    SDK name. The prompt then carries no language directive at all, byte-identical
+    to what it always sent, and the model keeps answering in English.
 
-    Read per generation (the load is mtime-cached) rather than captured at
-    import, so changing the language in Settings applies to the next summary
-    without restarting the gateway. Best-effort: any failure summarizes without
-    a directive rather than failing the request.
+    Read per generation rather than captured at import, so changing the language in
+    Settings applies to the next summary without restarting the gateway.
+    Best-effort: any failure summarizes without a directive rather than failing the
+    request.
 
-    **Call this OFF the event loop** (``asyncio.to_thread``): ``KiroCrewConfig
-    .load()`` stats, reads and JSON-parses a file, which ``AUTOSDE.yaml``'s
-    ``no-blocking-call-on-event-loop`` prohibits on the gateway's single loop —
-    the same discipline ``chat_title._ui_language`` follows.
+    **Call this OFF the event loop** (``asyncio.to_thread``): it reads the config
+    file, which the gateway's single loop must not wait on.
     """
-    try:
-        return ui_language_tag(KiroCrewConfig.load())
-    except Exception:
-        logger.debug("issue-radar ai: UI language lookup failed; prompting without a directive")
-        return ""
+    return _host.ui_language()
 
 
 #: Query param (GET) and body field (POST) the SPA rides its resolved language on.
@@ -81,8 +74,8 @@ def _hint_language(raw: object) -> str:
     prose. It also keeps the catalog matcher in ONE language: the SPA sends a
     concrete tag, so nothing here re-implements ``detect.ts``.
 
-    Validated through the same gate as the configured value
-    (:func:`kiro_crew.context.normalize_ui_language_tag`) — this value arrives
+    Validated through the same gate as the configured value (the backend SDK's
+    ``normalize_ui_language_tag``): this value arrives
     from the client on every AI call, so a malformed or unshipped tag must append
     nothing rather than paste client-supplied text into a model prompt.
 
@@ -94,7 +87,7 @@ def _hint_language(raw: object) -> str:
     byte-identical, prompts and caches alike, and still reaches every
     non-English implicit locale.
     """
-    tag = normalize_ui_language_tag(raw, source="issue-radar language hint")
+    tag = _host.normalize_ui_language_tag(raw)
     return "" if tag == "en" else tag
 
 
@@ -208,52 +201,38 @@ def _build_ai_prompt(
     )
 
 
-async def _run_oneshot_model(request: web.Request, key: str, prompt: str) -> str:
-    """Run ONE tool-less model call in an isolated ephemeral session; return the raw text.
+#: The ``label`` of each one-shot (``ctx.turns.run_oneshot`` names its throwaway
+#: session ``issue-radar-<label>-<random hex>``; 1 to 32 of ``a-z 0-9 _ -``).
+ONESHOT_ISSUE_AI = "issue-ai"
+ONESHOT_PULL_AI = "pull-ai"
+ONESHOT_LABEL_RECO = "label-reco"
+ONESHOT_TAGGING = "tagging"
 
-    Shared by the issue-triage and PR-summary paths. Runs on the cheap, tool-less
-    ``kirocrew-lite`` background agent — the same lever workflows / title-gen /
-    memory-consolidation use for one-shot work: it scopes the session to
-    ``tools:[]`` via ``set_mode`` and resolves a cheaper model than the
-    interactive default. The session is ephemeral: ``get_or_create`` → stream with
-    ``REJECT_ALL`` (pure text generation, no tools may run) → release AND destroy
-    so no kiro-cli subprocess leaks. It reuses the user's own Kiro Crew backend, so
-    there is no separate API key or cloud account (the app's whole premise).
+
+async def _run_oneshot_model(request: web.Request, label: str, prompt: str) -> str:
+    """Run ONE tool-less model call in a throwaway session; return the raw text.
+
+    Shared by every AI surface, through ``ctx.turns.run_oneshot`` (App Kit level
+    26, ``permissions.agentTurns``): the gateway opens a fresh session on its
+    cheap, tool-less ``kirocrew-lite`` agent, rejects every tool request, runs the
+    call under its fair admission, and releases and destroys the session on every
+    path, so no ``kiro-cli`` child outlives it. ``on_behalf_of=request`` charges
+    the turn to the person who clicked and gives the owner's own request the start
+    priority the dashboard gives it (an app token or an internal caller is not a
+    person). It reuses the user's own Kiro Crew backend, so there is no separate
+    API key or cloud account (the app's whole premise).
+
+    A gateway that does not offer ``ctx.turns`` to this app refuses the call
+    (``RuntimeError``, which each caller answers as its 502).
     """
-    from .._host import ToolApprovalPolicy, stream_and_collect
-
-    state = request.app.get("state")
-    if state is None:
-        raise RuntimeError("session manager unavailable")
-
-    from .._host import actor_budget
-    from .._host import run_admitted_or_raise
-
-    async def _call() -> str:
-        # The owner's click is waiting on this answer; an app token or internal
-        # caller is not a person (kiro_crew.start_priority).
-        provider, _is_new, _resumed = await state.sessions.get_or_create(
-            key, agent="kirocrew-lite", start_priority=owner_start_priority(request)
+    turns = _host.turns()
+    run_oneshot = getattr(turns, "run_oneshot", None)
+    if not callable(run_oneshot):
+        raise RuntimeError(
+            "this Kiro Crew does not run one-shot model calls for issue-radar "
+            "(ctx.turns with permissions.agentTurns is needed)"
         )
-        return await stream_and_collect(
-            provider, prompt, approval_policy=ToolApprovalPolicy.REJECT_ALL
-        )
-
-    try:
-        # Shared Crew fair admission, charged to the person who clicked; a
-        # refusal raises ``TurnRefused`` (a RuntimeError naming the limit).
-        return await run_admitted_or_raise(
-            _call(), session_key=key, text=prompt, budget_key=actor_budget(request)
-        )
-    finally:
-        try:
-            state.sessions.release(key)
-        except Exception:
-            logger.debug("issue-radar ai: session release failed for %s", key, exc_info=True)
-        try:
-            await state.sessions.destroy(key)
-        except Exception:
-            logger.debug("issue-radar ai: session destroy failed for %s", key, exc_info=True)
+    return await run_oneshot(prompt, label=label, on_behalf_of=request)
 
 
 async def _compute_issue_ai(
@@ -268,28 +247,23 @@ async def _compute_issue_ai(
 ) -> dict:
     """Run the one-shot triage model call and return ``{"summary", "suggested_labels"}``.
 
-    See :func:`_run_oneshot_model` for how the call is isolated. Output is
+    See :func:`_run_oneshot_model` for how the call is isolated (each call is a
+    fresh throwaway session). Output is
     validated: the summary is redacted; suggested labels are intersected with the
     repo's real label set and de-duplicated against what is already on the issue.
 
     ``ui_language`` is resolved by the caller (``_handle_issue_ai``) rather than
     here because the same tag also keys the cached result — one read keeps the
     prompt and the cache entry agreeing on the language."""
-    import uuid
-
-    from .._host import parse_llm_json
-    from .._host import redact
-
     from .. import routes  # circular import: backend.routes imports this module
 
     current_names = [lab.get("name") for lab in (detail.get("labels") or []) if lab.get("name")]
     prompt = _build_ai_prompt(owner, repo, detail, labels, current_names, ui_language=ui_language)
 
-    key = f"issue-radar-ai:{owner}/{repo}#{int(number)}:{uuid.uuid4().hex}"
-    text = await routes._run_oneshot_model(request, key, prompt)
+    text = await routes._run_oneshot_model(request, ONESHOT_ISSUE_AI, prompt)
 
     data = parse_llm_json(text) or {}
-    summary = redact(str(data.get("summary") or "").strip())
+    summary = _host.redact(str(data.get("summary") or "").strip())
 
     known = {lab.get("name") for lab in labels}
     applied = set(current_names)
@@ -307,7 +281,7 @@ async def _compute_issue_ai(
         name = name.strip()
         if name and name in known and name not in applied and name not in seen:
             seen.add(name)
-            suggested.append({"name": name, "reason": redact(str(reason).strip())[:200]})
+            suggested.append({"name": name, "reason": _host.redact(str(reason).strip())[:200]})
         if len(suggested) >= _AI_MAX_SUGGESTIONS:
             break
 
@@ -722,18 +696,12 @@ async def _compute_pr_ai(
     ``ui_language`` is resolved by the caller (``_handle_pull_ai``) rather than
     here because the same tag must also feed :func:`_pr_ai_fingerprint` — one
     read keeps the prompt and the cache key agreeing on the language."""
-    import uuid
-
-    from .._host import parse_llm_json
-    from .._host import redact
-
     from .. import routes  # circular import: backend.routes imports this module
 
     prompt = _build_pr_ai_prompt(owner, repo, detail, timeline, checks, ui_language=ui_language)
-    key = f"issue-radar-pr-ai:{owner}/{repo}#{int(number)}:{uuid.uuid4().hex}"
-    text = await routes._run_oneshot_model(request, key, prompt)
+    text = await routes._run_oneshot_model(request, ONESHOT_PULL_AI, prompt)
     data = parse_llm_json(text) or {}
-    return redact(str(data.get("summary") or "").strip())
+    return _host.redact(str(data.get("summary") or "").strip())
 
 
 async def _handle_pull_ai(request: web.Request) -> web.Response:

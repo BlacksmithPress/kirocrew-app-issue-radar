@@ -1,32 +1,34 @@
 """Shared fixtures for the Issue Radar crew route tests (``test_issue_radar_crew_routes*.py``).
 
 ``_CrewRouteCase`` is the base every test class extends: a temp data root behind one
-``routes._scope`` patch, an enabled app, one connected repo and an isolated crew log. Beside
-it: the route prefix and the repo identity, the registered-handler lookup ``_registered``,
-the request builder ``_request``, the response decoder ``_payload``, the slot, session and
-state fakes, and ``_tick``.
+``routes._scope`` patch, an enabled app, one connected repo, an isolated crew log, and the
+host's real ``ctx.chat_slots`` over a real dashboard state
+(``crew_slot_helpers.CrewLogSlots``), which every request carries as ``app["state"]``. A
+crew made by :meth:`_CrewRouteCase.crew` has its slot opened through that seam and served
+on a real session crew log, so the write route records into it. Beside it: the route prefix
+and the repo identity, the registered-handler lookup ``_registered``, the request builder
+``_request``, the response decoder ``_payload``, ``_sync`` (a ledger coroutine run to
+completion off the test's event loop) and ``_tick``.
 """
 
 import json
 import os
-import tempfile
 import time
 import unittest
 import warnings
-from pathlib import Path
 from unittest import mock
 from unittest.mock import AsyncMock
 
+import pytest
 from aiohttp import web
 from aiohttp.test_utils import make_mocked_request
+from crew_slot_helpers import CrewLogSlots, ledger_entries, pin_this_app, run
 from dashboard_owner_helpers import NoConfiguredOwner
 from off_loop_helpers import off_loop
 
 from backend import crew_routes, crew_store, routes, store
+from kiro_crew.apps import builtin_adoption_pins, chat_slot_crew_log
 from kiro_crew.crew_log import emit as crew_log_emit
-from kiro_crew.crew_log import projection as crew_log_projection
-from kiro_crew.crew_log.schema import KIND_SESSION
-from kiro_crew.crew_log.store import CrewLog
 
 BASE = "/api/apps/issue-radar"
 OWNER, REPO = "kirodotdev", "KiroCrew"  # brand-ok: the repository name
@@ -84,63 +86,14 @@ def _payload(response: web.Response) -> dict:
     return json.loads(raw.decode("utf-8"))
 
 
-class _Slot:
-    """A crew's chat slot, stubbed at the one method the route uses.
+def _sync(fn, /, *args, **kwargs):
+    """``await fn(*args, **kwargs)``, run to completion on a worker thread's own loop.
 
-    ``enqueue_or_run_prompt`` returns True only when it STARTED a turn (the route maps
-    False onto ``queued``). ``_trust`` is the slot's in-memory auto-approve grant, so
-    stopping a crew must reach the slot, not only the record.
+    The ledger reads and writes are coroutines; a test seeds and reads them from its
+    ``async def`` body, whose own loop is running, so they run beside it, as a second
+    caller of the store would.
     """
-
-    def __init__(self, running: bool = False, trust: bool = False) -> None:
-        self.running = running
-        self._trust = trust
-        self.prompts: list[str] = []
-        self.runners: list[object] = []
-
-    def enqueue_or_run_prompt(self, prompt: str, run_chat, state) -> bool:
-        self.prompts.append(prompt)
-        self.runners.append(run_chat)
-        return not self.running
-
-
-class _Provider:
-    """A slot's live ACP provider, stubbed at the one attribute the resolver reads."""
-
-    def __init__(self, session_id: str) -> None:
-        self.session_id = session_id
-
-
-class _Sessions:
-    """The session manager, stubbed at the exact registry lookup the write route makes.
-
-    ``get_provider`` is keyed by the namespaced session key (``dashboard:<slot>``),
-    which is how the route reaches a crew's live crew log unit from its slot key.
-    """
-
-    def __init__(self) -> None:
-        self._by_key: dict[str, _Provider] = {}
-
-    def bind(self, session_key: str, session_id: str) -> None:
-        self._by_key[session_key] = _Provider(session_id)
-
-    def get_provider(self, session_key: str) -> _Provider | None:
-        return self._by_key.get(session_key)
-
-
-class _State:
-    """The dashboard state, stubbed at the three members the routes touch."""
-
-    def __init__(self, slot: _Slot | None = None) -> None:
-        self._slot = slot
-        self.pushes = 0
-        self.sessions = _Sessions()
-
-    def get_slot(self, key: str) -> _Slot | None:
-        return self._slot
-
-    def push_slots_update(self) -> None:
-        self.pushes += 1
+    return off_loop(lambda: run(fn(*args, **kwargs)))
 
 
 def _tick() -> None:
@@ -150,15 +103,25 @@ def _tick() -> None:
 
 
 class _CrewRouteCase(unittest.IsolatedAsyncioTestCase):
-    """Base: a temp data root, an enabled app, a connected repo -- and an isolated
-    crew log, since a crew's ledger is the fold of the crew log its slot runs on."""
+    """Base: a temp data root, an enabled app, a connected repo, an isolated crew log,
+    and the dashboard state every request carries, whose slots the crews run on."""
+
+    @pytest.fixture(autouse=True)
+    def _per_test_dirs(self, tmp_path):
+        """Hand ``setUp`` pytest's per-test directory for the radar store root.
+
+        Background writers (the crew-log writer, the store's ``mkdir`` on read) can
+        re-create a self-removed directory after cleanup; pytest owns ``tmp_path``.
+        """
+        self._tmp_path = tmp_path
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        home = tempfile.TemporaryDirectory()
-        self.addCleanup(home.cleanup)
+        self.root = self._tmp_path / "radar-root"
+        self.root.mkdir()
+        home = self._tmp_path / "crew-home"
+        home.mkdir()
+        dash = self._tmp_path / "dashboard"
+        dash.mkdir()
         # _scope is the single place that decides which data root a request's store
         # calls land in, so this one patch keeps every request's store writes in self.root.
         for patcher in (
@@ -166,7 +129,7 @@ class _CrewRouteCase(unittest.IsolatedAsyncioTestCase):
             mock.patch.object(routes, "is_app_enabled", return_value=True),
             mock.patch.object(store, "is_repo_connected", return_value=True),
             # Session -> crew resolution searches the connected repos, and the real
-            # reader parses the developer's own config.json — which is empty in CI
+            # reader parses the developer's own config.json, which is empty in CI
             # and arbitrary locally. Pinned to the one repo these tests use so the
             # search is deterministic on both.
             mock.patch.object(
@@ -177,19 +140,26 @@ class _CrewRouteCase(unittest.IsolatedAsyncioTestCase):
                 ],
             ),
             mock.patch.dict(
-                os.environ, {"KIROCREW_HOME": home.name, crew_log_emit.CREW_LOG_ENV: "1"}
+                os.environ, {"KIROCREW_HOME": str(home), crew_log_emit.CREW_LOG_ENV: "1"}
             ),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
+        mp = pytest.MonkeyPatch()
+        self.addCleanup(mp.undo)
+        self.addCleanup(builtin_adoption_pins.load_adoption_pins.cache_clear)
+        pin_this_app(dash, mp)
         crew_log_emit.reset_caches()
-        crew_log_projection.forget_slot_folds()
-        self.addCleanup(crew_log_projection.forget_slot_folds)
+        chat_slot_crew_log.reset_budgets_for_tests()
+        crew_store.forget_folds()
+        self.addCleanup(crew_store.forget_folds)
+        self.addCleanup(chat_slot_crew_log.reset_budgets_for_tests)
         self.addCleanup(crew_log_emit.reset_caches)
         self.addCleanup(crew_log_emit.drain_for_shutdown, 2.0)
-        # The app every request carries unless a test builds its own: its state maps
-        # each crew's slot to the live unit the crew records into.
-        self.state = _State()
+        # The app every request carries unless a test builds its own: its state holds
+        # each crew's slot, which serves on the crew log unit the crew records into.
+        self.slots = CrewLogSlots(dash)
+        self.state = self.slots.state
         self.app = web.Application()
         with warnings.catch_warnings():
             # The route reads the string key ``"state"`` the dashboard sets, so the
@@ -226,32 +196,32 @@ class _CrewRouteCase(unittest.IsolatedAsyncioTestCase):
     # ── fixtures written straight through the store ──────────────────────────
 
     def crew(self, name: str = "Andromeda", **spec) -> dict:
-        """A crew, the crew log unit its slot runs on, and the slot -> unit binding
-        the write route resolves. ``live=False`` makes a crew whose slot has no
-        live session, so a write has nowhere to record."""
+        """A crew, its slot opened through ``ctx.chat_slots``, and the crew log unit
+        the slot serves on. ``live=False`` makes a crew whose slot was never opened,
+        so a write has nowhere to record."""
         live = spec.pop("live", True)
-        # Off the loop, as the write route runs it: an async test calling the store
-        # on the event-loop thread gets one lock attempt, not a short wait.
+        # Off the loop, as the write route runs it.
         crew = off_loop(crew_store.create_crew, OWNER, REPO, {"name": name, **spec}, self.root)
         if live:
             self.unit(crew)
         return crew
 
     def unit(self, crew: dict, session_id: str = "") -> str:
-        session_id = session_id or f"acp-{crew['id']}-{len(self._units) + 1}"
-        CrewLog.create(
-            KIND_SESSION,
-            session_id,
-            owner="owner",
-            agent="kirocrew",
-            slot=crew_store.slot_key_for(crew["id"]),
-        )
-        self._units[crew["id"]] = session_id
-        self.state.sessions.bind(f"dashboard:{crew['slot_key']}", session_id)
-        return session_id
+        """Serve *crew*'s slot on a new crew log unit (opening the slot first); its id."""
+        key = crew_store.crew_slot_key(crew)
+        if self.slots.slot(key) is None:
+            unit = off_loop(lambda: self.slots.open(key, unit=session_id or None))
+        else:
+            unit = self.slots.roll(key, unit=session_id or None)
+        self._units[crew["id"]] = unit
+        return unit
+
+    def entries(self, crew: dict) -> list:
+        """The ledger entries the crew's current unit holds, oldest first."""
+        return ledger_entries(self._units[crew["id"]])
 
     def work(self, crew_id: str, number: int, phase: str, **patch) -> dict:
-        return off_loop(
+        return _sync(
             crew_store.commit_work_progress,
             OWNER,
             REPO,
@@ -261,14 +231,14 @@ class _CrewRouteCase(unittest.IsolatedAsyncioTestCase):
             "claim",
             "seeded",
             root=self.root,
-            session_id=self._units[crew_id],
+            state=self.state,
         )["item"]
 
     def progress(
         self, crew_id: str, number: int, kind: str = "ci", text: str = "progress", **patch
     ) -> dict:
         """A write that carries no phase: progress on an existing item."""
-        return off_loop(
+        return _sync(
             crew_store.commit_work_progress,
             OWNER,
             REPO,
@@ -278,8 +248,13 @@ class _CrewRouteCase(unittest.IsolatedAsyncioTestCase):
             kind,
             text,
             root=self.root,
-            session_id=self._units[crew_id],
+            state=self.state,
         )["item"]
 
+    def read(self, fn, /, *args, **kwargs):
+        """A ledger read (``crew_store.read_work_item`` and the like) over this state."""
+        kwargs.setdefault("state", self.state)
+        return _sync(fn, *args, **kwargs)
+
     def ledger(self, crew_id: str = "") -> list[dict]:
-        return off_loop(crew_store.read_events, OWNER, REPO, self.root, crew_id=crew_id)
+        return self.read(crew_store.read_events, OWNER, REPO, self.root, crew_id=crew_id)

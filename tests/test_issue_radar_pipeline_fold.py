@@ -8,7 +8,6 @@ not the event count, ...) has a test that fails if the claim stops holding.
 from __future__ import annotations
 
 import json
-from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -16,7 +15,7 @@ import pytest
 
 from backend import pipeline_fold as fold
 from backend import pipeline_routes as routes
-from kiro_crew.testing.synthetic_credentials import aws_secret
+from kiro_crew.testing.synthetic_credentials import github_classic
 
 # Fixtures: everything resolves inside tmp_path.
 
@@ -29,24 +28,22 @@ def tmp_root(tmp_path: Path) -> Path:
 
 @pytest.fixture()
 def wire_sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
-    """Pin the three externally-resolved sources into tmp_path.
+    """Pin the externally-resolved sources into tmp_path.
 
-    ``root=`` covers the audit log and queue for L0/L1, but the issue cache and
-    usage shards are resolved through imported helpers with no root parameter, so
-    those two are redirected here. If any of these escaped tmp_path the test would
-    be reading the developer's real machine.
+    ``root=`` covers the audit log and queue for L0/L1, but the issue cache is
+    resolved through a helper with no root parameter, so it is redirected here. If
+    either escaped tmp_path the test would be reading the developer's real machine.
+    The per-turn usage is not a file the fold opens: it is handed in (``usage=``),
+    as the route reads it from the gateway.
     """
     cache_dir = tmp_path / "issue-cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    usage_dir = tmp_path / "usage-tokens"
-    usage_dir.mkdir(parents=True, exist_ok=True)
 
     monkeypatch.setattr(fold, "_issue_cache_dir", lambda owner, repo: cache_dir)
-    monkeypatch.setattr(fold, "_usage_dir", lambda: usage_dir)
     # Also pin the workspace resolver so a code path that forgot to thread root=
     # cannot silently read the real workspace.
     monkeypatch.setattr(fold, "_workspace", lambda: tmp_path)
-    return {"cache": cache_dir, "usage": usage_dir, "root": tmp_path}
+    return {"cache": cache_dir, "root": tmp_path}
 
 
 #: The repository these tests exercise when the identity is not what they are
@@ -80,16 +77,9 @@ def _write_queue(root: Path, entries: list[dict], repo: str = TEST_REPO) -> None
     )
 
 
-def _write_usage(usage_dir: Path, day: str, rows: list[dict]) -> None:
-    """Write usage shard rows, stamped as token records unless a row says otherwise.
-
-    The shard is a MIXED log and real token rows carry ``_type: "tokens"``; a row
-    may set ``_type`` to exercise the non-token case.
-    """
-    usage_dir.joinpath(f"{day}.jsonl").write_text(
-        "\n".join(json.dumps({"_type": "tokens", **r}) for r in rows) + "\n",
-        encoding="utf-8",
-    )
+def _turn(**fields) -> dict:
+    """One row as ``GET /api/usage/turns`` answers it: ``ts``, ``model`` and numbers."""
+    return {"ts": "2026-08-24T00:00:00Z", "model": "", **fields}
 
 
 def _step(fold_result: fold.PipelineFold, key: str) -> fold.StepCounts:
@@ -420,15 +410,11 @@ def test_l2_sums_current_and_previous_slots(
         root,
         [{"issue": 42, "slot": "slot-current", "previous_slots": ["slot-old"]}],
     )
-    _write_usage(
-        wire_sources["usage"],
-        "2026-08-24",
-        [
-            {"slot": "slot-current", "credits": 187, "cost": 1.0},
-            {"slot": "slot-old", "credits": 4059, "cost": 20.0},
-        ],
-    )
-    sessions = fold.list_item_sessions(42, repo=TEST_REPO, root=root)
+    usage = {
+        "slot-current": [_turn(credits=187, cost=1.0)],
+        "slot-old": [_turn(credits=4059, cost=20.0)],
+    }
+    sessions = fold.list_item_sessions(42, repo=TEST_REPO, root=root, usage=usage)
     by_slot = {s.slot: s for s in sessions}
     assert set(by_slot) == {"slot-current", "slot-old"}
     assert by_slot["slot-current"].credits == 187
@@ -447,48 +433,54 @@ def test_bad_usage_fields_do_not_poison_sum(wire_sources: dict[str, Path]) -> No
     inf, and asserts the sum is exactly 10 (finite, not NaN)."""
     root = wire_sources["root"]
     _write_queue(root, [{"issue": 1, "slot": "s1", "previous_slots": []}])
-    # NaN/inf cannot be written by json.dumps with allow_nan=False, but the live
-    # writer uses default json which DOES emit NaN/Infinity, and json.loads reads
-    # them back -- so this is the real on-disk shape.
-    lines = [
-        json.dumps({"_type": "tokens", "slot": "s1", "credits": 10.0}),
-        json.dumps({"_type": "tokens", "slot": "s1", "credits": "not-a-number"}),
-        json.dumps({"_type": "tokens", "slot": "s1", "credits": None}),
-        '{"_type": "tokens", "slot": "s1", "credits": NaN}',
-        '{"_type": "tokens", "slot": "s1", "credits": Infinity}',
+    rows = [
+        _turn(credits=10.0),
+        _turn(credits="not-a-number"),
+        _turn(credits=None),
+        _turn(credits=float("nan")),
+        _turn(credits=float("inf")),
     ]
-    wire_sources["usage"].joinpath("2026-08-24.jsonl").write_text(
-        "\n".join(lines) + "\n", encoding="utf-8"
-    )
-    sessions = fold.list_item_sessions(1, repo=TEST_REPO, root=root)
+    sessions = fold.list_item_sessions(1, repo=TEST_REPO, root=root, usage={"s1": rows})
     assert len(sessions) == 1
     credits = sessions[0].credits
     assert credits == 10.0  # only the clean row contributed
     assert credits == credits  # not NaN
+    assert sessions[0].rows == 5  # one row per turn, whatever its fields held
 
 
-def test_non_token_records_do_not_pollute_sums(wire_sources: dict[str, Path]) -> None:
-    """The usage shard is a MIXED log, and any record carrying a `slot` field would
-    otherwise add its numbers to that session's totals. Every reader in the owning
-    usage module gates on `_type == "tokens"` at each of its read sites; this fold
-    omitted the gate. Credits is the headline figure of the L2 table, so a polluted
-    sum is the wrong answer to the one question the table exists to answer. Fixture:
-    one token row worth 10 plus a non-token row worth 999 on the same slot."""
+def test_a_row_that_is_not_an_object_is_not_a_turn(wire_sources: dict[str, Path]) -> None:
+    """The answer is untrusted JSON: anything but an object in ``turns`` counts nothing."""
     root = wire_sources["root"]
     _write_queue(root, [{"issue": 7, "slot": "s7", "previous_slots": []}])
-    lines = [
-        json.dumps({"_type": "tokens", "slot": "s7", "credits": 10.0, "turns": 1}),
-        json.dumps({"_type": "something_else", "slot": "s7", "credits": 999.0, "turns": 50}),
-    ]
-    wire_sources["usage"].joinpath("2026-08-24.jsonl").write_text(
-        "\n".join(lines) + "\n", encoding="utf-8"
-    )
-    sessions = fold.list_item_sessions(7, repo=TEST_REPO, root=root)
-    assert len(sessions) == 1
-    assert sessions[0].credits == 10.0  # the non-token 999 is NOT counted
-    # `rows` is the honest turn count (one row per turn), so the ignored record must
-    # not inflate it either.
+    rows = [_turn(credits=10.0), "x", 3, None, ["credits", 999]]
+    sessions = fold.list_item_sessions(7, repo=TEST_REPO, root=root, usage={"s7": rows})
+    assert sessions[0].credits == 10.0
     assert sessions[0].rows == 1
+
+
+def test_identity_and_context_are_last_wins(wire_sources: dict[str, Path]) -> None:
+    """Rows arrive oldest first, so the newest model and context window are kept."""
+    root = wire_sources["root"]
+    _write_queue(root, [{"issue": 3, "slot": "s3", "previous_slots": []}])
+    rows = [
+        {"ts": "2026-08-20T00:00:00Z", "model": "first", "context_window": 100.0},
+        {"ts": "2026-08-24T00:00:00Z", "model": "second", "context_used": 7.0},
+    ]
+    (row,) = fold.list_item_sessions(3, repo=TEST_REPO, root=root, usage={"s3": rows})
+    assert row.model == "second"
+    assert row.context_window == 100.0
+    assert row.context_used == 7.0
+    assert row.started_at < row.last_at
+
+
+def test_a_slot_with_no_rows_keeps_zero_totals(wire_sources: dict[str, Path]) -> None:
+    """A session another program ran answers no rows (the route returns only this
+    app's own), so it is listed with zero totals, never dropped."""
+    root = wire_sources["root"]
+    _write_queue(root, [{"issue": 5, "slot": "s5", "previous_slots": ["s4"]}])
+    rows = fold.list_item_sessions(5, repo=TEST_REPO, root=root, usage={})
+    assert [(r.slot, r.rows, r.credits) for r in rows] == [("s5", 0, 0.0), ("s4", 0, 0.0)]
+    assert fold.populated_columns(rows) == []
 
 
 def test_scalar_cached_author_is_kept(wire_sources: dict[str, Path]) -> None:
@@ -517,24 +509,62 @@ def test_absent_comment_count_is_null_not_zero(wire_sources: dict[str, Path]) ->
     assert fold._comment_count(["a", "b", "c"]) == 3
 
 
-def test_usage_beyond_the_old_thirty_shard_cap_is_still_summed(
-    wire_sources: dict[str, Path],
-) -> None:
-    """The L2 total is the spend summed ACROSS RETRIES, over every shard.
+class _Usage:
+    """Records each ``GET /api/usage/turns`` read and answers it."""
 
-    40 shards with the spend on the OLDEST one, so a 30-newest read drops it."""
-    root = wire_sources["root"]
-    _write_queue(root, [{"issue": 9, "slot": "s9", "previous_slots": []}])
-    # 40 daily shards counting back from the newest. Only the oldest carries credits,
-    # so the assertion below fails for any read that truncates the tail.
-    day = date(2026, 8, 24)
-    for i in range(40):
-        shard_day = (day - timedelta(days=i)).isoformat()
-        rows = [{"slot": "s9", "credits": 100.0}] if i == 39 else [{"slot": "s9", "credits": 0.0}]
-        _write_usage(wire_sources["usage"], shard_day, rows)
-    sessions = fold.list_item_sessions(9, repo=TEST_REPO, root=root)
-    assert len(sessions) == 1
-    assert sessions[0].credits == 100.0  # the 40th-newest shard IS counted
+    def __init__(self, answers: dict) -> None:
+        self.answers = answers
+        self.reads: list[tuple[str, float]] = []
+
+    async def __call__(self, slot: str, *, days: float):
+        from backend import gateway_rest
+
+        self.reads.append((slot, days))
+        answer = self.answers.get(slot)
+        if isinstance(answer, gateway_rest.GatewayAnswer):
+            return answer
+        return gateway_rest.GatewayAnswer(status=200, body={"slot": slot, "turns": answer or []})
+
+
+def test_the_usage_read_asks_the_route_for_its_longest_window(monkeypatch) -> None:
+    """The L2 total is the spend summed ACROSS RETRIES, and an item can be reworked for
+    weeks, so each slot's read asks for the route's own ceiling (it clamps, never refuses)."""
+    import asyncio
+
+    from backend import gateway_rest
+
+    usage = _Usage({"s9": [_turn(credits=100.0)], "s8": []})
+    monkeypatch.setattr(gateway_rest, "usage_turns", usage)
+    got = asyncio.run(fold.read_slot_usage(["s9", "s8", "s9"]))
+    assert got == {"s9": [_turn(credits=100.0)], "s8": []}
+    assert sorted(usage.reads) == [("s8", fold.USAGE_WINDOW_DAYS), ("s9", fold.USAGE_WINDOW_DAYS)]
+    assert fold.USAGE_WINDOW_DAYS == 90
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"refused": "no_token"},
+        {"refused": "no_origin"},
+        {"refused": "transport"},
+        {"status": 404, "body": {"error": "not found", "code": "not_found"}},
+        {"status": 400, "body": {"error": "slot is required", "code": "slot_required"}},
+        {"status": 200, "body": {"slot": "s11"}},
+        {"status": 200, "body": {"slot": "s11", "turns": "x"}},
+    ],
+)
+def test_an_unanswered_usage_read_raises_rather_than_under_reporting(monkeypatch, answer) -> None:
+    """A slot whose usage the gateway did not answer must fail the call, not be
+    summed as zero into a figure presented as the lifetime total."""
+    import asyncio
+
+    from backend import gateway_rest
+
+    usage = _Usage({"s10": [_turn(credits=7.0)], "s11": gateway_rest.GatewayAnswer(**answer)})
+    monkeypatch.setattr(gateway_rest, "usage_turns", usage)
+    with pytest.raises(fold.UsageUnavailable):
+        asyncio.run(fold.read_slot_usage(["s10", "s11"]))
+    assert issubclass(fold.UsageUnavailable, fold.FoldError)
 
 
 def test_deeply_nested_record_does_not_crash_the_fold() -> None:
@@ -551,27 +581,11 @@ def test_deeply_nested_record_does_not_crash_the_fold() -> None:
     assert any(ok is False for _rec, ok in out)
 
 
-def test_unreadable_shard_raises_rather_than_under_reporting(
-    wire_sources: dict[str, Path],
-) -> None:
-    """An oversized shard must fail the call, not be skipped from a LIFETIME total.
-
-    Fixture: a good shard plus one past the byte ceiling."""
-    root = wire_sources["root"]
-    _write_queue(root, [{"issue": 11, "slot": "s11", "previous_slots": []}])
-    _write_usage(wire_sources["usage"], "2026-08-24", [{"slot": "s11", "credits": 7.0}])
-    # One shard deliberately past the read ceiling.
-    big = wire_sources["usage"] / "2026-08-23.jsonl"
-    big.write_text("x" * (fold.MAX_LOG_BYTES + 1024), encoding="utf-8")
-    with pytest.raises(fold.FoldError):
-        fold.list_item_sessions(11, repo=TEST_REPO, root=root)
-
-
 def test_printable_redacts_credentials_but_keeps_readable_titles() -> None:
     """Issue titles are attacker-controlled and rendered in the dashboard, so redact.
 
     Chinese or Cyrillic titles must stay readable (no `ascii()` escaping)."""
-    secret = "ghp_" + "A" * 36
+    secret = github_classic(seed=28)
     out = fold._printable(f"crash when token {secret} is set", 200)
     assert secret not in out, "a credential-shaped token reached dashboard-bound text"
 
@@ -644,7 +658,7 @@ def test_populated_columns_includes_column_nonzero_on_one_row() -> None:
     assert "cost" in fold.populated_columns(rows)
 
 
-# 14. list_item_sessions for an item with no queue entry returns [].
+# 14. An item with no queue entry has no sessions.
 
 
 def test_item_with_no_queue_entry_returns_empty(wire_sources: dict[str, Path]) -> None:
@@ -653,6 +667,7 @@ def test_item_with_no_queue_entry_returns_empty(wire_sources: dict[str, Path]) -
     that it does not raise."""
     root = wire_sources["root"]
     _write_queue(root, [{"issue": 99, "slot": "s", "previous_slots": []}])
+    assert fold.item_slots(1, repo=TEST_REPO, root=root) == {}
     assert fold.list_item_sessions(1, repo=TEST_REPO, root=root) == []
 
 
@@ -787,8 +802,8 @@ def test_the_census_key_is_REDACTED(tmp_path: Path) -> None:
     Agent-driven jobs write the trail, so a repository value is attacker-reachable
     text, like an issue title.
     """
-    key = aws_secret(seed=53)
-    secret = f"acme/x-aws_secret_access_key={key}"
+    key = github_classic(seed=53)
+    secret = f"acme/x-{key}"
     _write_log(
         tmp_path,
         [
@@ -1066,3 +1081,18 @@ def test_a_queue_that_never_existed_is_still_simply_empty(tmp_path: Path) -> Non
     the honest answer -- this is the common case on a freshly connected repository.
     """
     assert fold._read_queue(repo=TEST_REPO, root=tmp_path) == {}
+
+
+def test_the_pipeline_reads_from_the_apps_own_data_directory(tmp_path: Path) -> None:
+    """Owner ruling D10: the scheduled jobs write the trail and the queue into this
+    app's own data directory (``ctx.data_dir / "pipeline"``), and the fold resolves
+    them there without creating anything; it opens no path in the data home."""
+    from backend import _host
+    from harness import make_ctx
+
+    data_dir = tmp_path / "apps" / "issue-radar" / "data"
+    _host.bind(make_ctx(data_dir=data_dir))
+    assert fold._workspace() == data_dir / "pipeline"
+    assert fold.audit_log_path() == data_dir / "pipeline" / fold.AUDIT_LOG_NAME
+    assert fold.queue_path(repo="o/r").parent == data_dir / "pipeline"
+    assert not (tmp_path / "apps").exists()

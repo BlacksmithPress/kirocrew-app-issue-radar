@@ -2,8 +2,10 @@
 
 Its slot key and title, liveness and the freshly read crew record, the scoped
 auto-approve grant it runs under, attaching or launching it with its turn model, and
-dispatching a turn. Callers reach every name here through
-:mod:`backend.crew_runtime`.
+dispatching a turn. The slot, its title, its turns and its AutoNudge loop all go
+through ``ctx.chat_slots`` (:mod:`backend.crew_slots`), and the grant through the
+worker auto-approve seam (``_host.worker_grants``). Callers reach every name here
+through :mod:`backend.crew_runtime`.
 """
 
 from __future__ import annotations
@@ -14,25 +16,10 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from ._host import rehydrate_slot_from_history_async
-from ._host import _run_chat
-from ._host import slot_history_key
 from ._host import worker_grants
 
-from . import crew_model, crew_store, provider
+from . import crew_model, crew_slots, crew_store, provider
 from .crew_runtime_prompt import compose_turn_prompt_async
-
-try:  # the autonudge service is feature-flagged; the runtime degrades without it
-    from ._host import get_instance as _autonudge_instance
-except ImportError:  # pragma: no cover - defensive
-    _autonudge_instance = None  # type: ignore[assignment]
-
-try:
-    from ._host import redact_credentials, redact_exfiltration_urls
-
-    _HAS_SECURITY = True
-except ImportError:  # pragma: no cover - defensive
-    _HAS_SECURITY = False
 
 
 logger = logging.getLogger("kirocrew.app.issue-radar")
@@ -47,6 +34,11 @@ APP_NAME = "issue-radar"
 #: deliberately slow. ``autonudge`` clamps it to [15s, 24h].
 DEFAULT_IDLE_SECS = 300
 
+#: The last title this process set on each crew slot: ``slot key -> (slot object id,
+#: title)``. ``ctx.chat_slots.set_title`` stores the title redacted and pushes it to
+#: every dashboard, so a title is set once per slot object rather than every cycle.
+_titled: dict[str, tuple[int, str]] = {}
+
 
 # ── session launch / attach ─────────────────────────────────────────────────
 
@@ -60,19 +52,13 @@ def stop_sentinel_path(owner: str, repo: str, crew_id: str, root: Path | None = 
 
 
 def _slot_title(owner: str, repo: str, crew: dict[str, Any], slot_key: str) -> str:
-    """A human title for the worker slot, redacted.
+    """A human title for the worker slot.
 
     The crew name is FREE TEXT in the create dialog, and a title is persisted and
-    broadcast, so it gets the same treatment as ``auto_research``'s campaign name:
-    redact, and if the redactors are unavailable fail CLOSED to the slot key, which
-    carries no user content.
+    broadcast, so ``ctx.chat_slots.set_title`` stores it redacted and withholds it
+    (the slot keeps its key as its name) when redaction is not available.
     """
-    raw = f"{crew.get('name') or slot_key} · {owner}/{repo}"
-    if not _HAS_SECURITY:
-        return slot_key
-    raw, _ = redact_exfiltration_urls(raw)
-    raw, _ = redact_credentials(raw)
-    return raw
+    return f"{crew.get('name') or slot_key} · {owner}/{repo}"
 
 
 # ── the auto-approve grant ──────────────────────────────────────────────────
@@ -161,11 +147,10 @@ def sync_trust(slot: Any, crew: dict[str, Any]) -> bool:
     and not only by the caller, so this function cannot hand a grant to a paused
     crew whatever path reaches it.
 
-    ``slot._trust_scope`` carries the scope key onto the slot (the seam writes
-    it), because the consumer of the grant is the shared dashboard approval path —
-    a grant nothing consults is a control in name only. That attribute is the whole
-    opt-in: a slot without it is unaffected by any of this, and the interactive
-    ``slot._trust`` flag is never written here.
+    The seam carries the scope key onto the slot, because the consumer of the grant
+    is the shared dashboard approval path: a grant nothing consults is a control in
+    name only. A slot without it is unaffected by any of this, and the interactive
+    trust a person clicks is never written here.
 
     What bounds the grant, stated plainly because it is a security control: it is
     SEL-audited fail-closed before it exists, it expires ``TRUST_TTL_SECS`` after
@@ -177,7 +162,7 @@ def sync_trust(slot: Any, crew: dict[str, Any]) -> bool:
     """
     crew_id = str(crew.get("id") or "")
     want = bool(crew.get("unattended")) and is_live(crew)
-    had = bool(getattr(slot, "_trust_scope", ""))
+    had = _GRANTS.holds(slot, _grant_name(crew_id))
     if not want:
         release_grant(crew_id, slot)
         if had:
@@ -203,43 +188,53 @@ def sync_trust(slot: Any, crew: dict[str, Any]) -> bool:
 async def ensure_crew_session(state: Any, owner: str, repo: str, crew: dict[str, Any]) -> Any:
     """Attach to (or create) the crew's app-owned slot and return it.
 
-    Agent, workspace and model all come from the crew record. ``model`` OVERRIDES
-    whatever the chosen agent pins, because ``get_or_create_slot`` takes it as an
-    explicit argument — that is the intended precedence: the crew's config is the
-    operator's last word.
+    Through ``ctx.chat_slots``: the live slot under the crew's key, else its saved
+    conversation restored (``adopt_closed``: the app owns this slot's lifecycle, and
+    idle cleanup closes such a slot on idleness alone), else a new slot opened with
+    the crew record's agent, workspace and model. ``model`` OVERRIDES whatever the
+    chosen agent pins, because ``open`` stamps it on a new slot: the crew's config is
+    the operator's last word. The seam judges the agent the way the new-chat route
+    does, and opens a legacy ``crew-<id>`` key only for a conversation this app already
+    holds; a refusal raises and no slot is made.
     """
+    seam = crew_slots.require_chat_slots()
     slot_key = _slot_key(crew)
-    slot = state.get_or_create_slot(
-        name=slot_key,
-        agent=str(crew.get("agent") or "kirocrew"),
-        workspace=str(crew.get("workspace") or "default"),
-        model=str(crew.get("model") or ""),
-        app=APP_NAME,
-    )
-    title = _slot_title(owner, repo, crew, slot_key)
-    if slot.title != title or not getattr(slot, "_titled", False):
-        slot.title = title
-        # Lock the title: the loop's messages arrive as nudge/user rows on an
-        # app-owned slot nobody named, and an auto-titler that fired here would
-        # rename the crew's session after whatever the first turn happened to do.
-        slot._titled = True
-        log = getattr(state, "conversation_log", None)
-        if log is not None:
-            try:
-                await asyncio.to_thread(log.set_title, slot_history_key(slot), title)
-            except Exception:  # pragma: no cover - persistence is best-effort
-                logger.warning(
-                    "issue-radar: could not persist crew slot title for %s",
-                    slot_key,
-                    exc_info=True,
-                )
-        _call_if_present(state, "push_slot_title", slot.key, title)
+    slot = crew_slots.live_slot(state, slot_key)
+    if slot is None:
+        slot = await seam.restore(state, slot_key, adopt_closed=True)
+    if slot is None:
+        slot, _created = await seam.open(
+            state,
+            slot_key,
+            agent=str(crew.get("agent") or "kirocrew"),
+            workspace=str(crew.get("workspace") or "default"),
+            model=str(crew.get("model") or ""),
+        )
+    _set_title(state, slot, _slot_title(owner, repo, crew, slot_key))
     await asyncio.to_thread(sync_trust, slot, crew)
-    _call_if_present(state, "push_slots_update")
     return slot
 
 
+def _set_title(state: Any, slot: Any, title: str) -> None:
+    """Title the crew's slot once per slot object (``ctx.chat_slots.set_title``).
+
+    Set as a title the person gave, so the loop's messages, which arrive as rows on an
+    app-owned slot nobody named, never make an auto-titler rename the crew's session
+    after whatever its first turn happened to do.
+    """
+    key = str(getattr(slot, "key", "") or "")
+    if _titled.get(key) == (id(slot), title):
+        return
+    seam = crew_slots.chat_slots()
+    try:
+        if seam is not None and seam.set_title(state, slot, title):
+            _titled[key] = (id(slot), title)
+    except Exception:  # pragma: no cover - a title is never load-bearing
+        logger.warning("issue-radar: could not title crew slot %s", key, exc_info=True)
+
+
 async def _turn_model_items(
+    state: Any,
     slot: Any,
     owner: str,
     repo: str,
@@ -258,8 +253,14 @@ async def _turn_model_items(
     if crew_model.is_held(crew):
         # A person's pick holds the slot's model: there is nothing to choose.
         return None
-    return await asyncio.to_thread(
-        partial(crew_store.list_work_items, owner, repo, str(crew.get("id")), root, open_only=True)
+    return await crew_store.list_work_items(
+        owner,
+        repo,
+        str(crew.get("id")),
+        root,
+        open_only=True,
+        state=state,
+        slot_key=_slot_key(crew),
     )
 
 
@@ -311,7 +312,7 @@ async def _apply_turn_model(
     The decision and the write are one synchronous step after the read, so a turn
     that started during the read is seen and left alone.
     """
-    items = await _turn_model_items(slot, owner, repo, crew, root)
+    items = await _turn_model_items(state, slot, owner, repo, crew, root)
     if items is None:
         return False
     moved = crew_model.apply_turn_model(state, slot, crew, items)
@@ -329,42 +330,67 @@ async def launch_crew(
 ) -> Any:
     """Bring a crew online: ensure its session, then arm its nudge loop.
 
-    ``max_cycles=0`` — a crew is not a bounded errand. Its brakes are the record's
+    ``max_cycles=0``: a crew is not a bounded errand. Its brakes are the record's
     ``enabled``/``retired_at`` flags, the STOP sentinel, and the app's own enabled
-    gate, all of which the watchdog re-reads every cycle.
+    gate, all of which the watchdog re-reads every cycle. The loop is armed through
+    ``ctx.chat_slots.arm_nudge``, which bounds every app loop at the owner's runtime
+    ceiling (``monitoring.max_runtime_secs``) even with ``max_cycles=0``; a loop that
+    reaches it stops, and the watchdog arms a fresh one on its next pass.
     """
     slot = await ensure_crew_session(state, owner, repo, crew)
     await _apply_turn_model(state, slot, owner, repo, crew, root)
-    svc = _autonudge_instance() if _autonudge_instance is not None else None
-    if svc is None:
-        logger.warning(
-            "issue-radar crew %s: autonudge unavailable — session exists but no loop",
-            crew.get("id"),
-        )
-        return slot
-    await svc.add(
-        slot_key=slot.key,
-        message=await compose_turn_prompt_async(slot, owner, repo, crew, root, key),
-        idle_secs=DEFAULT_IDLE_SECS,
-        max_cycles=0,
-        stop_sentinel_path=str(stop_sentinel_path(owner, repo, str(crew.get("id")), root)),
-        admission_check=lambda: state.get_slot(slot.key) is slot,
-    )
+    await arm_crew_loop(state, slot, owner, repo, crew, root, key)
     return slot
 
 
-# ── turn dispatch ───────────────────────────────────────────────────────────
+async def arm_crew_loop(
+    state: Any,
+    slot: Any,
+    owner: str,
+    repo: str,
+    crew: dict[str, Any],
+    root: Path | None = None,
+    key: provider.RepoKey | None = None,
+    *,
+    prompt: str | None = None,
+) -> bool:
+    """Arm the crew's AutoNudge loop on *slot*, replacing one already there. Whether it armed.
 
-#: What a crew's transcript says when its turn never got a permit. Rendered as an
-#: error row in the crew's own session, not only logged: a human who opens a crew
-#: that looks stalled must find the reason there, and the alternative is a silent
-#: gap where a turn should have been.
-NO_PERMIT_CARD = (
-    "This crew's turn never started: it waited for a free background-turn slot "
-    "and gave up. Nothing ran and nothing was rolled back. The crew gets another "
-    "turn on its next signal or idle cycle; raise "
-    "`dashboard.max_background_turns` if the fleet is queueing at the cap."
-)
+    The message is the turn prompt composed now unless *prompt* is given. A refusal
+    (AutoNudge not running, the slot not live, the stop file sensitive) is logged and
+    the watchdog tries again on its next pass.
+    """
+    seam = crew_slots.chat_slots()
+    if seam is None:
+        logger.warning(
+            "issue-radar crew %s: ctx.chat_slots unavailable; session exists but no loop",
+            crew.get("id"),
+        )
+        return False
+    message = prompt
+    if message is None:
+        message = await compose_turn_prompt_async(state, slot, owner, repo, crew, root, key)
+    sentinel = await asyncio.to_thread(stop_sentinel_path, owner, repo, str(crew.get("id")), root)
+    loop, error, status = await seam.arm_nudge(
+        state,
+        slot,
+        message=message,
+        idle_secs=DEFAULT_IDLE_SECS,
+        max_cycles=0,
+        stop_sentinel_path=str(sentinel),
+    )
+    if error is not None or loop is None:
+        logger.warning(
+            "issue-radar crew %s: its loop was not armed (%s): %s",
+            crew.get("id"),
+            status,
+            error or "no loop",
+        )
+        return False
+    return True
+
+
+# ── turn dispatch ───────────────────────────────────────────────────────────
 
 
 #: ``async (slot_key, prompt, consumed)``, set by ``crew_wake_inflight``: told when
@@ -384,157 +410,141 @@ async def _tell_admission(slot: Any, prompt: str, admitted: bool) -> bool:
     return True
 
 
-async def _capped_run_chat(state: Any, slot: Any, prompt: str) -> None:
-    """One crew turn, charged against the app-owned background-turn cap.
+class _TurnAdmission:
+    """Tells :data:`_ADMISSION_HOOK` whether one dispatched crew turn consumed its prompt.
 
-    Handed to ``enqueue_or_run_prompt`` in place of ``_run_chat`` itself. That
-    keeps the method's queue-vs-run decision intact — it checks ``running`` and
-    mutates with no ``await`` in between, so two concurrent wakes cannot both start
-    a turn — and wraps the cap around the turn it starts. Calling ``_run_chat``
-    directly skipped ``run_background_turn`` entirely, which is the whole point of
-    the cap: crews are the only fleet in the product that arms N loops firing
-    independently, so simultaneous wakes could put more turns on the runtime than
-    the cap allows while its counters reported the truth about a smaller number.
+    The hook hears ``True`` only once the model has CONSUMED the prompt: the chat
+    runner's consumption callbacks (output streamed, or a real end of turn), which
+    ``ctx.chat_slots.send`` passes through and which also ride any retry the runner
+    queues. A turn that ends before that tells it ``False``; a restart tells it
+    nothing, and the carry's process stamp hands the ask back. ``finalized`` is set
+    before the shielded write, so a cancel that lands during it cannot race another
+    write, and a completed failed write clears the flag so the end-of-turn settlement
+    retries it.
 
-    ``run_background_turn`` QUEUES at the cap rather than rejecting, so the only
-    failure it reports is a turn that never ran at all — after its own wait budget
-    expires. That is reported here rather than swallowed: a refused turn and a
-    finished one must not look the same from the outside.
+    Each attempt is settled when it ends. The first one: consumed, or else returned
+    unless a retry carrying these callbacks is queued (the slot's status,
+    ``retry_queued``). A retry the queue drain runs later is watched from its own
+    ``on_consumed(True)``: when that turn ends still consumed (an empty response
+    retracts it), the ask is consumed.
     """
-    # The hook hears ``True`` only once the model has CONSUMED the prompt: the
-    # runner's consumption callbacks (output streamed, or a real end of turn), which
-    # also ride any retry it queues. A cancel or a permit timeout before that tells
-    # it ``False``; a restart tells it nothing, and the carry's process stamp hands
-    # the ask back. ``finalized`` is set before the shielded write, so a cancel that
-    # lands during it cannot race another write. A completed failed write clears the
-    # flag so the end-of-turn settlement retries it.
-    #
-    # Each attempt is settled when it ends. The first one here: consumed, or else
-    # returned unless a retry carrying these callbacks is queued (a cancellation the
-    # runner swallowed ends it the same way). A retry the queue drain runs later is
-    # watched from its own ``_on_consumed(True)``: when that turn ends still
-    # consumed (an empty response retracts it), the ask is consumed.
-    consumed = False
-    finalized = False
-    first_done = False
-    watched: set[Any] = set()
 
-    async def _finalize() -> None:
-        nonlocal finalized
-        if not finalized:
-            finalized = True
-            if not await asyncio.shield(_tell_admission(slot, prompt, True)):
-                finalized = False
+    def __init__(self, state: Any, slot: Any, prompt: str) -> None:
+        self.state = state
+        self.slot = slot
+        self.prompt = prompt
+        self.consumed = False
+        self.finalized = False
+        self.first_done = False
+        self.watched: set[Any] = set()
 
-    async def _settle_after(turn: Any) -> None:
+    def _retry_queued(self) -> bool:
+        return crew_slots.retry_queued(crew_slots.status(self.state, self.slot))
+
+    async def finalize(self) -> None:
+        if not self.finalized:
+            self.finalized = True
+            if not await asyncio.shield(_tell_admission(self.slot, self.prompt, True)):
+                self.finalized = False
+
+    def note_consumed(self, value: bool = True) -> None:
+        self.consumed = value
+        turn = asyncio.current_task()
+        if value and self.first_done and turn is not None and turn not in self.watched:
+            self.watched.add(turn)
+            crew_slots.track(self.state, asyncio.ensure_future(self._settle_after(turn)))
+
+    async def _settle_after(self, turn: Any) -> None:
         try:
             await turn
         except (asyncio.CancelledError, Exception):
             if not turn.done():
                 raise
-        if consumed:
-            await _finalize()
+        if self.consumed:
+            await self.finalize()
 
-    def _note_consumed(value: bool = True) -> None:
-        nonlocal consumed
-        consumed = value
-        turn = asyncio.current_task()
-        if value and first_done and turn is not None and turn not in watched:
-            watched.add(turn)
-            watcher = asyncio.ensure_future(_settle_after(turn))
-            tasks = getattr(state, "_background_tasks", None)
-            keep = tasks if isinstance(tasks, set) else watched
-            keep.add(watcher)
-            watcher.add_done_callback(keep.discard)
-
-    def _retry_queued() -> bool:
-        queue = getattr(slot, "_queue", None)
-        items = queue if isinstance(queue, list) else []
-        return any(isinstance(e, dict) and e.get("_on_consumed") is _note_consumed for e in items)
-
-    async def _admitted_chat() -> None:
-        nonlocal first_done
-        # The prompt is composed by the crew runtime, so the ledger records the crew
-        # as the actor rather than a user.
+    async def settle(self, task: asyncio.Task[Any]) -> None:
+        """Settle the first attempt once *task*, the turn ``send`` started, has ended."""
         try:
-            await _run_chat(
-                state,
-                slot,
-                prompt,
-                _directive_user_origin=False,
-                _turn_actor="crew",
-                _on_consumed=_note_consumed,
-                _on_irreversibly_consumed=_finalize,
+            await task
+        except asyncio.CancelledError:
+            if not task.done():
+                raise  # this watcher was cancelled (shutdown), not the turn
+            self.first_done = True
+            if not self.finalized and (self.consumed or not self._retry_queued()):
+                await asyncio.shield(_tell_admission(self.slot, self.prompt, self.consumed))
+            return
+        except Exception:
+            # The turn failed (no background-turn permit within its wait, a backend
+            # error): the gateway's guarded start shows its own card in the session.
+            logger.warning(
+                "issue-radar: crew turn on %s ended with an error",
+                getattr(self.slot, "key", "?"),
+                exc_info=True,
             )
-        finally:
-            # On every exit, a cancellation included: a retry it left queued is then
-            # watched like any other.
-            first_done = True
-        if consumed:
-            await _finalize()
-        elif not finalized and not _retry_queued():
-            await _tell_admission(slot, prompt, False)
-
-    try:
-        await state.run_background_turn(slot, _admitted_chat())
-    except asyncio.CancelledError:
-        if not finalized and (consumed or not _retry_queued()):
-            await asyncio.shield(_tell_admission(slot, prompt, consumed))
-        raise
-    except (asyncio.TimeoutError, TimeoutError):
-        if not finalized:
-            await _tell_admission(slot, prompt, consumed)
-        logger.warning(
-            "issue-radar: crew turn on %s never got a background-turn permit",
-            getattr(slot, "key", "?"),
-        )
-        try:
-            # Lazy import: this module is a crew_runtime facade owner, so a
-            # module-level import becomes a mirror export the facade must
-            # re-declare. Keeping it local avoids that contract.
-            from ._host import GATEWAY_NOTICE_CREW_TURN_NO_PERMIT, gateway_notice_meta
-
-            slot.append(
-                "error",
-                NO_PERMIT_CARD,
-                "msg msg-err",
-                meta=gateway_notice_meta(GATEWAY_NOTICE_CREW_TURN_NO_PERMIT),
-            )
-        except Exception:  # pragma: no cover - the card is never load-bearing
-            logger.debug("issue-radar: could not render the no-permit card", exc_info=True)
-        _call_if_present(state, "push_slots_update")
+        self.first_done = True
+        if self.consumed:
+            await self.finalize()
+        elif not self.finalized and not self._retry_queued():
+            await _tell_admission(self.slot, self.prompt, False)
 
 
 def dispatch_crew_turn(state: Any, slot: Any, prompt: str) -> bool:
-    """Start — or queue — one crew turn. Returns True when a turn actually started.
+    """Start one crew turn. Returns True when a turn actually started.
 
     THE dispatch path for this app: every route by which a crew gets a turn comes
-    through here — the sweep's wake, and anything a request injects into a crew's
-    session — so the cap covers all of them. A second copy of this call is how one
-    of them ships uncapped again.
+    through here, so every one of them goes through ``ctx.chat_slots.send``, which
+    runs the turn under the operator's background-turn cap and the gateway's guarded
+    start (its turn ceiling, and the card it shows when a turn never got a permit).
+    The turn is recorded with the actor ``app``. A slot already running queues the
+    message instead, with no consumption callbacks, and that answers ``False``.
     """
-    return bool(slot.enqueue_or_run_prompt(prompt, _capped_run_chat, state))
+    seam = crew_slots.chat_slots()
+    if seam is None:
+        logger.warning("issue-radar: no ctx.chat_slots, so no crew turn on %s", slot.key)
+        return False
+    admission = _TurnAdmission(state, slot, prompt)
+    try:
+        task = seam.send(
+            state,
+            slot,
+            prompt,
+            append_user=True,
+            user_origin=False,
+            on_consumed=admission.note_consumed,
+            on_irreversibly_consumed=admission.finalize,
+        )
+    except (PermissionError, RuntimeError, ValueError):
+        logger.warning("issue-radar: crew turn on %s was refused", slot.key, exc_info=True)
+        return False
+    if task is None:
+        return False
+    crew_slots.track(state, asyncio.ensure_future(admission.settle(task)))
+    return True
 
 
 def _slot_key(crew: dict[str, Any]) -> str:
-    """The crew's session key. One definition, because a second spelling of the
+    """The crew's session key: the one its record was born with
+    (:func:`crew_store.crew_slot_key`). One definition, because a second spelling of the
     fallback would silently address a different slot."""
-    return str(crew.get("slot_key") or f"crew-{crew.get('id')}")
+    return crew_store.crew_slot_key(crew)
 
 
 async def _rehydrate(state: Any, slot_key: str) -> Any:
-    """Rebuild a slot the gateway does not hold in memory (tab closed, restart).
+    """Bring back a slot the gateway does not hold in memory (tab closed, restart).
 
-    ``autonudge`` cannot do this for us: arming and firing both gate on the slot
-    being resident, so a crew whose slot left ``_slots`` is unreachable by nudge
-    alone. Reads are hoisted off the event loop by the async form.
+    AutoNudge cannot do this for us: arming and firing both gate on the slot being
+    resident, so a crew whose slot left the registry is unreachable by nudge alone.
+    ``ctx.chat_slots.restore`` reads off the event loop and answers only a slot this
+    app owns.
     """
-    if not slot_key:
+    seam = crew_slots.chat_slots()
+    if not slot_key or seam is None:
         return None
     try:
-        return await rehydrate_slot_from_history_async(state, slot_key)
+        return await seam.restore(state, slot_key, adopt_closed=True)
     except Exception:  # pragma: no cover - defensive
-        logger.debug("issue-radar: rehydrate failed for %s", slot_key, exc_info=True)
+        logger.debug("issue-radar: restore failed for %s", slot_key, exc_info=True)
         return None
 
 
@@ -582,13 +592,3 @@ def is_live(crew: dict[str, Any]) -> bool:
     return bool(
         crew.get("enabled") and not crew.get("retired_at") and not crew.get("paused_reason")
     )
-
-
-def _call_if_present(obj: Any, name: str, *args: Any) -> None:
-    """Call an optional method on the dashboard state (test stubs omit most of them)."""
-    fn = getattr(obj, name, None)
-    if callable(fn):
-        try:
-            fn(*args)
-        except Exception:  # pragma: no cover - UI push is never load-bearing
-            logger.debug("issue-radar: %s failed", name, exc_info=True)

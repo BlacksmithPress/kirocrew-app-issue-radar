@@ -4,8 +4,8 @@
 per route the built-in mounted, plus the reads the built-in page took from the
 dashboard itself), binds the context, reports what the gateway lacks through
 ``ctx.health`` and touches no file. Handlers are called ``handler(request, ctx)``
-by the registry. The lifecycle hooks start and stop the watcher on
-``ctx.http_app`` and cancel in-flight dependency refreshes.
+by the registry. The lifecycle hooks start and stop the watcher, each callback
+awaited with no argument, and cancel in-flight dependency refreshes.
 """
 
 from __future__ import annotations
@@ -50,24 +50,39 @@ def test_registering_binds_the_context_and_writes_nothing(tmp_path):
     assert not (tmp_path / "data").exists()
 
 
+def _every_seam():
+    """A context carrying the seams that need a running gateway too."""
+
+    async def _oneshot(prompt, *, label, on_behalf_of=None):
+        return ""
+
+    return make_ctx(turns=SimpleNamespace(run_oneshot=_oneshot))
+
+
 def test_health_names_an_older_gateway():
     ctx = make_ctx(sdk_level=0)
     app_hooks.register_routes(ctx)
     assert ctx.health.status == "degraded"
-    assert any("App Kit level 1" in issue for issue in ctx.health.issues)
+    assert any(f"needs level {_host.REQUIRED_SDK_LEVEL}" in issue for issue in ctx.health.issues)
 
 
 def test_health_is_clean_on_the_pinned_host():
-    ctx = make_ctx()
+    ctx = _every_seam()
     app_hooks.register_routes(ctx)
     assert ctx.health.issues == []
 
 
-def test_health_names_each_missing_host_service():
+def test_health_names_a_missing_seam():
     ctx = make_ctx()
-    with mock.patch.object(_host, "_host_module", return_value=None):
+    app_hooks.register_routes(ctx)
+    assert ctx.health.issues == ["ctx.turns: the gateway does not provide it to issue-radar"]
+
+
+def test_health_names_a_missing_backend_sdk():
+    ctx = _every_seam()
+    with mock.patch.object(_host, "_sdk_module", return_value=None):
         app_hooks.register_routes(ctx)
-    assert any(i.startswith("sel:") for i in ctx.health.issues)
+    assert any(i.startswith(f"{_host.SDK}: level 0") for i in ctx.health.issues)
 
 
 def test_a_record_dispatches_with_the_registrys_call_shape():
@@ -99,30 +114,40 @@ def test_a_disabled_app_still_answers_403():
 
 
 class TestLifecycle:
-    def test_startup_without_the_gateway_application_is_degraded_not_fatal(self):
+    def test_startup_without_the_dashboard_state_is_degraded_not_fatal(self):
         ctx = make_ctx(http_app=None)
-        app_hooks.register_routes(ctx)
-        with mock.patch.object(watch, "start_watcher") as start:
+        with mock.patch.object(watch, "start_watcher", mock.AsyncMock()) as start:
+            app_hooks.register_routes(ctx)
             asyncio.run(app_hooks.on_startup(ctx))
-        start.assert_not_called()
-        assert any("no gateway application" in issue for issue in ctx.health.issues)
+        # The new-issue and CI-failure passes need no dashboard state; the crews do.
+        start.assert_awaited_once_with()
+        assert any("no dashboard state" in issue for issue in ctx.health.issues)
 
-    def test_startup_and_shutdown_run_the_watcher_on_the_gateway_application(self):
+    def test_startup_and_shutdown_run_each_callback_with_no_argument(self):
         gateway = web.Application()
+        gateway["state"] = object()
         ctx = make_ctx(http_app=gateway)
         calls = []
 
-        async def _start(app):
-            calls.append(("start", app))
+        async def _start():
+            calls.append("start")
 
-        async def _stop(app):
-            calls.append(("stop", app))
+        async def _stop():
+            calls.append("stop")
 
         with mock.patch.object(watch, "start_watcher", _start), mock.patch.object(watch, "stop_watcher", _stop):
             app_hooks.register_routes(ctx)
             asyncio.run(app_hooks.on_startup(ctx))
             asyncio.run(app_hooks.on_shutdown(ctx))
-        assert calls == [("start", gateway), ("stop", gateway)]
+        assert calls == ["start", "stop"]
+        assert ctx.health.issues == ["ctx.turns: the gateway does not provide it to issue-radar"]
+
+    def test_startup_binds_the_context_it_is_handed(self):
+        first, second = make_ctx(), make_ctx()
+        app_hooks.register_routes(first)
+        with mock.patch.object(watch, "start_watcher", mock.AsyncMock()):
+            asyncio.run(app_hooks.on_startup(second))
+        assert _host.bound() is second
 
     def test_shutdown_cancels_outstanding_deps_refreshes(self):
         gateway = web.Application()
@@ -164,54 +189,81 @@ class TestTheReadsTheBuiltInTookFromTheDashboard:
             resp = asyncio.run(routes._handle_gitlab_hosts(make_mocked_request("GET", "/x")))
         assert json.loads(resp.body) == {"gitlab_hosts": ["a.example", "b.example"]}
 
-    @pytest.mark.parametrize("surface,handler", [("models", "_handle_models"), ("agents", "_handle_agents")])
-    def test_models_and_agents_are_the_hosts_own_handlers(self, surface, handler):
+    @pytest.mark.parametrize("seam,handler", [("model_list", "_handle_models"), ("agent_roster", "_handle_agents")])
+    def test_models_and_agents_are_the_seams_answer_to_the_request(self, seam, handler):
         request = make_mocked_request("GET", "/x")
-        host = mock.AsyncMock(return_value=web.json_response({"ok": surface}))
-        with mock.patch.object(_host, "dashboard_handler", return_value=host) as pick:
-            resp = asyncio.run(getattr(routes, handler)(request))
-        pick.assert_called_once_with(surface)
-        host.assert_awaited_once_with(request)
-        assert json.loads(resp.body) == {"ok": surface}
+        answer = mock.AsyncMock(return_value=web.json_response({"ok": seam}))
+        _host.bind(make_ctx(**{seam: answer}))
+        resp = asyncio.run(getattr(routes, handler)(request))
+        answer.assert_awaited_once_with(request)
+        assert json.loads(resp.body) == {"ok": seam}
 
     @pytest.mark.parametrize("handler", ["_handle_models", "_handle_agents"])
-    def test_without_the_host_handler_the_read_is_refused(self, handler):
-        with mock.patch.object(_host, "dashboard_handler", return_value=None):
-            resp = asyncio.run(getattr(routes, handler)(make_mocked_request("GET", "/x")))
+    def test_without_the_seam_the_read_is_refused(self, handler):
+        resp = asyncio.run(getattr(routes, handler)(make_mocked_request("GET", "/x")))
         assert resp.status == 503
         assert json.loads(resp.body)["code"] == "host_unavailable"
 
-    def test_the_pinned_host_provides_both_handlers(self):
-        assert callable(_host.dashboard_handler("models"))
-        assert callable(_host.dashboard_handler("agents"))
+    def test_the_pinned_hosts_context_provides_both_seams(self):
+        from kiro_crew.apps.context import AppContext
+
+        assert callable(getattr(AppContext, "model_list", None))
+        assert callable(getattr(AppContext, "agent_roster", None))
 
 
 class TestLiveSlots:
-    def _call(self, query, state):
+    """``/pipeline/live-slots`` answers through ``ctx.chat_slots`` for this app's own keys."""
+
+    def _call(self, query, state, *, live=()):
         from backend import pipeline_routes
 
         app = web.Application()
-        app["state"] = state
+        if state is not None:
+            app["state"] = state
         request = make_mocked_request("GET", f"/x?{query}", app=app)
         return asyncio.run(pipeline_routes._handle_live_slots(request))
 
+    @staticmethod
+    def _seam(live=()):
+        return SimpleNamespace(
+            is_own_key=lambda key: key.startswith("issue-radar-"),
+            get=lambda state, key: object() if key in live else None,
+        )
+
     def test_answers_which_of_the_given_keys_are_live(self):
-        state = SimpleNamespace(_slots={"chat:a": object(), "chat:b": object()})
-        resp = self._call("key=chat:a&key=chat:gone&key=chat:a", state)
-        assert json.loads(resp.body) == {"live": ["chat:a"]}
+        _host.bind(make_ctx(chat_slots=self._seam(live={"issue-radar-a", "issue-radar-b"})))
+        resp = self._call("key=issue-radar-a&key=issue-radar-gone&key=issue-radar-a", object())
+        assert json.loads(resp.body) == {"live": ["issue-radar-a"]}
 
     def test_reveals_no_slot_the_caller_did_not_name(self):
-        state = SimpleNamespace(_slots={"chat:secret": object()})
-        resp = self._call("key=chat:mine", state)
+        _host.bind(make_ctx(chat_slots=self._seam(live={"issue-radar-secret"})))
+        resp = self._call("key=issue-radar-mine", object())
         assert json.loads(resp.body) == {"live": []}
 
-    def test_no_session_list_is_unknown_not_retired(self):
-        resp = self._call("key=chat:a", None)
+    def test_a_key_that_is_not_this_apps_is_unknown_not_retired(self):
+        _host.bind(make_ctx(chat_slots=self._seam(live={"chat:a"})))
+        resp = self._call("key=chat:a", object())
         assert resp.status == 503
+        assert json.loads(resp.body)["code"] == "unavailable"
+
+    def test_no_session_list_is_unknown_not_retired(self):
+        _host.bind(make_ctx(chat_slots=self._seam()))
+        assert self._call("key=issue-radar-a", None).status == 503
+        _host.bind(make_ctx(chat_slots=None))
+        assert self._call("key=issue-radar-a", object()).status == 503
+
+    def test_the_hosts_seam_answers_for_a_slot_stamped_with_this_app(self):
+        slots = {
+            "issue-radar-a": SimpleNamespace(key="issue-radar-a", _app="issue-radar"),
+            "issue-radar-b": SimpleNamespace(key="issue-radar-b", _app="other-app"),
+        }
+        state = SimpleNamespace(get_slot=slots.get)
+        resp = self._call("key=issue-radar-a&key=issue-radar-b&key=issue-radar-c", state)
+        assert json.loads(resp.body) == {"live": ["issue-radar-a"]}
 
     def test_too_many_keys_is_a_400(self):
         from backend import pipeline_routes
 
         query = "&".join(f"key=k{i}" for i in range(pipeline_routes.LIVE_SLOTS_MAX_KEYS + 1))
-        resp = self._call(query, SimpleNamespace(_slots={}))
+        resp = self._call(query, object())
         assert resp.status == 400

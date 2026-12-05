@@ -2,9 +2,8 @@
 
 When a person (not a crew) removes the needs-human label after a pass, the gateway's
 sweep records that answer here, in the ``answers`` section, beside the sweep's own
-per-issue check marks (``items``). The crew log is not involved: Issue Radar is
-moving out of core, so its answer state stays in a file the app owns and the core
-crew-log schema and the ``radar`` fold are unchanged.
+per-issue check marks (``items``). The crew log is not involved: the answer state
+stays in a file the app owns, and the crew ledger's entries and fold are unchanged.
 
 An answer hides an answerable pass (``crew_store_ledger.read_skips``) that it is
 newer than. A crew recording a new pass on that number after the answer marks the
@@ -27,10 +26,10 @@ from pathlib import Path
 from typing import Any
 
 from ._host import atomic_write, read_json_or
-from ._host import RADAR_TEXT_LIMIT
 
 from . import store
 from .crew_store_records import ANSWERABLE_SKIP_SCOPES
+from .crew_vocab import RADAR_TEXT_LIMIT
 
 logger = logging.getLogger(__name__)
 
@@ -51,10 +50,6 @@ SCHEMA = 1
 #: pinned, a new answer is evicted as it is written, and counted.
 ANSWERS_LIMIT = 500
 _LOCK = threading.Lock()
-#: Held across a re-skip of an answered number -- the answer's observation, its
-#: supersede mark, the crew-log append and any rollback -- so two crews re-skipping
-#: the same answer cannot interleave (``crew_store_ledger.commit_work_progress``).
-RESKIP_LOCK = threading.Lock()
 
 
 def path(owner: str, repo: str, root: Path | None = None) -> Path:

@@ -16,7 +16,8 @@ from aiohttp import web
 
 from .. import store
 
-from .ai import _language_directive
+from ..llm_json import parse_llm_json
+from .ai import ONESHOT_TAGGING, _language_directive
 from .recommendations import _RECO_ISSUE_SAMPLE
 
 logger = logging.getLogger("kirocrew.app.issue-radar")
@@ -145,16 +146,12 @@ async def _compute_tagging_suggestions(
     ``ui_language`` is resolved by the caller (``_handle_generate_tagging``) rather
     than here, so one request's prompt and the cache entry it produces cannot
     disagree about the language — the same split the issue-ai path uses."""
-    import uuid
-
-    from .._host import parse_llm_json
     from .._host import redact
 
     from .. import routes  # circular import: backend.routes imports this module
 
     prompt = _build_tagging_prompt(owner, repo, labels, issues, ui_language=ui_language)
-    key = f"issue-radar-tagging:{owner}/{repo}:{uuid.uuid4().hex}"
-    text = await routes._run_oneshot_model(request, key, prompt)
+    text = await routes._run_oneshot_model(request, ONESHOT_TAGGING, prompt)
 
     data = parse_llm_json(text) or {}
     known = {lab.get("name") for lab in labels if lab.get("name")}

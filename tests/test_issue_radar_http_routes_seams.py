@@ -548,8 +548,8 @@ class TestLoaderAndComputeSeams(unittest.IsolatedAsyncioTestCase):
             await routes._compute_issue_ai(req, "o", "r", 7, {"labels": []}, [])
             await routes._compute_pr_ai(req, "o", "r", 7, {}, [], [])
             await routes._compute_tagging_suggestions(req, "o", "r", [], [])
-        prefixes = [c.args[1].split(":", 1)[0] for c in oneshot.await_args_list]
-        self.assertEqual(prefixes, ["issue-radar-ai", "issue-radar-pr-ai", "issue-radar-tagging"])
+        labels = [c.args[1] for c in oneshot.await_args_list]
+        self.assertEqual(labels, ["issue-ai", "pull-ai", "tagging"])
 
 
 class TestWriteHelperSeams(unittest.IsolatedAsyncioTestCase):

@@ -5,24 +5,26 @@ One repository's crews live under its repo data dir::
     repos/<owner>/<repo>/crews/settings.json      protocol constants, repo-wide
     repos/<owner>/<repo>/crews/<crew_id>.json     one crew
 
-Those two are operator configuration and are files. The crew's WORK -- its work
-items, its progress lines and its passes -- is not: it is a projection of the
-crew's own crew log. ``issue_radar_crew_record`` appends one ``radar/recorded``
-entry per call to the session log of the slot the crew runs on, and every read of
-a work item, a progress line or the repository's shared skip index folds those
-entries (the ``radar`` projection in ``kiro_crew.crew_log.projection``). See the
-ledger section of ``crew_store_log`` for what that buys and what it costs.
+Those two are operator configuration and are files. The crew's WORK (its work
+items, its progress lines and its passes) is not: it is a fold of the crew's own
+crew log. ``issue_radar_crew_record`` appends one ``app:issue-radar/recorded`` entry
+per call to the crew log of the crew's chat slot (``ctx.chat_slots.append_log_entry``),
+and every read of a work item, a progress line or the repository's shared skip index
+folds those entries, and the ``radar/recorded`` entries the built-in wrote before the
+move (``backend.crew_ledger_fold``). See ``crew_store_log`` for what that buys and what
+it costs. Every ledger read and write is a coroutine; the record and settings reads
+stay blocking functions.
 
 Every file carries ``schema``. Issue Radar's usual versioning strategy — a schema
 mismatch is a cache miss, refetch from the forge — does NOT transfer here: a crew
 record has no upstream to refetch from, so readers coerce forward on read and a
 real migration is required if the shape ever changes incompatibly.
 
-Locking. ``store_issues.py``'s per-record lock is the model for the crew record. The
-ledger takes no lock of its own: an append to a crew log is serialised by the
-crew log's writer, and every invariant the old three-file transaction held under
-three locks -- a phase never moves without its logged reason, an issue is never
-skipped without being indexed -- is a property of ONE entry instead.
+Locking. ``store_issues.py``'s per-record lock is the model for the crew record. A
+ledger write holds the crew's write lock (an ``asyncio`` lock) across its fold, its
+refusals and its append, and every invariant the old three-file transaction held
+under three locks (a phase never moves without its logged reason, an issue is never
+skipped without being indexed) is a property of ONE entry instead.
 """
 
 from __future__ import annotations
@@ -40,8 +42,7 @@ from . import _facade_mirror
 # never import this module. New work goes to the owner of its responsibility:
 #
 #   ``crew_store_records`` -- the schema, number guards, paths, settings and crew records
-#   ``crew_store_unit_order`` -- the order a crew's log units recorded in, behind no-follow holds
-#   ``crew_store_log`` -- the ledger's entry type, write locks, landed checks, errors, units
+#   ``crew_store_log`` -- the ledger's entry type, errors, write locks, the per-slot fold
 #   ``crew_store_carry`` -- carrying the pre-projection files into the crew log
 #   ``crew_store_ledger`` -- the folded work items, events and passes, and the appends
 #   ``crew_store_fabric`` -- the fabric fold of every crew's work items
@@ -50,7 +51,6 @@ from . import _facade_mirror
 #: Owner modules, lowest layer first: the first holder of a name answers its reads.
 _OWNERS = (
     f"{__package__}.crew_store_records",
-    f"{__package__}.crew_store_unit_order",
     f"{__package__}.crew_store_log",
     f"{__package__}.crew_store_carry",
     f"{__package__}.crew_store_ledger",
@@ -69,15 +69,18 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
     from .crew_store_carry import (  # noqa: F401
         _CARRIED_TEXT_FIELDS,
         _CARRY_SHRINK_STEPS,
+        _ENTRY_DATA_BYTES,
         _ITEMS_CARRIED_MARKER,
         _ITEMS_CARRY_BEGUN_MARKER,
         _MAX_CARRIED_TEXT,
         _SKIPS_CARRIED_MARKER,
         _SKIPS_CARRY_BEGUN_MARKER,
-        _all_landed,
+        _begin_carry,
         _carried_history_complete,
         _carry_legacy_forward,
         _carry_pending,
+        _entry_fits,
+        _finish_carry,
         _legacy_carry_rows,
         _legacy_ci_state,
         _legacy_item_entries,
@@ -100,6 +103,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         fold_fabric,
     )
     from .crew_store_ledger import (  # noqa: F401
+        _WriteView,
         _all_ledgers,
         _answer_over_own_pass,
         _answered_over,
@@ -109,10 +113,12 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         _hides,
         _prepare_write,
         _record_entry,
-        _require_crew_log,
+        _require_live_slot,
+        _reskip_locks,
         _skip_precedence,
         _standing_skip,
-        _units_for_write,
+        _state,
+        _write_view,
         commit_work_progress,
         is_skipped,
         list_work_items,
@@ -128,34 +134,43 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         record_human_answer,
     )
     from .crew_store_log import (  # noqa: F401
-        _APPEND_FLUSH_SECONDS,
-        _ENTRY_SRC,
-        FOLD_NAME,
-        LEDGER_ENTRY_TYPE,
+        CODE_NOT_RECORDED,
+        CODE_RATE_LIMITED,
+        CODE_TOO_LARGE,
+        CODE_UNAVAILABLE,
         CrewLedgerEntryTooLarge,
         CrewLedgerNotRecorded,
         CrewLedgerUnavailable,
+        LEDGER_ENTRY_TYPE,
+        T,
+        _FoldCell,
+        _advanced,
         _crew_write_lock,
-        _crew_write_locks,
-        _crew_write_locks_guard,
-        _fold_checkpoint,
-        _landed_since,
-        _projection,
-        _undrained,
-        _unit_last_seq,
-        crew_log_units,
+        _fold_locks,
+        _folds,
+        _log_error_code,
+        _loop_lock,
+        _nothing_saved,
+        _record_slot_key,
+        _refusal,
+        _step_all,
+        _write_locks,
+        append_entry,
+        entry_legacy_type,
+        fold_copy,
+        forget_folds,
+        is_ledger_entry,
+        ledger_slot_key,
+        ledger_value,
+        with_fold,
     )
     from .crew_store_records import (  # noqa: F401
-        _BOOL_SETTINGS,
-        _CREW_ID_MINT_TRIES,
-        _CREW_ID_RE,
-        _DEFAULT_CREW,
-        _TEXT_SETTINGS,
         ANSWERABLE_SKIP_SCOPES,
         ANSWERED_EVENT_KIND,
         CLEARABLE_FIELDS,
         CREW_LEVEL_EVENT_KIND,
         CREW_SCHEMA,
+        CrewStoreError,
         DEFAULT_SETTINGS,
         DEFAULT_SKIP_SCOPE,
         EDITING_PHASES,
@@ -168,7 +183,11 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         SKIP_SCOPES,
         TERMINAL_PHASES,
         TTL_ACTIVE_PHASES,
-        CrewStoreError,
+        _BOOL_SETTINGS,
+        _CREW_ID_MINT_TRIES,
+        _CREW_ID_RE,
+        _DEFAULT_CREW,
+        _TEXT_SETTINGS,
         _app_root,
         _coerce_crew,
         _crew_id_in_use,
@@ -188,6 +207,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         coerce_skip_scope,
         create_crew,
         crew_path,
+        crew_slot_key,
         crews_dir,
         events_path,
         hold_releases,
@@ -195,6 +215,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         list_crews,
         logger,
         model_settings,
+        new_slot_key,
         read_crew,
         read_settings,
         retire_crew,
@@ -202,50 +223,49 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         set_crew_paused,
         settings_path,
         skips_path,
-        slot_key_for,
         suggest_names,
         taken_names,
         update_crew,
         work_item_path,
         write_settings,
     )
-    from .crew_store_unit_order import (  # noqa: F401
-        _MAX_ORDER_READ_BYTES,
-        _MAX_ORDERED_UNITS,
-        _MAX_SUFFIX_DEPTH,
-        _UNIT_ORDER_SUFFIX,
-        _chain_depth_bound,
-        _hold_chain_for_by_name_use,
-        _hold_chain_no_follow,
-        _pin_held,
-        _read_unit_order_held,
-        _record_unit_order,
-        _recorded_unit_order,
-        _recorded_unit_order_at,
-        _release_held,
-        _unit_order_path,
-        _write_unit_order,
-    )
 
 if TYPE_CHECKING:  # names it serves from outside the owner family, from their homes
-    from ._host import atomic_write_module  # noqa: F401
-    from ._host import platform_compat  # noqa: F401
-    from . import store  # noqa: F401
-    from ._host import atomic_write, read_json_or  # noqa: F401
-    from ._host import data_home  # noqa: F401
-    from ._host import env_file_display  # noqa: F401
     from ._host import (  # noqa: F401
+        APP_NAME,
+        HostCapabilityMissing,
+        atomic_write,
+        atomic_write_module,
+        data_home,
+        is_model_picker_id,
+        platform_compat,
+        read_json_or,
+    )
+    from . import (  # noqa: F401
+        crew_ledger_fold as fold,
+        store,
+    )
+    from .crew_slots import (  # noqa: F401
+        LEGACY_SLOT_KEY_PREFIX,
+        SLOT_KEY_PREFIX,
+        chat_slots,
+        dashboard_state,
+        live_slot,
+        require_chat_slots,
+    )
+    from .crew_vocab import (  # noqa: F401
+        LEGACY_ENTRY_TYPE,
         RADAR_CLEARABLE_FIELDS,
         RADAR_CREW_LEVEL_EVENT_KIND,
         RADAR_DEFAULT_SKIP_SCOPE,
         RADAR_EDITING_PHASES,
-        RADAR_ENTRY_TYPE,
         RADAR_EVENT_KINDS,
         RADAR_NUMBER_BOUNDS,
         RADAR_PHASES,
         RADAR_SKIP_SCOPES,
         RADAR_TERMINAL_PHASES,
+        RADAR_TEXT_LIMIT,
+        RADAR_TRIED_LIMIT,
         RADAR_TTL_ACTIVE_PHASES,
+        RECORD_ACTION,
     )
-    from ._host import log_exception_text  # noqa: F401
-    from ._host import MODEL_PICKER_HIDDEN_MODEL_ID_RE  # noqa: F401

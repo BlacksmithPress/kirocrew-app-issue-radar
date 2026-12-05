@@ -21,20 +21,30 @@ from issue_radar_crew_runtime_helpers import (  # noqa: F401 -- the autouse fixt
     REPO,
     _app,
     _app_is_on,
+    _commit,
+    _compose,
     _crew,
     _effectively_trusted,
     _FakeLoop,
     _FakeNudge,
     _FakeSlot,
     _FakeState,
-    _isolated_crew_log,
+    _ledger,
+    _nudges,
+    _pass,
+    _poll_once,
     _private_sel_root_per_test,
     _runtime_modules,
+    _runtime_seam,
+    _seam,
+    _skips,
+    _snapshot,
+    _work_item,
+    _work_items,
 )
 
 import kiro_crew.sel as sel_mod
 from kiro_crew import platform_compat
-from kiro_crew.apps import teardown
 from backend import crew_runtime as cr
 from backend import crew_store as cs
 from backend import watch as watch_mod
@@ -267,12 +277,10 @@ class TestRevocation(unittest.IsolatedAsyncioTestCase):
         # Use platform_compat.rmtree_force instead of TemporaryDirectory.cleanup
         # so that read-only files written by the crew store (which the Windows
         # CRT cannot unlink without first clearing the read-only attribute) do
-        # not leave the directory behind and trip the tmp-residue guard.  Also
-        # unregister the process-global slot-close hook that watchdog_cycle
-        # installs with root=self.root, so no background callback can open
-        # files in the directory while it is being removed.
+        # not leave the directory behind and trip the tmp-residue guard. The
+        # slot-close hook watchdog_cycle registers goes to this test's own stand-in
+        # seam, so nothing process-wide is left holding root=self.root.
         self.addCleanup(platform_compat.rmtree_force, self._tmp.name)
-        self.addCleanup(teardown.unregister_slot_close_hook, cr.APP_NAME)
         self.root = Path(self._tmp.name)
         reset_singleton()
         self.addCleanup(reset_singleton)
@@ -288,7 +296,7 @@ class TestRevocation(unittest.IsolatedAsyncioTestCase):
 
     async def test_it_clears_trust_and_deactivates_the_loop(self):
         crew, state, slot, svc = await self._armed()
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             self.assertTrue(await cr.revoke_crew_execution(state, crew, "paused"))
         self.assertFalse(_effectively_trusted(slot))
         self.assertFalse(safety_override().is_scope_active(cr.autoapprove_scope(crew["id"])))
@@ -300,7 +308,7 @@ class TestRevocation(unittest.IsolatedAsyncioTestCase):
         someone decided the crew must not run — including its slot."""
         crew, state, slot, svc = await self._armed()
         slot._trust = True  # as the approval card's "Trust all tools" leaves it
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             await cr.revoke_crew_execution(state, crew, "retired")
         self.assertFalse(slot._trust)
         self.assertFalse(_effectively_trusted(slot))
@@ -314,7 +322,7 @@ class TestRevocation(unittest.IsolatedAsyncioTestCase):
         slot._trust = True
         state.sessions = _PolicyStore()
         state.sessions.set_approval_policy(effective_session_key(slot), "auto")
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             await cr.revoke_crew_execution(state, crew, "paused")
         self.assertEqual(state.sessions.get_approval_policy(effective_session_key(slot)), "")
 
@@ -331,7 +339,7 @@ class TestRevocation(unittest.IsolatedAsyncioTestCase):
         other._trust = True
         state._slots = {s.key: s for s in (slot, alias, other)}
         state.sessions = _PolicyStore()
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             await cr.revoke_crew_execution(state, crew, "paused")
         self.assertFalse(alias._trust)
         self.assertTrue(other._trust)
@@ -339,7 +347,7 @@ class TestRevocation(unittest.IsolatedAsyncioTestCase):
     async def test_revoking_twice_is_a_no_op_rather_than_an_error(self):
         """Retiring an already-paused crew, or a route racing the watchdog."""
         crew, state, slot, svc = await self._armed()
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             await cr.revoke_crew_execution(state, crew, "paused")
             self.assertFalse(await cr.revoke_crew_execution(state, crew, "retired"))
         self.assertEqual(svc.updates, [("nl_0", {"active": False})])
@@ -349,7 +357,7 @@ class TestRevocation(unittest.IsolatedAsyncioTestCase):
         run auto-approved must go even when the timer service cannot be reached."""
         crew, state, slot, svc = await self._armed()
         svc.update = mock.AsyncMock(side_effect=RuntimeError("registry busy"))  # type: ignore[method-assign]
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             await cr.revoke_crew_execution(state, crew, "retired")
         self.assertFalse(_effectively_trusted(slot))
 
@@ -357,8 +365,8 @@ class TestRevocation(unittest.IsolatedAsyncioTestCase):
         """After a restart the loop is persisted and the slot is not. Revocation
         must still reach the timer, or the crew gets a turn with no session."""
         crew = _crew(self.root, unattended=True)
-        svc = _FakeNudge([_FakeLoop("nl_0", f"crew-{crew['id']}", active=True)])
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        svc = _FakeNudge([_FakeLoop("nl_0", crew["slot_key"], active=True)])
+        with _nudges(svc):
             self.assertTrue(await cr.revoke_crew_execution(_FakeState(), crew, "paused"))
         self.assertFalse(svc.loops[0].active)
 
@@ -369,7 +377,7 @@ class TestRevocation(unittest.IsolatedAsyncioTestCase):
         paused = cs.update_crew(
             OWNER, REPO, crew["id"], {"paused_reason": "operator paused"}, self.root
         )
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             await cr.watchdog_cycle(state, OWNER, REPO, [paused], self.root)
         self.assertFalse(_effectively_trusted(slot))
         self.assertFalse(svc.get_by_slot(slot.key).active)
@@ -400,7 +408,7 @@ class TestWatchGating(unittest.IsolatedAsyncioTestCase):
             )
             poll = use(mock.patch.object(watch, "_poll_repo", new=mock.AsyncMock()))
             use(mock.patch.object(watch.crew_runtime, "sweep_repo", new=self._recording_sweep()))
-            await watch._poll_once(_app(_FakeState()))
+            await _poll_once(watch, _FakeState())
         # Muting the bell must not stop a crew reconciling its own pull requests.
         poll.assert_not_awaited()
         self.assertEqual(self.swept, [(OWNER, REPO, "github", "github.com")])
@@ -409,7 +417,7 @@ class TestWatchGating(unittest.IsolatedAsyncioTestCase):
         """A hand-written sweep that records the repo key ``_poll_once`` built."""
         self.swept: list[tuple[str, str, str, str]] = []
 
-        async def _sweep(_app, key):
+        async def _sweep(_state, key):
             self.swept.append((key.owner, key.repo, key.provider, key.host))
             return {}
 
@@ -436,7 +444,7 @@ class TestWatchGating(unittest.IsolatedAsyncioTestCase):
             )
             use(mock.patch.object(watch.crew_runtime, "sweep_repo", new=self._recording_sweep()))
             logs = use(self.assertLogs(watch.logger, "WARNING"))
-            await watch._poll_once(_app(_FakeState()))
+            await _poll_once(watch, _FakeState())
         self.assertEqual(self.swept, [(OWNER, REPO, "github", "github.com")])
         self.assertIn(
             f"issue-radar watch failed for {OWNER}/{REPO}",
@@ -457,11 +465,11 @@ class TestWatchGating(unittest.IsolatedAsyncioTestCase):
             use = stack.enter_context
             use(mock.patch.object(watch, "is_app_enabled", return_value=False))
             repos = use(mock.patch.object(watch.store, "list_connected_repos"))
-            await watch._poll_once(_app(state))
+            await _poll_once(watch, state)
             self.assertFalse(_effectively_trusted(slot))
             # Re-granted behind the poll's back: a second suspension would clear it.
             cr.sync_trust(slot, crew)
-            await watch._poll_once(_app(state))
+            await _poll_once(watch, state)
         # A disabled app stays silent — no config walk — and suspends only ONCE,
         # because nothing re-establishes trust while the app is off.
         repos.assert_not_called()
@@ -500,15 +508,12 @@ class TestDisablingTheAppRevokesInline(unittest.IsolatedAsyncioTestCase):
         self.root = Path(self._tmp.name)
         reset_singleton()
         self.addCleanup(reset_singleton)
-        # ``watchdog_cycle`` re-registers the dismissal hook, which is process-wide
-        # state; drop it again so these tests cannot change another's outcome.
-        self.addCleanup(teardown.unregister_slot_close_hook, cr.APP_NAME)
         self.state = _FakeState()
         # A PERSISTED crew, because the cycle re-reads the record before it grants:
         # a crew the store never wrote is a state its only caller cannot produce, so
         # a hand-built dict would test a shape the product never reaches.
         self.crew = _crew(self.root, unattended=True)
-        self.slot = _FakeSlot(f"crew-{self.crew['id']}")
+        self.slot = _FakeSlot(self.crew["slot_key"])
         self.slot._app = cr.APP_NAME
         cr.sync_trust(self.slot, self.crew)
         self.assertTrue(_effectively_trusted(self.slot), "fixture never got its grant")
@@ -519,30 +524,27 @@ class TestDisablingTheAppRevokesInline(unittest.IsolatedAsyncioTestCase):
         self.nudge = _FakeNudge([_FakeLoop("nl_dis", self.slot.key)])
 
     def _register(self) -> Any:
-        """Install the hook against a stand-in for core's registry, and return it.
+        """The crews' stop as the app's own ``on_shutdown`` runs it.
 
-        ``create=True``: core may lack the registry, and the app must then work on the
-        sweep alone; patching it in lets the test check the registered callable.
+        The gateway runs the app's shutdown hook inside a disable's teardown, before
+        ``enabled`` is written, and the crew routes register
+        :func:`crew_runtime.on_app_shutdown` as one of its callbacks
+        (``test_the_crews_stop_is_the_apps_own_shutdown_callback``). It reads the
+        dashboard state off the bound context, as the gateway's own is.
         """
-        from kiro_crew.apps import teardown
+        from backend import _host
 
-        registry: dict[str, Any] = {}
-        patch = mock.patch.object(
-            teardown,
-            "register_app_disable_hook",
-            create=True,
-            side_effect=lambda app, hook: registry.__setitem__(app, hook),
-        )
-        patch.start()
-        self.addCleanup(patch.stop)
-        self.assertTrue(cr.install_app_disable_hook(self.state))
-        self.assertIn(cr.APP_NAME, registry)
-        return registry[cr.APP_NAME]
+        _host.bound().http_app = {"state": self.state}
+
+        async def _hook(_app_name: str = "") -> int:
+            return await cr.on_app_shutdown()
+
+        return _hook
 
     async def test_the_registered_hook_revokes_with_no_poll_at_all(self):
         hook = self._register()
         with (
-            mock.patch.object(cr, "_autonudge_instance", return_value=self.nudge),
+            _nudges(self.nudge),
             mock.patch.object(watch_mod, "_poll_once", new=mock.AsyncMock()) as poll,
         ):
             # Core passes the disabled app's name; the registration is already
@@ -561,7 +563,7 @@ class TestDisablingTheAppRevokesInline(unittest.IsolatedAsyncioTestCase):
         self.slot._trust = True
         self.state.sessions = _PolicyStore()
         self.state.sessions.set_approval_policy(effective_session_key(self.slot), "auto")
-        with mock.patch.object(cr, "_autonudge_instance", return_value=self.nudge):
+        with _nudges(self.nudge):
             await cr.on_app_disabled(self.state)
         key = effective_session_key(self.slot)
         self.assertEqual(self.state.sessions.get_approval_policy(key), "")
@@ -579,7 +581,7 @@ class TestDisablingTheAppRevokesInline(unittest.IsolatedAsyncioTestCase):
             self.nudge.updates.append((loop_id, dict(kw)))
 
         with (
-            mock.patch.object(cr, "_autonudge_instance", return_value=self.nudge),
+            _nudges(self.nudge),
             mock.patch.object(self.nudge, "update", new=_update),
         ):
             await cr.on_app_disabled(self.state)
@@ -595,7 +597,7 @@ class TestDisablingTheAppRevokesInline(unittest.IsolatedAsyncioTestCase):
         """
         self.slot._trust = True
         hook = self._register()
-        with mock.patch.object(cr, "_autonudge_instance", return_value=self.nudge):
+        with _nudges(self.nudge):
             await hook(cr.APP_NAME)
         # Simulate the fire landing anyway (a timer already inside its sleep, or a
         # gateway with no hook registry at all): core resolves trust here.
@@ -612,10 +614,10 @@ class TestDisablingTheAppRevokesInline(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(setattr, watch_mod, "_crews_suspended", False)
         with (
             mock.patch.object(watch_mod, "is_app_enabled", return_value=False),
-            mock.patch.object(cr, "_autonudge_instance", return_value=self.nudge),
+            _nudges(self.nudge),
             mock.patch.object(watch_mod.store, "list_connected_repos") as repos,
         ):
-            await watch_mod._poll_once(_app(self.state))
+            await _poll_once(watch_mod, self.state)
         self.assertFalse(_effectively_trusted(self.slot))
         self.assertEqual(self.nudge.updates, [("nl_dis", {"active": False})])
         repos.assert_not_called()  # a disabled app reads no config
@@ -624,15 +626,17 @@ class TestDisablingTheAppRevokesInline(unittest.IsolatedAsyncioTestCase):
         """Reversible: the revocation is in-memory and the record is untouched, so
         the next watchdog cycle for a still-live crew brings both back."""
         hook = self._register()
-        with mock.patch.object(cr, "_autonudge_instance", return_value=self.nudge):
+        with _nudges(self.nudge):
             await hook(cr.APP_NAME)
         self.assertFalse(_effectively_trusted(self.slot))
 
-        # Re-enabled: the gate reads on again (the autouse pin), so the cycle regrants.
-        with mock.patch.object(cr, "_autonudge_instance", return_value=self.nudge):
+        # Re-enabled: the gate reads on again (the autouse pin), so the cycle regrants
+        # and arms the stopped loop again as a fresh one.
+        with _nudges(self.nudge):
             await cr.watchdog_cycle(self.state, OWNER, REPO, [self.crew], self.root)
         self.assertTrue(_effectively_trusted(self.slot))
-        self.assertIn(("nl_dis", {"active": True}), self.nudge.updates)
+        self.assertEqual(self.nudge.added, [self.slot.key])
+        self.assertTrue(self.nudge.get_by_slot(self.slot.key).active)
 
     async def test_a_look_alike_chat_tab_keeps_its_own_loop(self):
         """Disabling this app must not touch a loop it does not own.
@@ -648,7 +652,7 @@ class TestDisablingTheAppRevokesInline(unittest.IsolatedAsyncioTestCase):
         nudge = _FakeNudge([mine, theirs])
 
         hook = self._register()
-        with mock.patch.object(cr, "_autonudge_instance", return_value=nudge):
+        with _nudges(nudge):
             await hook(cr.APP_NAME)
 
         self.assertIn(("nl_mine", {"active": False}), nudge.updates, "the crew's loop survived")
@@ -658,18 +662,14 @@ class TestDisablingTheAppRevokesInline(unittest.IsolatedAsyncioTestCase):
             "an unrelated chat tab's monitoring loop was deactivated",
         )
 
-    def test_a_gateway_without_the_registry_says_so_rather_than_pretending(self):
-        """A security control that silently did not install is worse than one that
-        is absent: the sweep is still the backstop, but the operator must be able to
-        learn that "stop" means "within a minute" on this build.
+    async def test_a_shutdown_with_no_dashboard_state_stops_nothing_and_does_not_raise(self):
+        """A shutdown the gateway runs before the dashboard state exists (an early
+        reload) has no crew to stop; the sweep stays the backstop."""
+        from backend import _host
 
-        The absence is SIMULATED rather than read off the real module, so this keeps
-        testing the degradation path after core lands the registry.
-        """
-        from kiro_crew.apps import teardown
-
-        with mock.patch.object(teardown, "register_app_disable_hook", None, create=True):
-            self.assertFalse(cr.install_app_disable_hook(self.state))
+        _host.bound().http_app = None
+        self.assertEqual(await cr.on_app_shutdown(), 0)
+        self.assertTrue(_effectively_trusted(self.slot))
 
 
 class TestGrantRenewal(unittest.TestCase):
@@ -724,11 +724,12 @@ class TestGrantRenewal(unittest.TestCase):
 
 
 class TestNoBackendTrustGrant(unittest.TestCase):
-    """The load-bearing invariant, mirroring ``spec_builder``'s own source check.
+    """The load-bearing invariant, mirroring the Spec Builder app's own source check.
 
     ``slot._trust`` is a HUMAN's grant: it never expires and is not audited. A backend
     stamping it creates unbounded auto-approval; a source check covers every path.
-    Revoking is fine: ``revoke_slot_trust`` calls and ``= False`` writes.
+    Revoking is fine: ``ctx.chat_slots.revoke_trust`` calls (the host's
+    ``revoke_slot_trust``) and ``= False`` writes.
     """
 
     def test_crew_runtime_never_grants_slot_trust(self):
@@ -746,9 +747,9 @@ class TestNoBackendTrustGrant(unittest.TestCase):
             "setattr(slot, '_trust'",
         ):
             assert revived not in src, f"{revived} is a backend trust grant"
-        # Revocation goes through the shared helper, which clears the cached session
+        # Revocation goes through the seam's revoke, which clears the cached session
         # policy along with the flag; any direct write left must still be a revocation.
-        self.assertIn("revoke_slot_trust(", src, "expected the revocation calls to still exist")
+        self.assertIn(".revoke_trust(state, slot)", src, "expected the revocation call to still exist")
         writes = re.findall(r"\._trust\s*=\s*([^\n]+)", src)
         for value in writes:
             self.assertEqual(value.strip(), "False", f"non-revoking write to _trust: {value!r}")

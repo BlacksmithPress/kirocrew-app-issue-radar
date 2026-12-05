@@ -324,7 +324,7 @@ async def test_every_route_refuses_an_unconnected_repository(
     called: list[str] = []
     monkeypatch.setattr(fold, "fold_pipeline", lambda **_k: called.append("fold"))
     monkeypatch.setattr(fold, "list_step_items", lambda *_a, **_k: called.append("step"))
-    monkeypatch.setattr(fold, "list_item_sessions", lambda *_a, **_k: called.append("sessions"))
+    monkeypatch.setattr(fold, "item_slots", lambda *_a, **_k: called.append("sessions"))
 
     async with client_for(make_app()) as client:
         for path in (
@@ -373,18 +373,21 @@ async def test_step_maps_an_unknown_step_to_400_and_a_read_failure_to_503(
 async def test_item_sessions_returns_rows_and_the_populated_columns(
     enabled: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The column list is what lets the table omit structurally-zero columns."""
+    """The column list is what lets the table omit structurally-zero columns, and each
+    slot's turns come from the gateway's usage read, one read per slot."""
     seen: dict[str, Any] = {}
 
-    def fake_list(number, *, repo=None):
+    def fake_slots(number, *, repo=None):
         seen["number"] = number
         seen["repo"] = repo
-        return [
-            _Row({"slot": "chat:1", "credits": 17.75}),
-            _Row({"slot": "chat:2", "credits": 511}),
-        ]
+        return {"chat:1": True, "chat:2": False}
 
-    monkeypatch.setattr(fold, "list_item_sessions", fake_list)
+    async def fake_usage(slots):
+        seen["usage_for"] = list(slots)
+        return {"chat:1": [{"credits": 17.75}], "chat:2": [{"credits": 511}]}
+
+    monkeypatch.setattr(fold, "item_slots", fake_slots)
+    monkeypatch.setattr(fold, "read_slot_usage", fake_usage)
     monkeypatch.setattr(fold, "populated_columns", lambda rows: ["credits", "turns"])
     async with client_for(make_app()) as client:
         resp = await client.get(f"{routes.PREFIX}/item/sessions?number=5546&owner=o&repo=r")
@@ -395,8 +398,21 @@ async def test_item_sessions_returns_rows_and_the_populated_columns(
         assert body["populatedColumns"] == ["credits", "turns"]
         # Across-retries summing is the point of this level: both slots are here.
         assert [s["slot"] for s in body["sessions"]] == ["chat:1", "chat:2"]
-    # Passed through as an int, not the raw string.
-    assert seen["number"] == 5546
+        assert [s["credits"] for s in body["sessions"]] == [17.75, 511]
+    # Passed through as an int, not the raw string, scoped to the named repository.
+    assert seen == {"number": 5546, "repo": "o/r", "usage_for": ["chat:1", "chat:2"]}
+
+
+@pytest.mark.asyncio
+async def test_item_sessions_is_unreadable_when_the_gateway_does_not_answer_usage(
+    enabled: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No token, no origin or a refused read is a 503, never a partial total."""
+    monkeypatch.setattr(fold, "item_slots", lambda number, *, repo=None: {"chat:1": True})
+    async with client_for(make_app()) as client:
+        resp = await client.get(f"{routes.PREFIX}/item/sessions?number=1&owner=o&repo=r")
+        assert resp.status == 503
+        assert (await resp.json())["code"] == "unreadable"
 
 
 @pytest.mark.asyncio
@@ -418,16 +434,16 @@ async def test_item_sessions_maps_a_bad_item_to_400_and_a_read_failure_to_503(
     def raise_fold(_number, *, repo=None):
         raise fold.FoldError("unknown item")
 
-    monkeypatch.setattr(fold, "list_item_sessions", raise_fold)
+    monkeypatch.setattr(fold, "item_slots", raise_fold)
     async with client_for(make_app()) as client:
         resp = await client.get(f"{routes.PREFIX}/item/sessions?number=1&owner=o&repo=r")
         assert resp.status == 400
         assert (await resp.json())["code"] == "bad_item"
 
     def raise_os(_number, *, repo=None):
-        raise OSError(5, "I/O error", "/home/someone/usage.jsonl")
+        raise OSError(5, "I/O error", "/home/someone/queue.jsonl")
 
-    monkeypatch.setattr(fold, "list_item_sessions", raise_os)
+    monkeypatch.setattr(fold, "item_slots", raise_os)
     async with client_for(make_app()) as client:
         resp = await client.get(f"{routes.PREFIX}/item/sessions?number=1&owner=o&repo=r")
         assert resp.status == 503
@@ -450,7 +466,7 @@ async def test_an_unmigrated_queue_is_not_blamed_on_the_request(
         raise fold.QueueMigrationPending("queue not sharded yet")
 
     monkeypatch.setattr(fold, "list_step_items", raise_pending)
-    monkeypatch.setattr(fold, "list_item_sessions", raise_pending)
+    monkeypatch.setattr(fold, "item_slots", raise_pending)
     async with client_for(make_app()) as client:
         for path in (
             f"{routes.PREFIX}/step?step=scan&owner=o&repo=r",

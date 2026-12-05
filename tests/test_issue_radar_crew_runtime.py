@@ -1,13 +1,15 @@
 """Tests for the crew runtime — session, brief injection, nudge, watcher sweep.
 
 Nothing here spawns a real session or touches the network: the dashboard state is a
-fake that records what was asked of it, the provider client is patched, and every
-store read/write is scoped to ``tmp_path``.
+fake that records what was asked of it, ``ctx.chat_slots`` is a stand-in that answers
+as the host's seam does for the operations that need a running gateway
+(``issue_radar_crew_runtime_helpers._RuntimeSeam``), the provider client is patched,
+and every store read/write is scoped to ``tmp_path``.
 
 A crew runs unwatched, so the weight is on SILENT failures: a compaction summary that only
 quotes the sentinel must not pass the brief's length guard.
 
-This module covers seeding, brief injection, nudge composition, provider vocabulary and
+This module covers brief injection, nudge composition, provider vocabulary and
 scoping, session launch and a pause racing the wake. Trust and revocation are in
 ``test_issue_radar_crew_runtime_trust.py``; dispatch, triage, unblock signals and the sweep
 in ``test_issue_radar_crew_runtime_sweep.py``; shared fakes in
@@ -18,7 +20,6 @@ import ast
 import asyncio
 import contextlib
 import inspect
-import os
 import re
 import tempfile
 import threading
@@ -28,24 +29,29 @@ from typing import Any
 from unittest import mock
 
 import pytest
-from crew_log_drain import assert_drained
+
+from off_loop_helpers import off_loop
 from issue_radar_crew_runtime_helpers import (  # noqa: F401 -- the autouse fixtures register by import
     OWNER,
     REPO,
     _app_is_on,
+    _compose,
     _crew,
     _effectively_trusted,
     _FakeLoop,
     _FakeNudge,
     _FakeSlot,
     _FakeState,
-    _isolated_crew_log,
     _item,
+    _nudges,
+    _pass,
     _private_sel_root_per_test,
     _runtime_modules,
-    _unit_for,
+    _runtime_seam,
+    _seam,
+    _skips,
+    _snapshot,
 )
-from off_loop_helpers import off_loop
 
 from backend import crew_runtime as cr
 from backend import crew_store as cs
@@ -54,118 +60,18 @@ from backend import store as store_mod
 from kiro_crew.safety_override import reset_singleton, safety_override
 
 
-class TestSeedingSurvivesABriefLogLock:
-    """``_item`` must not depend on the crew log's writer having let go yet."""
-
-    def _hold_the_log_lock_during_read_back(self, monkeypatch) -> list[bool]:
-        """Hold the unit's log lock from another thread across the read-back.
-
-        The holder lets go on an EVENT, never a timer, so a slow runner cannot skew it.
-        Each acquire first probes once; the refused probe (in the returned list) proves
-        the lock was held. Off the loop the probe then releases the holder; on the loop
-        nothing does, so every attempt meets a held lock.
-        """
-        from kiro_crew import platform_lock_compat
-        from kiro_crew.crew_log import store as log_store
-        from kiro_crew.crew_log.schema import KIND_SESSION
-
-        real_landed = cs._landed_since
-        real_file_lock = log_store.file_lock
-        holder: dict[str, Any] = {}
-        released = threading.Event()
-        probes: list[bool] = []
-
-        def _identity(st: os.stat_result) -> tuple[int, int]:
-            return (st.st_dev, st.st_ino)
-
-        @contextlib.contextmanager
-        def watched_file_lock(fd, *args, **kwargs):
-            if (
-                "identity" in holder
-                and holder["waiter"] is threading.current_thread()
-                and _identity(os.fstat(fd)) == holder["identity"]
-            ):
-                got = platform_lock_compat.try_acquire_lock(fd, exclusive=True)
-                if got:
-                    platform_lock_compat.release_lock(fd)
-                probes.append(not got)
-                if not platform_lock_compat._on_event_loop():
-                    released.set()
-            with real_file_lock(fd, *args, **kwargs):
-                yield
-
-        def contended(projection, session_id, *args, **kwargs):
-            taken = threading.Event()
-            # Only the read-back's own thread is the waiter under test: the crew log
-            # also reads the unit on its own threads, and one of those must neither
-            # release the holder nor count as a probe.
-            holder["waiter"] = threading.current_thread()
-
-            def hold() -> None:
-                holder["thread"] = threading.current_thread()
-                lock_path = log_store._lock_path(KIND_SESSION, session_id)
-                with log_store._open_lock(lock_path):
-                    holder["identity"] = _identity(os.stat(lock_path))
-                    taken.set()
-                    # A lost-run ceiling only: the release is an event.
-                    released.wait(30)
-
-            threading.Thread(target=hold, daemon=True).start()
-            assert taken.wait(5), "the competing holder never took the lock"
-            try:
-                return real_landed(projection, session_id, *args, **kwargs)
-            finally:
-                released.set()
-
-        monkeypatch.setattr(log_store, "file_lock", watched_file_lock)
-        monkeypatch.setattr(cs, "_landed_since", contended)
-        return probes
-
-    def test_a_seed_from_an_async_test_waits_out_a_held_log_lock(self, tmp_path, monkeypatch):
-        crew = _crew(tmp_path, unattended=True)
-        _item(tmp_path, crew["id"], 2201, phase="awaiting-ci")
-        probes = self._hold_the_log_lock_during_read_back(monkeypatch)
-
-        async def from_the_loop() -> dict[str, Any]:
-            return _item(tmp_path, crew["id"], 2201, phase="resolved")
-
-        assert asyncio.run(from_the_loop())["phase"] == "resolved"
-        assert probes and probes[0], f"the read-back never met the held lock: {probes}"
-
-    def test_the_held_lock_is_real_contention(self, tmp_path, monkeypatch):
-        """Negative control: the same write made ON the loop is refused.
-
-        The setup write leaves the writer thread and eager folder holding the lock, and an
-        on-loop acquire tries once. Both are settled first, so the only holder met is
-        the planted one.
-        """
-        from kiro_crew.crew_log import eager as crew_log_eager
-
-        crew = _crew(tmp_path, unattended=True)
-        _item(tmp_path, crew["id"], 2201, phase="awaiting-ci")
-        assert_drained()
-        assert crew_log_eager.drain(timeout=30), "the setup write's fold never settled"
-        probes = self._hold_the_log_lock_during_read_back(monkeypatch)
-
-        async def on_the_loop() -> None:
-            cs.commit_work_progress(
-                OWNER,
-                REPO,
-                crew["id"],
-                2201,
-                {"phase": "resolved"},
-                "claim",
-                "seeded",
-                root=tmp_path,
-                session_id=_unit_for(crew["id"]),
-            )
-
-        with pytest.raises(cs.CrewLedgerNotRecorded):
-            asyncio.run(on_the_loop())
-        assert probes and all(probes), f"an on-loop attempt found the lock free: {probes}"
-
-
 # ── brief injection ─────────────────────────────────────────────────────────
+
+
+class _TmpPathCase:
+    @pytest.fixture(autouse=True)
+    def _per_test_dirs(self, tmp_path):
+        """Hand ``setUp`` pytest's per-test directory for the radar store root.
+
+        Background writers (the crew-log writer, the store's ``mkdir`` on read) can
+        re-create a self-removed directory after cleanup; pytest owns ``tmp_path``.
+        """
+        self._tmp_path = tmp_path
 
 
 class TestBriefInjection(unittest.TestCase):
@@ -175,12 +81,12 @@ class TestBriefInjection(unittest.TestCase):
     def test_injects_when_sentinel_absent(self):
         slot = _FakeSlot()
         slot.append("nudge", "[crew turn] Andromeda · o/r — advance one item")
-        self.assertFalse(cr.brief_is_present(slot))
+        self.assertFalse(cr.brief_is_present(slot.messages))
 
     def test_does_not_inject_when_brief_present(self):
         slot = _FakeSlot()
         slot.append("user", cr.brief_text() + "\n\n---\n\nnudge body")
-        self.assertTrue(cr.brief_is_present(slot))
+        self.assertTrue(cr.brief_is_present(slot.messages))
 
     def test_injects_when_only_a_short_quote_of_the_sentinel_is_present(self):
         """THE length guard.
@@ -195,13 +101,13 @@ class TestBriefInjection(unittest.TestCase):
             "Summary of earlier turns: the session opened with "
             f"{cr.BRIEF_SENTINEL} and a work list, then claimed #2201.",
         )
-        self.assertFalse(cr.brief_is_present(slot))
+        self.assertFalse(cr.brief_is_present(slot.messages))
 
     def test_a_padded_summary_still_needs_the_sentinel(self):
         """The guard is length AND sentinel, not length alone."""
         slot = _FakeSlot()
         slot.append("assistant", "x" * (len(cr.brief_text()) + 500))
-        self.assertFalse(cr.brief_is_present(slot))
+        self.assertFalse(cr.brief_is_present(slot.messages))
 
     def test_the_brief_says_publish_and_move_on_instead_of_waiting(self):
         """The brief is the only place the crew learns what to do with a decision.
@@ -231,11 +137,11 @@ class TestBriefInjection(unittest.TestCase):
             root = Path(tmp)
             crew = _crew(root)
             slot = _FakeSlot()
-            first = cr.compose_turn_prompt(slot, OWNER, REPO, crew, root)
+            first = _compose(slot, OWNER, REPO, crew, root)
             self.assertIn(cr.BRIEF_SENTINEL, first)
             # The carrying message is brief + nudge, so it satisfies its own guard.
             slot.append("user", first)
-            second = cr.compose_turn_prompt(slot, OWNER, REPO, crew, root)
+            second = _compose(slot, OWNER, REPO, crew, root)
             self.assertNotIn(cr.BRIEF_SENTINEL, second)
             self.assertIn("[crew turn]", second)
 
@@ -246,16 +152,16 @@ class TestBriefInjection(unittest.TestCase):
             extra = "Ask the requester when an issue needs a product decision."
             crew = _crew(root, extra_prompt=extra)
             slot = _FakeSlot()
-            first = cr.compose_turn_prompt(slot, OWNER, REPO, crew, root)
+            first = _compose(slot, OWNER, REPO, crew, root)
             self.assertTrue(first.startswith(cr.BRIEF_SENTINEL))
             self.assertIn(extra, first)
             self.assertLess(first.index(cr.BRIEF_SENTINEL), first.index(extra))
             self.assertLess(first.index(extra), first.index("[crew turn]"))
             # The carrying message still satisfies the brief's own presence guard.
             slot.append("user", first)
-            self.assertTrue(cr.brief_is_present(slot))
+            self.assertTrue(cr.brief_is_present(slot.messages))
             # A later turn has no brief but still carries the extra prompt.
-            second = cr.compose_turn_prompt(slot, OWNER, REPO, crew, root)
+            second = _compose(slot, OWNER, REPO, crew, root)
             self.assertNotIn(cr.BRIEF_SENTINEL, second)
             self.assertIn(extra, second)
             self.assertLess(second.index(extra), second.index("[crew turn]"))
@@ -267,27 +173,26 @@ class TestBriefInjection(unittest.TestCase):
             blank = _crew(root, name="Bode", extra_prompt="  \n\t ")
             for crew in (plain, blank):
                 slot = _FakeSlot()
-                prompt = cr.compose_turn_prompt(slot, OWNER, REPO, crew, root)
+                prompt = _compose(slot, OWNER, REPO, crew, root)
                 self.assertNotIn("Additional instructions", prompt)
-                nudge = cr.compose_nudge(cr.build_snapshot(OWNER, REPO, crew, root))
+                nudge = cr.compose_nudge(_snapshot(OWNER, REPO, crew, root))
                 self.assertEqual(prompt, cr.brief_text() + "\n\n---\n\n" + nudge)
 
 
 # ── nudge composition ───────────────────────────────────────────────────────
 
 
-class TestNudge(unittest.TestCase):
+class TestNudge(_TmpPathCase, unittest.TestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
+        self.root = self._tmp_path / "radar-root"
+        self.root.mkdir()
 
     def test_nudge_carries_the_volatile_fields(self):
         crew = _crew(self.root, labels=["bug", "area:cli"], max_open=3)
         cid = crew["id"]
         _item(self.root, cid, 2201, phase="implementing", next="add the Windows branch")
         _item(self.root, cid, 2244, phase="awaiting-ci", next="round 3")
-        nudge = cr.compose_nudge(cr.build_snapshot(OWNER, REPO, crew, self.root))
+        nudge = cr.compose_nudge(_snapshot(OWNER, REPO, crew, self.root))
 
         self.assertIn("Andromeda", nudge)
         self.assertIn(f"{OWNER}/{REPO}", nudge)
@@ -308,7 +213,7 @@ class TestNudge(unittest.TestCase):
         too many invents a label on someone else's repository.
         """
         crew = _crew(self.root)
-        nudge = cr.compose_nudge(cr.build_snapshot(OWNER, REPO, crew, self.root))
+        nudge = cr.compose_nudge(_snapshot(OWNER, REPO, crew, self.root))
         line = next(ln for ln in nudge.splitlines() if ln.startswith("Writable labels:"))
         named = re.findall(r"`([^`]+)`", line)
         resolved = list(cr.writable_labels(cs.read_settings(OWNER, REPO, self.root)))
@@ -327,7 +232,7 @@ class TestNudge(unittest.TestCase):
         """
         cs.write_settings(OWNER, REPO, {"needs_human_label": "triage: human"}, self.root)
         crew = _crew(self.root)
-        nudge = cr.compose_nudge(cr.build_snapshot(OWNER, REPO, crew, self.root))
+        nudge = cr.compose_nudge(_snapshot(OWNER, REPO, crew, self.root))
         line = next(ln for ln in nudge.splitlines() if ln.startswith("Writable labels:"))
         self.assertEqual(re.findall(r"`([^`]+)`", line), ["crew: in progress", "triage: human"])
         # The Never block travels on every turn and must agree with that line.
@@ -343,7 +248,7 @@ class TestNudge(unittest.TestCase):
         """
         crew = _crew(self.root, labels=["bug"])
         _item(self.root, crew["id"], 2201, phase="awaiting-reply", next="asked for a repro")
-        nudge = cr.compose_nudge(cr.build_snapshot(OWNER, REPO, crew, self.root))
+        nudge = cr.compose_nudge(_snapshot(OWNER, REPO, crew, self.root))
         lowered = nudge.lower()
         for word in ("escalat", "needs decision", "hand back", "handback"):
             self.assertNotIn(word, lowered)
@@ -355,14 +260,14 @@ class TestNudge(unittest.TestCase):
         backend does not filter on this list, so this wording IS the contract.
         """
         crew = _crew(self.root, labels=[])
-        nudge = cr.compose_nudge(cr.build_snapshot(OWNER, REPO, crew, self.root))
+        nudge = cr.compose_nudge(_snapshot(OWNER, REPO, crew, self.root))
         self.assertIn("every open issue", nudge)
         self.assertNotIn("pick up nothing", nudge)
 
     def test_nudge_carries_the_never_block(self):
         crew = _crew(self.root)
         settings = cs.read_settings(OWNER, REPO, self.root)
-        nudge = cr.compose_nudge(cr.build_snapshot(OWNER, REPO, crew, self.root))
+        nudge = cr.compose_nudge(_snapshot(OWNER, REPO, crew, self.root))
         self.assertIn(cr.never_block(cr.writable_labels(settings)), nudge)
         for fragment in (
             "CI or gate configuration",
@@ -401,14 +306,14 @@ class TestNudge(unittest.TestCase):
     def test_item_without_a_next_says_so(self):
         crew = _crew(self.root)
         _item(self.root, crew["id"], 7, phase="claimed")
-        nudge = cr.compose_nudge(cr.build_snapshot(OWNER, REPO, crew, self.root))
+        nudge = cr.compose_nudge(_snapshot(OWNER, REPO, crew, self.root))
         self.assertIn("no next step recorded", nudge)
 
 
 # ── provider vocabulary in the prompt ───────────────────────────────────────
 
 
-class TestProviderVocabulary(unittest.TestCase):
+class TestProviderVocabulary(_TmpPathCase, unittest.TestCase):
     """The nudge and the Never block must speak the repo's forge, not GitHub's.
 
     ``#12`` and ``!12`` are DIFFERENT items on GitLab and Azure DevOps, and "Never merge
@@ -416,16 +321,15 @@ class TestProviderVocabulary(unittest.TestCase):
     """
 
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
+        self.root = self._tmp_path / "radar-root"
+        self.root.mkdir()
 
     def _nudge(self, provider_name: str) -> str:
         key = provider.key_from_parts(OWNER, REPO, provider_name, "gitlab.example")
         # Crew names are unique per repo, and these fixtures share one root.
         crew = _crew(self.root, name=f"Andromeda-{provider_name}-{len(self.root.name)}", labels=[])
         _item(self.root, crew["id"], 2201, phase="awaiting-ci", pr_number=88, next="round 3")
-        return cr.compose_nudge(cr.build_snapshot(OWNER, REPO, crew, self.root, key))
+        return cr.compose_nudge(_snapshot(OWNER, REPO, crew, self.root, key))
 
     def test_github_rendering_is_unchanged(self):
         nudge = self._nudge("github")
@@ -468,7 +372,7 @@ class TestProviderVocabulary(unittest.TestCase):
         still render a complete prompt rather than raising mid-turn."""
         self.assertEqual(cr.vocabulary(), provider.terms(provider.RepoKey()))
         crew = _crew(self.root)
-        snapshot = cr.build_snapshot(OWNER, REPO, crew, self.root)
+        snapshot = _snapshot(OWNER, REPO, crew, self.root)
         snapshot.pop("provider")
         self.assertIn("merge a PR yourself", cr.compose_nudge(snapshot))
 
@@ -476,7 +380,7 @@ class TestProviderVocabulary(unittest.TestCase):
         crew = _crew(self.root)
         key = provider.key_from_parts(OWNER, REPO, "azure")
         self.assertEqual(
-            cr.build_snapshot(OWNER, REPO, crew, self.root, key)["provider"], "azure"
+            _snapshot(OWNER, REPO, crew, self.root, key)["provider"], "azure"
         )
 
     def test_every_prompt_path_forwards_the_key(self):
@@ -485,7 +389,6 @@ class TestProviderVocabulary(unittest.TestCase):
         pinned by signature rather than by output."""
         for fn in (
             cr.build_snapshot,
-            cr.compose_turn_prompt,
             cr.compose_turn_prompt_async,
             cr.launch_crew,
             cr.wake_crew,
@@ -515,8 +418,9 @@ class TestCrewStoreScoping(unittest.TestCase):
     "unscoped" from "scoped"; the guard checks the call sites instead.
     """
 
-    #: ``crew_store`` members that are not per-repo and take no ``root``.
-    _ROOTLESS = frozenset({"is_crew_id", "normalize_forge_time"})
+    #: ``crew_store`` members that are not per-repo and take no ``root``: the slot key
+    #: a crew record carries is read off the record itself.
+    _ROOTLESS = frozenset({"is_crew_id", "normalize_forge_time", "crew_slot_key", "new_slot_key"})
 
     def _offenders(self, module: Any) -> list[str]:
         tree = ast.parse(Path(inspect.getfile(module)).read_text(encoding="utf-8"))
@@ -584,15 +488,11 @@ class TestCrewStoreScoping(unittest.TestCase):
             self.assertNotEqual(cs.crews_dir(OWNER, REPO, gh), cs.crews_dir(OWNER, REPO, gl))
 
             crew = _crew(gh)
-            cs.commit_work_progress(
-                OWNER, REPO, crew["id"], 7, {"phase": "skipped"}, "skip", "architecture call",
-                skip_reason="architecture call", skip_scope="architecture",
-                root=gh, session_id=_unit_for(crew["id"]),
-            )
+            _pass(gh, crew["id"], 7, "architecture call", "architecture")
             # The index is a fold across the crews UNDER A ROOT, so the scoped roots
             # are independent indexes.
-            self.assertEqual(cs.read_skips(OWNER, REPO, gl), {})
-            self.assertIn("7", cs.read_skips(OWNER, REPO, gh))
+            self.assertEqual(_skips(gl), {})
+            self.assertIn("7", _skips(gh))
 
             # The same call with the scope forgotten. It cannot raise and cannot be
             # detected downstream: for public GitHub the scoped root and the base
@@ -603,11 +503,10 @@ class TestCrewStoreScoping(unittest.TestCase):
 # ── session launch / trust ──────────────────────────────────────────────────
 
 
-class TestSession(unittest.IsolatedAsyncioTestCase):
+class TestSession(_TmpPathCase, unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
+        self.root = self._tmp_path / "radar-root"
+        self.root.mkdir()
         # Scoped grants live in the process-wide singleton, so one test's grant
         # would otherwise still be active in the next one.
         reset_singleton()
@@ -617,9 +516,9 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
         crew = _crew(self.root, agent="kirocrew", model="claude-opus-5")
         state = _FakeState()
         slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
-        self.assertEqual(slot.key, f"crew-{crew['id']}")
+        self.assertEqual(slot.key, crew["slot_key"])
         created = state.created[-1]
-        self.assertEqual(created["name"], f"crew-{crew['id']}")
+        self.assertEqual(created["name"], crew["slot_key"])
         self.assertEqual(created["agent"], "kirocrew")
         self.assertEqual(created["app"], "issue-radar")
         # The record's model is passed EXPLICITLY, which is what overrides the
@@ -729,7 +628,7 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
         paused = cs.update_crew(
             OWNER, REPO, crew["id"], {"paused_reason": "operator paused"}, self.root
         )
-        slot = _FakeSlot(f"crew-{crew['id']}")
+        slot = _FakeSlot(crew["slot_key"])
         self.assertFalse(cr.sync_trust(slot, paused))
         self.assertFalse(_effectively_trusted(slot))
 
@@ -738,17 +637,19 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
         state = _FakeState()
         slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
         _item(self.root, crew["id"], 2201, phase="awaiting-ci", next="round 3")
-        runner = mock.Mock()
-        # ``_run_chat`` is bound at this module's scope, so it is patched by name
-        # here rather than through ``sys.modules``. The slot is handed the CAPPED
-        # wrapper, not ``_run_chat`` itself — see :class:`TestTurnDispatch` in
-        # ``test_issue_radar_crew_runtime_sweep.py``.
-        with mock.patch.object(cr, "_run_chat", runner):
+        runner = mock.AsyncMock()
+        # The turn is ``ctx.chat_slots.send``'s: the chat runner under the
+        # background-turn cap, recorded with the actor ``app`` -- see
+        # :class:`TestTurnDispatch` in ``test_issue_radar_crew_runtime_sweep.py``.
+        with mock.patch.object(_seam(), "turn", runner):
             started = await cr.wake_crew(
                 state, OWNER, REPO, crew, "#2201 ci-changed", self.root
             )
+            await _seam().drain()
         self.assertTrue(started)
-        self.assertEqual(slot.runners, [cr._capped_run_chat])
+        runner.assert_awaited_once()
+        self.assertEqual(runner.call_args.kwargs["_turn_actor"], "app")
+        self.assertEqual(state.capped, [slot.key])
         self.assertEqual(len(slot.prompts), 1)
         prompt = slot.prompts[0]
         self.assertIn("[crew wake: #2201 ci-changed]", prompt)
@@ -766,10 +667,11 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
         state = _FakeState()
         slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
         slot.running = True
-        with mock.patch.object(cr, "_run_chat", mock.Mock()):
+        with mock.patch.object(_seam(), "turn", mock.AsyncMock()):
             started = await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root)
         self.assertFalse(started)
         self.assertEqual(slot.prompts, [])
+        self.assertEqual(slot.queued, [])
 
     async def test_wake_without_a_session_is_not_a_crash(self):
         crew = _crew(self.root)
@@ -783,19 +685,23 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
 
     @contextlib.contextmanager
     def _snapshot_threads(self):
-        """Record which thread each :func:`build_snapshot` call ran on."""
+        """Record which thread each store file read behind :func:`build_snapshot` ran on.
+
+        The snapshot is a coroutine now: its ledger read goes through ``ctx.chat_slots``
+        on the loop, and the file reads beside it (the repository's settings) run off it.
+        """
         seen: list[int] = []
-        real = cr.build_snapshot
+        real = cs.read_settings
 
         def _record(*a: Any, **kw: Any) -> dict[str, Any]:
             seen.append(threading.get_ident())
             return real(*a, **kw)
 
-        with mock.patch.object(cr, "build_snapshot", _record):
+        with mock.patch.object(cs, "read_settings", _record):
             yield seen
 
     def _assert_off_loop(self, seen: list[int], loop_thread: int) -> None:
-        self.assertTrue(seen, "build_snapshot was never called")
+        self.assertTrue(seen, "the snapshot's settings read never ran")
         self.assertNotIn(loop_thread, seen)
 
     async def test_launch_composes_the_prompt_off_the_event_loop(self):
@@ -808,11 +714,11 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
         _item(self.root, crew["id"], 2201, phase="awaiting-ci", next="round 3")
         svc = _FakeNudge()
         loop_thread = threading.get_ident()
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             with self._snapshot_threads() as seen:
                 await cr.launch_crew(state, OWNER, REPO, crew, self.root)
         self._assert_off_loop(seen, loop_thread)
-        self.assertEqual(svc.added, [f"crew-{crew['id']}"])
+        self.assertEqual(svc.added, [crew["slot_key"]])
 
     async def test_wake_composes_the_prompt_off_the_event_loop(self):
         crew = _crew(self.root, unattended=True)
@@ -844,7 +750,7 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
             return real(arg)
 
         with mock.patch.object(cr, "brief_is_present", _record):
-            await cr.compose_turn_prompt_async(slot, OWNER, REPO, crew, self.root)
+            await cr.compose_turn_prompt_async(state, slot, OWNER, REPO, crew, self.root)
         self.assertEqual(seen, [loop_thread])
 
     # ── restart: a persisted loop that outlived its slot ───────────────────
@@ -857,15 +763,11 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
         parks on an approval nobody is there to answer — no error, no symptom, until
         someone notices the crew stopped."""
         crew = _crew(self.root, unattended=True)
-        slot_key = f"crew-{crew['id']}"
+        slot_key = crew["slot_key"]
         state = _FakeState()  # no resident slot, as a restart leaves it
         revived = _FakeSlot(slot_key)
         svc = _FakeNudge([_FakeLoop("nl_0", slot_key, active=True)])
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc), mock.patch.object(
-            cr,
-            "rehydrate_slot_from_history_async",
-            new=mock.AsyncMock(return_value=revived),
-        ) as rehydrate:
+        with _nudges(svc), mock.patch.object(_seam(), "restore_impl", new=mock.AsyncMock(return_value=revived)) as rehydrate:
             await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
         rehydrate.assert_awaited_once()
         self.assertTrue(_effectively_trusted(revived))
@@ -877,34 +779,31 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
         """A crew armed and then never given a turn has nothing on disk. The loop
         still needs a trusted session to fire into, so the session is created."""
         crew = _crew(self.root, unattended=True)
-        slot_key = f"crew-{crew['id']}"
+        slot_key = crew["slot_key"]
         state = _FakeState()
         svc = _FakeNudge([_FakeLoop("nl_0", slot_key, active=True)])
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc), mock.patch.object(
-            cr, "rehydrate_slot_from_history_async", new=mock.AsyncMock(return_value=None)
-        ):
+        with _nudges(svc), mock.patch.object(_seam(), "restore_impl", new=mock.AsyncMock(return_value=None)):
             await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
         self.assertIn(slot_key, state.slots)
         self.assertTrue(_effectively_trusted(state.slots[slot_key]))
         self.assertEqual(svc.added, [])  # still no second loop
 
-    async def test_watchdog_reactivates_a_deactivated_loop_after_rehydrating(self):
-        """Reactivation and rehydration are independent: a crew that came back with
-        no resident slot AND a deactivated loop needs both, so neither branch may
-        shadow the other."""
+    async def test_watchdog_rearms_a_stopped_loop_after_rehydrating(self):
+        """Re-arming and rehydration are independent: a crew that came back with no
+        resident slot AND a stopped loop needs both, so neither branch may shadow the
+        other. The stopped loop is armed again as a fresh one (``ctx.chat_slots`` never
+        revives a loop whose bound is spent), replacing it."""
         crew = _crew(self.root, unattended=True)
-        slot_key = f"crew-{crew['id']}"
+        slot_key = crew["slot_key"]
         state = _FakeState()
         revived = _FakeSlot(slot_key)
         svc = _FakeNudge([_FakeLoop("nl_0", slot_key, active=False)])
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc), mock.patch.object(
-            cr,
-            "rehydrate_slot_from_history_async",
-            new=mock.AsyncMock(return_value=revived),
-        ):
+        with _nudges(svc), mock.patch.object(_seam(), "restore_impl", new=mock.AsyncMock(return_value=revived)):
             await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
         self.assertTrue(_effectively_trusted(revived))
         self.assertTrue(svc.get_by_slot(slot_key).active)
+        self.assertEqual(svc.added, [slot_key])
+        self.assertEqual([lp.slot_key for lp in svc.loops], [slot_key])
 
     async def test_watchdog_does_not_rehydrate_a_crew_that_is_not_live(self):
         """A retired or paused crew must not be brought back into memory — the
@@ -914,10 +813,8 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
         retired = cs.update_crew(
             OWNER, REPO, crew["id"], {"paused_reason": "operator paused"}, self.root
         )
-        svc = _FakeNudge([_FakeLoop("nl_0", f"crew-{crew['id']}", active=True)])
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc), mock.patch.object(
-            cr, "rehydrate_slot_from_history_async", new=mock.AsyncMock()
-        ) as rehydrate:
+        svc = _FakeNudge([_FakeLoop("nl_0", crew["slot_key"], active=True)])
+        with _nudges(svc), mock.patch.object(_seam(), "restore_impl", new=mock.AsyncMock()) as rehydrate:
             await cr.watchdog_cycle(_FakeState(), OWNER, REPO, [retired], self.root)
         rehydrate.assert_not_awaited()
         self.assertEqual(svc.updates, [("nl_0", {"active": False})])
@@ -926,7 +823,7 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
 # ── a pause that lands while a crew is being woken ──────────────────────────
 
 
-class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
+class TestPauseRacesTheWake(_TmpPathCase, unittest.IsolatedAsyncioTestCase):
     """The operator pauses a crew DURING the wake that is about to run it.
 
     A pause writes only the store, so a check against the caller's snapshot reads live.
@@ -935,9 +832,8 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
     """
 
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
+        self.root = self._tmp_path / "radar-root"
+        self.root.mkdir()
         reset_singleton()
         self.addCleanup(reset_singleton)
 
@@ -959,14 +855,12 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
         """The window the wake opens BEFORE it grants: the crew's slot is not
         resident, so the wake rehydrates it, and the pause lands in that await."""
         crew = _crew(self.root, unattended=True)
-        slot_key = f"crew-{crew['id']}"
+        slot_key = crew["slot_key"]
         revived = _FakeSlot(slot_key)
         state = _FakeState()  # no resident slot, as a closed tab leaves it
         with mock.patch.object(
-            cr,
-            "rehydrate_slot_from_history_async",
-            new=self._pause_mid_flight(crew["id"], revived),
-        ), mock.patch.object(cr, "_run_chat", mock.Mock()):
+            _seam(), "restore_impl", new=self._pause_mid_flight(crew["id"], revived)
+        ), mock.patch.object(_seam(), "turn", mock.AsyncMock()):
             started = await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root)
         self.assertFalse(started)
         self.assertEqual(revived.prompts, [])  # and nothing was queued either
@@ -990,7 +884,7 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
 
         with mock.patch.object(
             cr, "compose_turn_prompt_async", new=_pause_then_compose
-        ), mock.patch.object(cr, "_run_chat", mock.Mock()):
+        ), mock.patch.object(_seam(), "turn", mock.AsyncMock()):
             started = await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root)
         self.assertFalse(started)
         self.assertEqual(slot.prompts, [])
@@ -1017,7 +911,7 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
 
         with mock.patch.object(
             cr, "compose_turn_prompt_async", new=_resume_then_compose
-        ), mock.patch.object(cr, "_run_chat", mock.Mock()):
+        ), mock.patch.object(_seam(), "turn", mock.AsyncMock()):
             started = await cr.wake_crew(state, OWNER, REPO, paused, "ci-changed", self.root)
         self.assertTrue(started)
         self.assertEqual(len(slot.prompts), 1)
@@ -1040,9 +934,7 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
             cs.set_crew_paused(OWNER, REPO, crew["id"], True, "operator paused", self.root)
             return real(slot_arg, crew_arg)
 
-        with mock.patch.object(cr, "sync_trust", _pause_then_sync), mock.patch.object(
-            cr, "_run_chat", mock.Mock()
-        ):
+        with mock.patch.object(cr, "sync_trust", _pause_then_sync), mock.patch.object(_seam(), "turn", mock.AsyncMock()):
             started = await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root)
         self.assertFalse(started)
         self.assertEqual(slot.prompts, [])
@@ -1078,7 +970,7 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
         slot.running = True
         with mock.patch.object(
             cr, "sync_trust", self._pause_and_revoke_inside_sync_trust(crew["id"])
-        ), mock.patch.object(cr, "_run_chat", mock.Mock()):
+        ), mock.patch.object(_seam(), "turn", mock.AsyncMock()):
             started = await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root)
         self.assertFalse(started)
         self.assertEqual(slot.prompts, [])
@@ -1104,7 +996,7 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
             cr, "sync_trust", self._pause_and_revoke_inside_sync_trust(crew["id"])
         ), mock.patch.object(
             cr, "compose_turn_prompt_async", new=_raise
-        ), mock.patch.object(cr, "_run_chat", mock.Mock()):
+        ), mock.patch.object(_seam(), "turn", mock.AsyncMock()):
             with self.assertRaises(RuntimeError):
                 await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root)
         self.assertEqual(slot.prompts, [])
@@ -1131,7 +1023,7 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
 
         with mock.patch.object(
             cr, "compose_turn_prompt_async", new=_downgrade_then_compose
-        ), mock.patch.object(cr, "_run_chat", mock.Mock()):
+        ), mock.patch.object(_seam(), "turn", mock.AsyncMock()):
             started = await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root)
         # The crew is still LIVE, so it legitimately gets its turn — attended.
         self.assertTrue(started)
@@ -1147,14 +1039,15 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
         state = _FakeState()
         slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
         svc = _FakeNudge([_FakeLoop("nl_0", slot.key, active=False)])
-        real_update = svc.update
+        real_arm = svc.arm
 
-        async def _downgrade_then_update(loop_id: str, **kw: Any) -> None:
+        def _downgrade_then_arm(slot_key: str, message: str) -> _FakeLoop:
+            # Lands while the cycle arms the stopped loop again.
             cs.update_crew(OWNER, REPO, crew["id"], {"unattended": False}, self.root)
-            await real_update(loop_id, **kw)
+            return real_arm(slot_key, message)
 
-        svc.update = _downgrade_then_update  # type: ignore[method-assign]
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        svc.arm = _downgrade_then_arm  # type: ignore[method-assign]
+        with _nudges(svc):
             await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
         self.assertFalse(_effectively_trusted(slot))
         # Still live, so its clock stays on — only the grant went away.
@@ -1204,7 +1097,7 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
 
         with mock.patch.object(
             cr, "sync_trust", self._stop_inside_the_grant(state, crew, _pause)
-        ), mock.patch.object(cr, "_run_chat", mock.Mock()):
+        ), mock.patch.object(_seam(), "turn", mock.AsyncMock()):
             started = await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root)
         self.assertFalse(started)
         self.assertEqual(slot.prompts, [])
@@ -1225,7 +1118,7 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
             cr,
             "sync_trust",
             self._stop_inside_the_grant(state, crew, lambda: cr.revoke_crew_grants(state)),
-        ), mock.patch.object(cr, "_run_chat", mock.Mock()):
+        ), mock.patch.object(_seam(), "turn", mock.AsyncMock()):
             started = await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root)
         self.assertFalse(started)
         self.assertEqual(slot.prompts, [])
@@ -1239,7 +1132,7 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
         slot._app = cr.APP_NAME
         state._slots = {slot.key: slot}
         svc = _FakeNudge([_FakeLoop("nl_0", slot.key, active=True)])
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc), mock.patch.object(
+        with _nudges(svc), mock.patch.object(
             cr,
             "sync_trust",
             self._stop_inside_the_grant(state, crew, lambda: cr.revoke_crew_grants(state)),
@@ -1260,9 +1153,7 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
         state._slots = {slot.key: slot}
         cr.revoke_crew_grants(state)  # the disable, in full, BEFORE the wake
         self.assertFalse(_effectively_trusted(slot))
-        with mock.patch.object(cr, "is_app_enabled", return_value=False), mock.patch.object(
-            cr, "_run_chat", mock.Mock()
-        ):
+        with mock.patch.object(cr, "is_app_enabled", return_value=False), mock.patch.object(_seam(), "turn", mock.AsyncMock()):
             started = await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root)
         self.assertFalse(started)
         self.assertEqual(slot.prompts, [])
@@ -1293,7 +1184,7 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
         session: a stop landing during the pass otherwise leaves the one grant the
         pass minted standing, because the local ``slot`` still reads None."""
         crew = _crew(self.root, unattended=True)
-        slot_key = f"crew-{crew['id']}"
+        slot_key = crew["slot_key"]
         state = _FakeState()
         svc = _FakeNudge([_FakeLoop("nl_0", slot_key, active=True)])
         real_ensure = cr.ensure_crew_session
@@ -1304,9 +1195,7 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
             cs.update_crew(OWNER, REPO, crew["id"], {"unattended": False}, self.root)
             return created
 
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc), mock.patch.object(
-            cr, "rehydrate_slot_from_history_async", new=mock.AsyncMock(return_value=None)
-        ), mock.patch.object(cr, "ensure_crew_session", _create_then_downgrade):
+        with _nudges(svc), mock.patch.object(_seam(), "restore_impl", new=mock.AsyncMock(return_value=None)), mock.patch.object(cr, "ensure_crew_session", _create_then_downgrade):
             await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
         self.assertIn(slot_key, state.slots)
         self.assertFalse(_effectively_trusted(state.slots[slot_key]))
@@ -1342,7 +1231,7 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
         state._slots = {slot.key: slot}
         cr.revoke_crew_grants(state)  # the hook's synchronous half; gate still True
         self.assertFalse(_effectively_trusted(slot))
-        with mock.patch.object(cr, "_run_chat", mock.Mock()):
+        with mock.patch.object(_seam(), "turn", mock.AsyncMock()):
             started = await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root)
         self.assertFalse(started)
         self.assertEqual(slot.prompts, [])
@@ -1377,13 +1266,11 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
         pause landing there is granted trust and has its loop switched back on,
         which hands the crew a turn on its next idle fire."""
         crew = _crew(self.root, unattended=True)
-        slot_key = f"crew-{crew['id']}"
+        slot_key = crew["slot_key"]
         revived = _FakeSlot(slot_key)
         svc = _FakeNudge([_FakeLoop("nl_0", slot_key, active=False)])
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc), mock.patch.object(
-            cr,
-            "rehydrate_slot_from_history_async",
-            new=self._pause_mid_flight(crew["id"], revived),
+        with _nudges(svc), mock.patch.object(
+            _seam(), "restore_impl", new=self._pause_mid_flight(crew["id"], revived)
         ):
             await cr.watchdog_cycle(_FakeState(), OWNER, REPO, [crew], self.root)
         self.assertFalse(_effectively_trusted(revived))
@@ -1402,7 +1289,7 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
         # The pause lands after the roster was read: the store says stopped while
         # the snapshot the cycle is holding still says live.
         cs.set_crew_paused(OWNER, REPO, crew["id"], True, "operator paused", self.root)
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
         self.assertFalse(_effectively_trusted(slot))
         self.assertFalse(svc.get_by_slot(slot.key).active)
@@ -1417,15 +1304,15 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
         state = _FakeState()
         slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
         svc = _FakeNudge([_FakeLoop("nl_0", slot.key, active=False)])
-        real_update = svc.update
+        real_arm = svc.arm
 
-        async def _pause_then_update(loop_id: str, **kw: Any) -> None:
+        def _pause_then_arm(slot_key: str, message: str) -> _FakeLoop:
             # The pause lands while the cycle is re-arming the crew's clock.
             cs.set_crew_paused(OWNER, REPO, crew["id"], True, "operator paused", self.root)
-            await real_update(loop_id, **kw)
+            return real_arm(slot_key, message)
 
-        svc.update = _pause_then_update  # type: ignore[method-assign]
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        svc.arm = _pause_then_arm  # type: ignore[method-assign]
+        with _nudges(svc):
             await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
         self.assertFalse(_effectively_trusted(slot))
         self.assertFalse(svc.get_by_slot(slot.key).active)
@@ -1434,11 +1321,9 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
         """The re-reads must not cost a wake. Same path, same rehydrate, nothing
         paused — the crew is trusted and gets its turn."""
         crew = _crew(self.root, unattended=True)
-        slot_key = f"crew-{crew['id']}"
+        slot_key = crew["slot_key"]
         revived = _FakeSlot(slot_key)
-        with mock.patch.object(
-            cr, "rehydrate_slot_from_history_async", new=mock.AsyncMock(return_value=revived)
-        ), mock.patch.object(cr, "_run_chat", mock.Mock()):
+        with mock.patch.object(_seam(), "restore_impl", new=mock.AsyncMock(return_value=revived)), mock.patch.object(_seam(), "turn", mock.AsyncMock()):
             started = await cr.wake_crew(
                 _FakeState(), OWNER, REPO, crew, "ci-changed", self.root
             )
@@ -1457,7 +1342,7 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
         slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
         self.assertTrue(_effectively_trusted(slot))
         cs.crew_path(OWNER, REPO, crew["id"], self.root).unlink()
-        with mock.patch.object(cr, "_run_chat", mock.Mock()):
+        with mock.patch.object(_seam(), "turn", mock.AsyncMock()):
             started = await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root)
         self.assertFalse(started)
         self.assertEqual(slot.prompts, [])
@@ -1472,26 +1357,25 @@ class TestPauseRacesTheWake(unittest.IsolatedAsyncioTestCase):
         slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
         svc = _FakeNudge([_FakeLoop("nl_0", slot.key, active=True)])
         cs.crew_path(OWNER, REPO, crew["id"], self.root).write_text("{not json")
-        with mock.patch.object(cr, "_autonudge_instance", lambda: svc):
+        with _nudges(svc):
             await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
         self.assertFalse(_effectively_trusted(slot))
         self.assertFalse(svc.get_by_slot(slot.key).active)
 
 
-class TestAStoodDownLoopStaysDown(unittest.IsolatedAsyncioTestCase):
+class TestAStoodDownLoopStaysDown(_TmpPathCase, unittest.IsolatedAsyncioTestCase):
     """A crew loop that stood down on its own failures is not revived by the watchdog.
 
-    Driven against the REAL ``AutoNudgeService``: the defect is the interaction
-    between the watchdog's ``update(active=True)`` and the service's revival, which
-    zeroes the failure streak, so a fake that only records calls cannot show it.
-    The loop is armed by the watchdog itself (no loop yet -> ``launch_crew``), as on
-    a gateway that just started.
+    Driven against the REAL ``AutoNudgeService``, reached through the host's own
+    ``AppNudges`` view: the defect was the interaction between the watchdog bringing a
+    loop back and the service's revival, which zeroes the failure streak, so a fake
+    that only records calls cannot show it. The loop is armed by the watchdog itself
+    (no loop yet -> ``launch_crew``), as on a gateway that just started.
     """
 
     async def asyncSetUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
+        self.root = self._tmp_path / "radar-root"
+        self.root.mkdir()
         reset_singleton()
         self.addCleanup(reset_singleton)
         from kiro_crew.autonudge import AutoNudgeService
@@ -1500,10 +1384,8 @@ class TestAStoodDownLoopStaysDown(unittest.IsolatedAsyncioTestCase):
         await self.svc.start()
         self.state = _FakeState()
         self.crew = _crew(self.root, unattended=True)
-        self.slot_key = f"crew-{self.crew['id']}"
-        patcher = mock.patch.object(cr, "_autonudge_instance", lambda: self.svc)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.slot_key = self.crew["slot_key"]
+        _seam().nudge = self.svc
         await self._watchdog()
         self.loop_id = self.svc.get_by_slot(self.slot_key).id
 
@@ -1604,14 +1486,17 @@ class TestAStoodDownLoopStaysDown(unittest.IsolatedAsyncioTestCase):
 
     async def test_any_other_deactivation_is_still_switched_back_on(self):
         """The unchanged half: a loop deactivated for any other reason (a crew that
-        was paused and then resumed, a stop from the loop popover) is re-armed, which is what
-        makes "enabled" mean enabled."""
+        was paused and then resumed, a stop from the loop popover, the owner's runtime
+        ceiling) is armed again as a fresh loop, which is what makes "enabled" mean
+        enabled."""
         await self.svc.update(self.loop_id, active=False)
         self.assertFalse(self.svc._loops[self.loop_id].active)
 
         await self._watchdog()
 
-        self.assertTrue(self.svc._loops[self.loop_id].active)
+        rearmed = self.svc.get_by_slot(self.slot_key)
+        self.assertTrue(rearmed.active)
+        self.assertNotEqual(rearmed.id, self.loop_id)
         record = cs.read_crew(OWNER, REPO, self.crew["id"], self.root)
         self.assertTrue(cr.is_live(record))
 
@@ -1627,6 +1512,127 @@ class TestAStoodDownLoopStaysDown(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(loop)
         self.assertEqual(loop.id, self.loop_id)
         self.assertFalse(loop.active)
+
+
+class TestTheChatSlotSeam(_TmpPathCase, unittest.IsolatedAsyncioTestCase):
+    """What the port onto ``ctx.chat_slots`` changed about a crew's slot and loop."""
+
+    def setUp(self):
+        self.root = self._tmp_path / "radar-root"
+        self.root.mkdir()
+        reset_singleton()
+        self.addCleanup(reset_singleton)
+
+    async def test_a_cold_slot_is_restored_closed_included_before_one_is_opened(self):
+        """The crew's lifecycle is the app's, and idle cleanup closes an app's slot on
+        idleness alone, so the conversation is restored with ``adopt_closed``."""
+        crew = _crew(self.root)
+        state = _FakeState()
+        saved = _FakeSlot(crew["slot_key"])
+        saved.append("user", "an earlier turn")
+        state.saved[crew["slot_key"]] = saved
+        slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
+        self.assertIs(slot, saved)
+        self.assertIn(("restore", crew["slot_key"], True), _seam().calls)
+        self.assertEqual(state.created, [])
+
+    async def test_a_crew_born_under_the_legacy_key_keeps_it(self):
+        crew = _crew(self.root)
+        legacy = {**crew, "slot_key": f"crew-{crew['id']}"}
+        slot = await cr.ensure_crew_session(_FakeState(), OWNER, REPO, legacy)
+        self.assertEqual(slot.key, f"crew-{crew['id']}")
+
+    async def test_the_title_is_set_once_per_slot_object(self):
+        crew = _crew(self.root)
+        state = _FakeState()
+        await cr.ensure_crew_session(state, OWNER, REPO, crew)
+        await cr.ensure_crew_session(state, OWNER, REPO, crew)
+        titles = [c for c in _seam().calls if c[0] == "set_title"]
+        self.assertEqual(len(titles), 1)
+
+    async def test_launch_arms_an_unbounded_errand_at_the_idle_clock_with_the_stop_file(self):
+        """``max_cycles=0``: the seam bounds the loop at the owner's runtime ceiling,
+        and the watchdog arms a fresh one when it stops."""
+        crew = _crew(self.root, unattended=True)
+        svc = _FakeNudge()
+        with _nudges(svc):
+            await cr.launch_crew(_FakeState(), OWNER, REPO, crew, self.root)
+        (arm,) = [c for c in _seam().calls if c[0] == "arm"]
+        self.assertEqual(arm[1:4], (crew["slot_key"], cr.DEFAULT_IDLE_SECS, 0))
+        self.assertTrue(arm[4].endswith("STOP"))
+        self.assertIn(cr.BRIEF_SENTINEL, svc.messages[0])
+
+    async def test_a_loop_stopped_at_the_runtime_ceiling_is_armed_again(self):
+        crew = _crew(self.root, unattended=True)
+        state = _FakeState()
+        slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
+        svc = _FakeNudge([_FakeLoop("nl_0", slot.key, active=False, stopped_reason="max_runtime")])
+        with _nudges(svc):
+            await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
+        self.assertEqual(svc.added, [slot.key])
+        self.assertTrue(svc.get_by_slot(slot.key).active)
+        self.assertNotEqual(svc.get_by_slot(slot.key).id, "nl_0")
+
+    async def test_a_wake_re_arms_only_to_drop_a_brief_the_session_holds(self):
+        """The seam offers no update of a loop's message, so a wake re-arms the loop
+        when its stored message still carries the brief the session now holds, and
+        leaves it alone when only the snapshot moved."""
+        crew = _crew(self.root, unattended=True)
+        state = _FakeState()
+        slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
+        slot.append("user", cr.brief_text() + "\n\n---\n\nnudge")
+        svc = _FakeNudge([_FakeLoop("nl_0", slot.key, message=cr.brief_text() + " stale")])
+        with _nudges(svc):
+            self.assertTrue(await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root))
+        self.assertEqual(svc.added, [slot.key])
+        self.assertNotIn(cr.BRIEF_SENTINEL, svc.get_by_slot(slot.key).message)
+        with _nudges(svc):
+            self.assertTrue(await cr.wake_crew(state, OWNER, REPO, crew, "ci-changed", self.root))
+        self.assertEqual(svc.added, [slot.key], "a snapshot-only change re-armed the loop")
+
+    async def test_an_edit_re_arms_a_running_loop_and_leaves_a_stopped_one(self):
+        crew = _crew(self.root, unattended=True, extra_prompt="be brief")
+        state = _FakeState()
+        slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
+        svc = _FakeNudge([_FakeLoop("nl_0", slot.key)])
+        with _nudges(svc):
+            self.assertTrue(
+                await cr.refresh_crew_loop_message(state, OWNER, REPO, crew, self.root)
+            )
+        self.assertIn("be brief", svc.get_by_slot(slot.key).message)
+        svc.get_by_slot(slot.key).active = False
+        with _nudges(svc):
+            self.assertFalse(
+                await cr.refresh_crew_loop_message(state, OWNER, REPO, crew, self.root)
+            )
+        self.assertEqual(svc.added, [slot.key])
+
+    async def test_a_disable_revokes_every_slot_this_app_owns(self):
+        """The walk is ``ctx.chat_slots.slots``: this app's own slots, each revoked
+        whatever its key spells."""
+        state = _FakeState()
+        odd = _FakeSlot("issue-radar-not-a-crew-id")
+        odd._trust = True
+        theirs = _FakeSlot("chat-1", app="")
+        theirs._trust = True
+        state.slots.update({odd.key: odd, theirs.key: theirs})
+        self.assertEqual(await cr.suspend_crews(state), 1)
+        self.assertFalse(odd._trust)
+        self.assertTrue(theirs._trust)
+
+    async def test_a_shutdown_stops_the_crews_from_the_bound_dashboard_state(self):
+        from backend import _host
+
+        crew = _crew(self.root, unattended=True)
+        state = _FakeState()
+        slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
+        self.assertTrue(_effectively_trusted(slot))
+        svc = _FakeNudge([_FakeLoop("nl_0", slot.key)])
+        _host.bound().http_app = {"state": state}
+        with _nudges(svc):
+            self.assertEqual(await cr.on_app_shutdown(), 1)
+        self.assertFalse(_effectively_trusted(slot))
+        self.assertFalse(svc.get_by_slot(slot.key).active)
 
 
 if __name__ == "__main__":  # pragma: no cover

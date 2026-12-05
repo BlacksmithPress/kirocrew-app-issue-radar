@@ -320,6 +320,7 @@ if TYPE_CHECKING:  # names it serves from outside the owner family, from their h
     from . import azure_normalization as _normalization  # noqa: F401
     from . import azure_transport as _transport  # noqa: F401
     from . import comment_batch  # noqa: F401
+    from . import provider_cli as _provider_cli  # noqa: F401
     from .errors import (  # noqa: F401
         ProviderCliError,
         ProviderInvalidInputError,
@@ -328,7 +329,4 @@ if TYPE_CHECKING:  # names it serves from outside the owner family, from their h
         PrSearchError,
         sanitize_cli_stderr,
     )
-    from ._host import minimal_env  # noqa: F401
-    from ._host import apply_session_bus_address  # noqa: F401
     from ._host import redact_credentials, redact_exfiltration_urls  # noqa: F401
-    from ._host import sel  # noqa: F401

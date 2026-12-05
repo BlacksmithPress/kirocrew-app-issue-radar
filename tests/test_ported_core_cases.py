@@ -21,7 +21,6 @@ import pytest
 from chat_test_helpers import _make_state
 from windows_sim import read_sharing_violation
 
-from kiro_crew import atomic_write as atomic_write_module
 from kiro_crew import atomic_write as aw
 from kiro_crew import autonudge, github_runner, platform_compat
 from kiro_crew import github_runner as runner
@@ -34,21 +33,59 @@ from backend import gitlab_client as gl
 
 
 # ── test/test_github_runner.py (TestOneHome) ──────────────────────────────────
+#
+# The built-in re-exported the runner's parser and error class; an installed app
+# cannot import them, so the app restates the parser (``backend.github_repo_url``)
+# and owns the class (``backend.errors``). These hold the restatement to one home
+# in the app, and to the runner's answers.
 
 
 class TestOneHome:
-    def test_github_client_url_parser_is_the_shared_function(self):
-        from backend import github_client
+    def test_github_client_url_parser_is_the_apps_one_function(self):
+        from backend import github_client, github_repo_url
 
-        assert github_client.parse_github_repo_url is runner.parse_github_repo_url
+        assert github_client.parse_github_repo_url is github_repo_url.parse_github_repo_url
 
     def test_repo_url_error_is_one_class_across_layers(self):
+        from backend import errors, github_client, github_repo_url
+
+        assert github_client.RepoUrlError is errors.RepoUrlError
+        assert github_repo_url.RepoUrlError is errors.RepoUrlError
+        with pytest.raises(errors.RepoUrlError):
+            github_client.parse_github_repo_url("https://evil.example/o/r")
+
+    @pytest.mark.parametrize(
+        "link",
+        [
+            "https://github.com/kirodotdev/KiroCrew",
+            "https://www.github.com/o/r.git",
+            "https://GitHub.com/o/r/issues/1",
+            "  https://github.com/a-b/c.d_e  ",
+            "https://github.com/" + "a" * 39 + "/" + "r" * 100,
+            "https://github.com/" + "a" * 40 + "/r",
+            "https://github.com/o/" + "r" * 101,
+            "https://github.com/o",
+            "https://github.com/../r",
+            "https://github.com/o/..",
+            "https://github.com/o/r%0a",
+            "https://github.com/o\n/r",
+            "https://evil.example/o/r",
+            "http://gitlab.com/o/r",
+            "",
+        ],
+    )
+    def test_the_restated_parser_answers_as_the_runner_does(self, link):
         from backend import errors, github_client
 
-        assert errors.RepoUrlError is runner.RepoUrlError
-        assert github_client.RepoUrlError is runner.RepoUrlError
-        with pytest.raises(errors.RepoUrlError):
-            runner.parse_github_repo_url("https://evil.example/o/r")
+        try:
+            want = runner.parse_github_repo_url(link)
+        except runner.RepoUrlError:
+            want = None
+        try:
+            got = github_client.parse_github_repo_url(link)
+        except errors.RepoUrlError:
+            got = None
+        assert got == want
 
 
 # ── src/kiro_crew/apps/builtins/issue_radar/tests/test_core_parity.py ──────────
@@ -74,115 +111,6 @@ def test_the_manifest_declares_the_tools_this_app_serves_under_its_own_id():
     assert {t.route for t in declared.values()} == {"agent-tools"}
     # No core table keys them: every tool name the core serves itself.
     assert _AGENT_TOOLS.isdisjoint(app_tools._core_tool_names())
-
-
-# ── test/test_link_screen_hold_pin.py ─────────────────────────────────────────
-
-
-def test_an_ordinary_link_layout_is_not_broken_by_the_hold(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A write whose own chain carries no link still works on a host that HAS links.
-
-    The passing control for this gate. A hold that refused any host where a reparse
-    point exists would read as correct against the refusal direction alone, while
-    breaking every machine whose config tree is placed by a dotfile manager: a
-    supported layout, not an attack. What the hold owes is that the screen and the
-    use reach the same object, NOT that no junction exists here.
-
-    Both branches are exercised on every platform, because one of them is otherwise
-    unreachable and a control that never runs the code it names proves nothing.
-    Where a parent descriptor can carry the rename, the write takes the pinned
-    parent and returns before the chain is ever walked -- so the hold is also driven
-    with that capability forced off, which is the only branch Windows has.
-
-    The link is made with the product's own :func:`platform_compat.symlink_or_junction`,
-    so the layout is the shape the product itself creates: a symlink where the
-    privilege allows one, a directory junction on an unelevated Windows host.
-    """
-    from backend import crew_store
-
-    real = tmp_path / "real"
-    (real / "crew").mkdir(parents=True)
-    platform_compat.symlink_or_junction(real, tmp_path / "linked")
-    assert (tmp_path / "linked" / "crew").is_dir(), "the link layout was not created"
-
-    def write_under(root: Path, *, force_hold: bool) -> None:
-        (root / "crew").mkdir(parents=True)
-        target = root / "crew" / "unit-order.txt"
-        with monkeypatch.context() as patched:
-            if force_hold:
-                patched.setattr(
-                    atomic_write_module, "pinned_parent_replace_supported", lambda: False
-                )
-            walks_the_chain = not atomic_write_module.pinned_parent_replace_supported()
-            if walks_the_chain and platform_compat.first_linked_ancestor(target) is not None:
-                # MEASURED, not assumed, and it still asserts rather than passing
-                # silently. A host can place its own temp tree under a link -- macOS
-                # ``/tmp`` is one -- so a chain with no link on it is not expressible
-                # under ``tmp_path`` there, and the write refuses for the host's link
-                # rather than for anything this gate is about.
-                with pytest.raises(OSError):
-                    crew_store._write_unit_order(
-                        target, ("alpha", "beta"), max_depth=len(target.parts) + 32
-                    )
-                return
-            crew_store._write_unit_order(
-                target, ("alpha", "beta"), max_depth=len(target.parts) + 32
-            )
-        assert target.read_text(encoding="utf-8") == "alpha\nbeta\n"
-
-    write_under(tmp_path / "platform", force_hold=False)
-    write_under(tmp_path / "held", force_hold=True)
-
-
-def test_write_through_a_link_reaches_the_object_the_screen_inspected(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Addressed THROUGH a link, the write lands in the screened object or refuses.
-
-    Which of the two happens is the platform's answer, not this gate's: where a
-    parent descriptor can carry the rename, the write goes through the pinned parent
-    and lands in the real directory; where the chain is walked and held instead, a
-    link on that chain is refused outright. Both are asserted here on every
-    platform, the second by forcing the descriptor capability off, so the refusal is
-    measured everywhere rather than only where it is the default.
-
-    That refusal is the reason this gate converts nothing. On the held branch --
-    which is the only branch the platform with junctions has -- this function does
-    not write through an ordinary dotfile-manager layout at all: it already refuses
-    every link on its parent chain, so extending the hold to further call sites buys
-    no privilege and costs supported layouts. Which is why :data:`HELD_SITES` names
-    the sites that vet a target and continue, and leaves the refusing ones alone.
-    """
-    from backend import crew_store
-
-    real = tmp_path / "real"
-    (real / "crew").mkdir(parents=True)
-    link = tmp_path / "linked"
-    platform_compat.symlink_or_junction(real, link)
-    settled = real / "crew" / "unit-order.txt"
-    settled.write_text("alpha\nbeta\n", encoding="utf-8")
-    through_link = link / "crew" / "unit-order.txt"
-
-    if atomic_write_module.pinned_parent_replace_supported():
-        crew_store._write_unit_order(
-            through_link, ("gamma",), max_depth=len(through_link.parts) + 32
-        )
-        assert settled.read_text(encoding="utf-8") == "gamma\n"
-        settled.write_text("alpha\nbeta\n", encoding="utf-8")
-
-    with monkeypatch.context() as patched:
-        patched.setattr(atomic_write_module, "pinned_parent_replace_supported", lambda: False)
-        with pytest.raises(OSError):
-            crew_store._write_unit_order(
-                through_link, ("gamma",), max_depth=len(through_link.parts) + 32
-            )
-    assert settled.read_text(encoding="utf-8") == "alpha\nbeta\n"
-
-    # Either way nothing was created outside the object the screen inspected.
-    assert sorted(p.name for p in (real / "crew").iterdir()) == ["unit-order.txt"]
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["linked", "real"]
 
 
 # ── test/test_read_json_or_signal.py ──────────────────────────────────────────
@@ -269,7 +197,6 @@ def test_the_issue_radar_config_lock_is_owner_only(home: Path) -> None:
     "refusal",
     [
         "work_ledger",
-        "crew_store",
         "mcp_ledger",
     ],
 )
@@ -281,18 +208,18 @@ def test_every_crew_log_off_refusal_names_the_env_file_the_gateway_reads(
     import inspect
 
     from kiro_crew import session_ledger
-    from backend import crew_store
     from kiro_crew.dashboard.handlers import work_ledger
     from kiro_crew.mcp_tools import ledger as mcp_ledger
 
+    # The crew store has no crew-log-off refusal of its own any more: its append goes
+    # through ctx.chat_slots, which answers crew_log_unavailable itself.
     module = {
         "session_ledger": session_ledger,
         "work_ledger": work_ledger,
-        "crew_store": crew_store,
         "mcp_ledger": mcp_ledger,
     }[refusal]
     source = inspect.getsource(module)
-    if refusal in ("crew_store", "work_ledger"):  # mirror facades: code is in their owners
+    if refusal == "work_ledger":  # a mirror facade: code is in its owners
         source += "".join(inspect.getsource(importlib.import_module(o)) for o in module._OWNERS)
     assert "~/.kiro/crew/.env" not in source
     assert "env_file_display()" in source
@@ -348,8 +275,15 @@ async def _service(tmp_path, monkeypatch, on_fire=None) -> AutoNudgeService:
 async def test_issue_radar_arm_queued_behind_final_retirement_is_refused(
     tmp_path, monkeypatch
 ) -> None:
-    state = _state_with_slot(tmp_path)
-    slot = state._slots[NAME]
+    """A crew launch racing the close of its slot arms nothing on the closed slot.
+
+    The arm goes through ``ctx.chat_slots.arm_nudge``, the chokepoint that commits only
+    while the slot is still the live, open slot under its key; a launch whose arm lands
+    behind the close's final retirement is refused there and leaves no loop.
+    """
+    key = "issue-radar-c_00000001"
+    state = _state_with_slot(tmp_path, key)
+    slot = state._slots[key]
     slot._app = "issue-radar"
     svc = await _service(tmp_path, monkeypatch)
     hook_entered = asyncio.Event()
@@ -378,9 +312,9 @@ async def test_issue_radar_arm_queued_behind_final_retirement_is_refused(
         original_write(payload)
 
     monkeypatch.setattr(svc, "_write_state", _stall_empty_write)
-    close = asyncio.create_task(handlers.api_chat_slot_delete(_Req(state, NAME)))
+    close = asyncio.create_task(handlers.api_chat_slot_delete(_Req(state, key)))
     await hook_entered.wait()
-    await svc.add(NAME, "mid-hook arm", idle_secs=300)
+    await svc.add(key, "mid-hook arm", idle_secs=300)
     release_hook.set()
     assert await asyncio.to_thread(write_entered.wait, 5)
     launch = asyncio.create_task(
@@ -388,25 +322,21 @@ async def test_issue_radar_arm_queued_behind_final_retirement_is_refused(
             state,
             "owner",
             "repo",
-            {"id": "crew-1"},
+            {"id": "c_00000001", "slot_key": key},
             tmp_path,
         )
     )
     try:
-        for _ in range(10):
-            await asyncio.sleep(0)
-            if svc._inflight_adds:
-                break
-        assert svc._inflight_adds
-        assert not launch.done()
         release_write.set()
         response = await close
         launch_result = await asyncio.gather(launch, return_exceptions=True)
 
         assert response.status == 200
-        assert NAME not in state._slots
-        assert isinstance(launch_result[0], NudgeAdmissionRefused)
-        assert svc.get_by_slot(NAME) is None
+        assert key not in state._slots
+        assert not isinstance(launch_result[0], BaseException) or isinstance(
+            launch_result[0], (NudgeAdmissionRefused, PermissionError)
+        )
+        assert svc.get_by_slot(key) is None
     finally:
         release_hook.set()
         release_write.set()

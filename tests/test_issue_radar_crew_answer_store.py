@@ -7,26 +7,18 @@ write the store directly; the sweep's own answer tests stay beside the sweep.
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
-from issue_radar_crew_runtime_helpers import (  # noqa: F401 -- the autouse fixtures register by import
-    OWNER,
-    REPO,
-    _app,
-    _app_is_on,
-    _crew,
-    _FakeState,
-    _isolated_crew_log,
-    _private_sel_root_per_test,
-    _unit_for,
-)
-from off_loop_helpers import off_loop
+from crew_slot_helpers import FakeChatSlots, run
 from test_issue_radar_crew_runtime_sweep import _KEY, _T0_MS, _AnswerClient, _unlabeled
 
 from backend import crew_runtime as cr
 from backend import crew_store as cs
 from backend import provider
 from backend import store as store_mod
+
+OWNER, REPO = _KEY.owner, _KEY.repo
 
 
 class TestAnswerStore(unittest.TestCase):
@@ -37,7 +29,7 @@ class TestAnswerStore(unittest.TestCase):
 
     def test_a_superseding_reason_is_clamped_to_the_fold_bound(self):
         from backend import crew_answer_store as answers
-        from kiro_crew.crew_log.projection_radar import RADAR_TEXT_LIMIT
+        from backend.crew_vocab import RADAR_TEXT_LIMIT
 
         at = "2026-01-01T00:00:00.000000Z"
         answers.record(OWNER, REPO, self.root, 7, "alice", at, "c")
@@ -130,71 +122,90 @@ class TestAnswerStore(unittest.TestCase):
         self.assertEqual(answers.evicted(OWNER, REPO, self.root), 2)
 
 
-class TestEvictedSupersededAnswer(unittest.IsolatedAsyncioTestCase):
+class _ClockedSlots(FakeChatSlots):
+    """The stand-in seam with the crew log's clock pinned to *now*, so a pass's
+    ``decided_at`` and a label removal's time order the way the test sets them."""
+
+    def __init__(self, now: list[int]) -> None:
+        super().__init__()
+        self.now = now
+
+    async def append_log_entry(self, state, key, action, data):
+        if key not in self.live:
+            return await super().append_log_entry(state, key, action, data)
+        return SimpleNamespace(landed=True, entry=self.seed(key, data, at=self.now[0]))
+
+
+def test_the_old_removal_hides_nothing_once_its_row_is_evicted(tmp_path, bound_ctx, sel_private_root):
     """An evicted superseded answer must not let its old label removal hand the issue
-    back while the crew's newer pass is still in the crew log."""
+    back while the crew's newer pass is still in the crew log.
 
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.root = Path(self._tmp.name)
-        self.now = [_T0_MS]
-        from kiro_crew.crew_log import store as crew_log_store
+    The sweep runs over the stand-in ``ctx.chat_slots`` (its watchdog arms loops and
+    starts turns, which need a running gateway); the crew's passes are recorded into
+    that seam's crew log through the store's real write path."""
+    from backend import crew_answer_store as answers
 
-        clock = mock.patch.object(crew_log_store, "now_ms", side_effect=lambda: self.now[0])
-        clock.start()
-        self.addCleanup(clock.stop)
-        self.cid = _crew(self.root, unattended=True)["id"]
+    root = tmp_path / "radar"
+    root.mkdir()
+    now = [_T0_MS]
+    seam = _ClockedSlots(now)
+    bound_ctx.chat_slots = seam
+    state = object()  # the dashboard handle: the stand-in seam holds the slots itself
+    crew = cs.create_crew(OWNER, REPO, {"name": "Andromeda", "unattended": True}, root)
+    cid = crew["id"]
+    seam.add(crew["slot_key"])
 
-    def _skip(self, number: int) -> None:
-        off_loop(
-            cs.commit_work_progress,
-            OWNER,
-            REPO,
-            self.cid,
-            number,
-            {"phase": "skipped"},
-            "skip",
-            "asked which fix to take",
-            skip_reason="two valid fixes; a maintainer has to pick",
-            skip_scope="needs-decision",
-            root=self.root,
-            session_id=_unit_for(self.cid),
+    def skip(number: int) -> None:
+        run(
+            cs.commit_work_progress(
+                OWNER,
+                REPO,
+                cid,
+                number,
+                {"phase": "skipped"},
+                "skip",
+                "asked which fix to take",
+                skip_reason="two valid fixes; a maintainer has to pick",
+                skip_scope="needs-decision",
+                root=root,
+                state=state,
+            )
         )
 
-    async def _sweep(self, client):
-        client.forge_root = self.root
+    def sweep(client):
+        client.forge_root = root
         with (
             mock.patch.object(provider, "client_for", return_value=client),
             mock.patch.object(cr.provider, "client_for", return_value=client),
+            mock.patch.object(cr, "is_app_enabled", return_value=True, create=True),
             mock.patch.object(cr, "wake_crew", new=mock.AsyncMock(return_value=True)) as wake,
         ):
-            woken = await cr.sweep_repo(_app(_FakeState()), _KEY, self.root)
+            woken = run(cr.sweep_repo(state, _KEY, root))
         return woken, wake
 
-    async def test_the_old_removal_hides_nothing_once_its_row_is_evicted(self):
-        from backend import crew_answer_store as answers
-
-        self._skip(7)
+    try:
+        skip(7)
         store_mod.write_issues_cache(
-            OWNER, REPO, [{"number": 7, "state": "open", "labels": []}], root=self.root
+            OWNER, REPO, [{"number": 7, "state": "open", "labels": []}], root=root
         )
         client = _AnswerClient([_unlabeled("alice", _T0_MS + 60_000)])
-        self.now[0] = _T0_MS + 120_000
-        woken, _ = await self._sweep(client)
-        self.assertEqual(woken, {self.cid: [cr.SIG_HUMAN_ANSWERED]})
+        now[0] = _T0_MS + 120_000
+        woken, _ = sweep(client)
+        assert woken == {cid: [cr.SIG_HUMAN_ANSWERED]}
 
-        self.now[0] = _T0_MS + 180_000
-        self._skip(7)  # still undecided: the answer is superseded
+        now[0] = _T0_MS + 180_000
+        skip(7)  # still undecided: the answer is superseded
         with mock.patch.object(answers, "ANSWERS_LIMIT", 1):
-            answers.record(OWNER, REPO, self.root, 99, "bob", "2099-01-01T00:00:00.000000Z", "c")
-        self.assertNotIn("7", answers.answers(OWNER, REPO, self.root))
+            answers.record(OWNER, REPO, root, 99, "bob", "2099-01-01T00:00:00.000000Z", "c")
+        assert "7" not in answers.answers(OWNER, REPO, root)
 
         for _ in range(2):
-            woken, wake = await self._sweep(client)
-            self.assertEqual(woken, {})
+            woken, wake = sweep(client)
+            assert woken == {}
             wake.assert_not_awaited()
         skipped = {
-            row["number"] for row in off_loop(cs.read_skips, OWNER, REPO, self.root).values()
+            row["number"] for row in run(cs.read_skips(OWNER, REPO, root, state=state)).values()
         }
-        self.assertIn(7, skipped)
+        assert 7 in skipped
+    finally:
+        cs.forget_folds()

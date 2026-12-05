@@ -8,10 +8,11 @@ No sibling file in the crews directory is enumerated as a crew. Updates:
 """
 
 import pytest
-from crew_log_drain import assert_drained
+from crew_slot_helpers import run
 from issue_radar_crew_store_helpers import (  # noqa: F401 -- the autouse fixture registers by import
     OWNER,
     REPO,
+    L,
     _crew,
     _entries,
     _isolated_crew_log,
@@ -19,11 +20,10 @@ from issue_radar_crew_store_helpers import (  # noqa: F401 -- the autouse fixtur
     _pass,
     _record,
     _tick,
+    slots,
 )
 
 from backend import crew_store as cs
-from kiro_crew.crew_log import emit as crew_log_emit
-from kiro_crew.crew_log import projection as crew_log_projection
 
 
 def test_a_pass_is_readable_by_number_and_by_predicate(tmp_path):
@@ -39,9 +39,9 @@ def test_a_pass_is_readable_by_number_and_by_predicate(tmp_path):
     assert result["item"]["phase"] == "skipped" and result["item"]["finished_at"]
     # Keyed by the STRING form, because that is what a JSON object key is -- a
     # reader that looked up the int would miss every entry.
-    assert set(cs.read_skips(OWNER, REPO, tmp_path)) == {"42"}
-    assert cs.is_skipped(OWNER, REPO, 42, tmp_path) is True
-    assert cs.is_skipped(OWNER, REPO, 43, tmp_path) is False
+    assert set(L.read_skips(OWNER, REPO, tmp_path)) == {"42"}
+    assert L.is_skipped(OWNER, REPO, 42, tmp_path) is True
+    assert L.is_skipped(OWNER, REPO, 43, tmp_path) is False
     # One entry carried all three: the item, the line and the row.
     (entry,) = _entries(sid)
     assert entry.data["skip"] == {
@@ -67,7 +67,7 @@ def test_a_pass_without_a_phase_change_still_indexes(tmp_path):
         skip_scope="duplicate",
     )
     assert result["skip"]["scope"] == "duplicate"
-    assert cs.is_skipped(OWNER, REPO, 42, tmp_path) is True
+    assert L.is_skipped(OWNER, REPO, 42, tmp_path) is True
 
 
 def test_re_skipping_keeps_the_first_crews_reason(tmp_path):
@@ -89,11 +89,11 @@ def test_re_skipping_keeps_the_first_crews_reason(tmp_path):
     # Its own fold still holds its own conclusion: a disagreement to surface on its
     # item rather than a silent edit of someone else's record...
     assert (
-        cs.read_ledger(OWNER, REPO, second["id"], tmp_path)["skips"]["42"]["reason"]
+        L.read_ledger(OWNER, REPO, second["id"], tmp_path)["skips"]["42"]["reason"]
         == "second reason"
     )
     # ...while the shared index answers with the decision that stands.
-    standing = cs.read_skips(OWNER, REPO, tmp_path)
+    standing = L.read_skips(OWNER, REPO, tmp_path)
     assert list(standing) == ["42"]
     assert standing["42"]["reason"] == "first reason"
     assert standing["42"]["scope"] == "architecture"
@@ -108,15 +108,15 @@ def test_the_skip_index_is_folded_across_the_crews_of_one_repository(tmp_path):
     _tick()
     _pass(tmp_path, b["id"], sid_b, 9, "duplicate of #7", "duplicate")
 
-    index = cs.read_skips(OWNER, REPO, tmp_path)
+    index = L.read_skips(OWNER, REPO, tmp_path)
     assert sorted(index) == ["7", "9"]
     assert index["7"]["crew_id"] == a["id"] and index["9"]["crew_id"] == b["id"]
     # Each crew's own fold holds only its own passes; the union is made on read.
-    assert set(cs.read_ledger(OWNER, REPO, b["id"], tmp_path)["skips"]) == {"9"}
+    assert set(L.read_ledger(OWNER, REPO, b["id"], tmp_path)["skips"]) == {"9"}
     # A retired crew's passes still stand: the decision outlives the crew.
     cs.retire_crew(OWNER, REPO, a["id"], tmp_path)
-    assert cs.is_skipped(OWNER, REPO, 7, tmp_path) is True
-    assert [r["number"] for r in cs.recent_skips(OWNER, REPO, tmp_path)] == [9, 7]
+    assert L.is_skipped(OWNER, REPO, 7, tmp_path) is True
+    assert [r["number"] for r in L.recent_skips(OWNER, REPO, tmp_path)] == [9, 7]
 
 
 @pytest.mark.parametrize("scope", ["needs-decision", "needs-investigation"])
@@ -131,9 +131,9 @@ def test_a_needs_human_pass_is_accepted_and_indexed(tmp_path, scope):
     assert cs.coerce_skip_scope(scope) == scope
     result = _pass(tmp_path, crew["id"], sid, 42, "needs the owner's call", scope)
     assert result["skip"]["scope"] == scope
-    assert cs.read_skips(OWNER, REPO, tmp_path)["42"]["scope"] == scope
-    assert cs.is_skipped(OWNER, REPO, 42, tmp_path) is True
-    assert cs.recent_skips(OWNER, REPO, tmp_path)[0]["scope"] == scope
+    assert L.read_skips(OWNER, REPO, tmp_path)["42"]["scope"] == scope
+    assert L.is_skipped(OWNER, REPO, 42, tmp_path) is True
+    assert L.recent_skips(OWNER, REPO, tmp_path)[0]["scope"] == scope
 
 
 @pytest.mark.parametrize("given", ["needs_design", "NEEDS-DESIGN-ISH", "", None, "vibes", 7])
@@ -146,7 +146,7 @@ def test_an_unknown_scope_coerces_to_other(tmp_path, given):
     crew, sid = _live_crew(tmp_path)
     result = _pass(tmp_path, crew["id"], sid, 42, "why", given)
     assert result["skip"]["scope"] == "other"
-    assert cs.read_skips(OWNER, REPO, tmp_path)["42"]["scope"] == "other"
+    assert L.read_skips(OWNER, REPO, tmp_path)["42"]["scope"] == "other"
     # Coerced BEFORE the entry was built: the closed vocabulary on the entry type
     # never sees the raw label.
     (entry,) = _entries(sid)
@@ -164,7 +164,7 @@ def test_recent_skips_are_newest_first_and_bounded(tmp_path):
     for number in range(1, 6):
         _pass(tmp_path, crew["id"], sid, number, f"reason {number}", "other")
         _tick()
-    rows = cs.recent_skips(OWNER, REPO, tmp_path, limit=3)
+    rows = L.recent_skips(OWNER, REPO, tmp_path, limit=3)
     assert [r["number"] for r in rows] == [5, 4, 3]
 
 
@@ -218,7 +218,7 @@ def test_a_pass_after_another_crews_decision_defers_to_it_whatever_the_clocks_sa
         skip_reason="A saw it first",
     )
     # B's pass is recorded with a decided_at EARLIER than A's -- a clock behind A's --
-    # by emitting the entry the writer would have built, token included.
+    # by appending the entry the writer would have built, token included.
     stale_clock = {
         "crew_id": b["id"],
         "owner": OWNER,
@@ -234,10 +234,8 @@ def test_a_pass_after_another_crews_decision_defers_to_it_whatever_the_clocks_sa
         "event": "dup",
         "event_kind": "skip",
     }
-    crew_log_emit.on_radar_recorded(sid_b, stale_clock)
-    assert_drained()
-    crew_log_projection.forget_slot_folds()
-    standing = cs.read_skips(OWNER, REPO, tmp_path)["42"]
+    run(slots().sdk.append_log_entry(slots().state, b["slot_key"], "recorded", stale_clock))
+    standing = L.read_skips(OWNER, REPO, tmp_path)["42"]
     assert (standing["crew_id"], standing["reason"]) == (a["id"], "A saw it first")
     # The control: the same row WITHOUT the token would have stood by its older clock.
     assert cs._skip_precedence({**standing}) < cs._skip_precedence(
@@ -254,4 +252,4 @@ def test_a_pass_after_another_crews_decision_defers_to_it_whatever_the_clocks_sa
     _record(tmp_path, a["id"], sid_a, 43, {"phase": "skipped"}, "skip", "dup", skip_reason="A too")
     (entry,) = [e for e in _entries(sid_a) if e.data.get("number") == 43]
     assert entry.data["skip"]["deferred"] is True
-    assert cs.read_skips(OWNER, REPO, tmp_path)["43"]["crew_id"] == b["id"]
+    assert L.read_skips(OWNER, REPO, tmp_path)["43"]["crew_id"] == b["id"]

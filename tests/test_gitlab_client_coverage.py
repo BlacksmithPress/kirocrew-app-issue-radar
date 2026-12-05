@@ -25,7 +25,11 @@ from types import SimpleNamespace
 import pytest
 
 from kiro_crew import github_runner
+
+from backend import _host
 from backend import gitlab_client as gl
+from backend import provider_cli
+from harness import make_ctx
 
 # The autouse isolation fixture stubs ``allowed_hosts``, so the two tests that
 # cover the real reader hold onto it here, before any patching.
@@ -98,11 +102,19 @@ def route(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _isolate(monkeypatch, tmp_path):
-    """No inherited state: KIROCREW_HOME under tmp_path, no cached binary, no SEL."""
+    """No inherited state: KIROCREW_HOME under tmp_path, no cached binary, no audit row."""
     monkeypatch.setenv("KIROCREW_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(gl, "_glab_bin_cache", None)
-    monkeypatch.setattr(gl, "sel", lambda: SimpleNamespace(log_api_access=lambda **kw: None))
+    monkeypatch.setattr(gl, "_audit", lambda *a, **kw: None)
     monkeypatch.setattr(gl, "allowed_hosts", lambda: frozenset({"gitlab.acme.example"}))
+
+
+def _sdk_lookup(monkeypatch, *, candidates=(), vetted=lambda path: path):
+    """The SDK's provider-CLI lookup (``provider_executable_candidates``) and its
+    provenance check (``vetted_executable``: ``None`` refuses), as the glab spawn
+    reaches them through ``_host``."""
+    monkeypatch.setattr(_host, "provider_executable_candidates", lambda name: tuple(candidates))
+    monkeypatch.setattr(_host, "vetted_executable", vetted)
 
 
 ISSUE = {
@@ -234,14 +246,8 @@ def test_resolve_host_refuses_an_unlisted_host():
         gl._resolve_host("gitlab.evil.example")
 
 
-def test_allowed_hosts_reads_the_config(monkeypatch):
-    monkeypatch.setattr(
-        gl,
-        "KiroCrewConfig",
-        SimpleNamespace(
-            load=lambda: SimpleNamespace(dashboard=SimpleNamespace(gitlab_hosts=["a.example"]))
-        ),
-    )
+def test_allowed_hosts_reads_the_sdks_list(monkeypatch):
+    monkeypatch.setattr(_host, "gitlab_hosts", lambda: frozenset({"a.example"}))
     assert _REAL_ALLOWED_HOSTS() == frozenset({"a.example"})
 
 
@@ -249,7 +255,14 @@ def test_allowed_hosts_fails_closed_on_a_broken_config(monkeypatch):
     def _boom():
         raise RuntimeError("unreadable")
 
-    monkeypatch.setattr(gl, "KiroCrewConfig", SimpleNamespace(load=_boom))
+    from kiro_crew.apps import backend_sdk
+
+    monkeypatch.setattr(backend_sdk, "gitlab_hosts", _boom)
+    assert _REAL_ALLOWED_HOSTS() == frozenset()
+
+
+def test_allowed_hosts_is_empty_without_the_sdk(monkeypatch):
+    monkeypatch.setattr(_host, "_sdk_module", lambda: None)
     assert _REAL_ALLOWED_HOSTS() == frozenset()
 
 
@@ -323,6 +336,59 @@ def test_glab_run_returns_a_failure_without_raising(monkeypatch):
     assert gl._glab_run(["glab", "api", "user"], host="gitlab.com", timeout=1.0).returncode == 22
 
 
+def test_glab_run_writes_the_invoked_row_before_the_spawn(monkeypatch):
+    monkeypatch.setattr(gl, "_glab_bin", lambda: "/trusted/bin/glab")
+    order: list[str] = []
+    monkeypatch.setattr(gl, "_audit", lambda op, target, outcome, **kw: order.append(outcome))
+
+    def _run(argv, **kwargs):
+        order.append("spawn")
+        return _raw_proc(stdout=b"{}")
+
+    monkeypatch.setattr(gl.subprocess, "run", _run)
+    gl._glab_run(["glab", "api", "user"], host="gitlab.com", timeout=1.0)
+    assert order == ["invoked", "spawn", "ok"]
+
+
+def test_glab_run_refuses_when_the_audit_cannot_record_it(monkeypatch):
+    """Audit-or-deny: a glab command with the person's login never runs unrecorded."""
+    monkeypatch.setattr(gl, "_glab_bin", lambda: "/trusted/bin/glab")
+    monkeypatch.setattr(gl, "_audit", provider_cli.audit_spawn)
+    spawned: list = []
+    monkeypatch.setattr(gl.subprocess, "run", lambda argv, **kw: spawned.append(argv))
+    _host.bind(make_ctx(audit=None))
+    with pytest.raises(gl.ProviderCliError, match="security event log could not record it"):
+        gl._glab_run(["glab", "api", "user"], host="gitlab.com", timeout=1.0)
+    assert spawned == []
+
+
+def test_glab_run_audits_as_the_app_through_the_seam(monkeypatch):
+    monkeypatch.setattr(gl, "_glab_bin", lambda: "/trusted/bin/glab")
+    monkeypatch.setattr(gl, "_audit", provider_cli.audit_spawn)
+    monkeypatch.setattr(gl.subprocess, "run", lambda argv, **kw: _raw_proc(returncode=22))
+    sink = SimpleNamespace(calls=[])
+    sink.record_or_raise = lambda *a, **k: sink.calls.append(("critical", a, k))
+    sink.record = lambda *a, **k: sink.calls.append(("best-effort", a, k))
+    _host.bind(make_ctx(audit=sink))
+    gl._glab_run(["glab", "api", "user"], host="gitlab.com", timeout=1.0)
+    assert [(kind, a[:2]) for kind, a, _k in sink.calls] == [
+        ("critical", ("glab_run", "invoked")),
+        ("best-effort", ("glab_run", "failure")),
+    ]
+    assert sink.calls[0][2]["resources"] == "glab api user"
+    assert sink.calls[1][2]["error"] == "exit 22"
+
+
+def test_glab_run_refuses_without_the_sdk_environment(monkeypatch):
+    monkeypatch.setattr(gl, "_glab_bin", lambda: "/trusted/bin/glab")
+    spawned: list = []
+    monkeypatch.setattr(gl.subprocess, "run", lambda argv, **kw: spawned.append(argv))
+    monkeypatch.setattr(_host, "_sdk_module", lambda: None)
+    with pytest.raises(gl.ProviderCliError, match="refusing to run"):
+        gl._glab_run(["glab", "api", "user"], host="gitlab.com", timeout=1.0)
+    assert spawned == []
+
+
 def test_glab_run_maps_undecodable_output_to_a_cli_error(monkeypatch):
     """Non-UTF-8 provider output must be an attributable error, not corruption.
 
@@ -339,62 +405,56 @@ def test_glab_run_maps_undecodable_output_to_a_cli_error(monkeypatch):
 
 
 def test_glab_bin_override_is_validated_and_cached(monkeypatch):
-    from kiro_crew.dashboard.handlers import source_providers
-
     monkeypatch.setenv("KIROCREW_ISSUE_RADAR_GLAB", "/opt/glab")
-    monkeypatch.setattr(source_providers, "_validate_provider_executable", lambda p: "/opt/glab")
+    _sdk_lookup(monkeypatch, vetted=lambda p: "/opt/glab")
     assert gl._glab_bin() == "/opt/glab"
     # Cached: a second call must not re-validate.
-    monkeypatch.setattr(
-        source_providers,
-        "_validate_provider_executable",
-        lambda p: (_ for _ in ()).throw(AssertionError("re-validated")),
-    )
+    _sdk_lookup(monkeypatch, vetted=lambda p: (_ for _ in ()).throw(AssertionError("re-validated")))
     assert gl._glab_bin() == "/opt/glab"
 
 
 def test_glab_bin_override_failure_is_a_setup_error(monkeypatch):
-    from kiro_crew.dashboard.handlers import source_providers
-
     monkeypatch.setenv("KIROCREW_ISSUE_RADAR_GLAB", "/opt/glab")
-
-    def _reject(path):
-        raise ValueError("not trusted")
-
-    monkeypatch.setattr(source_providers, "_validate_provider_executable", _reject)
+    _sdk_lookup(monkeypatch, vetted=lambda p: None)
     with pytest.raises(gl.ProviderSetupError) as excinfo:
         gl._glab_bin()
     assert excinfo.value.reason == "not_installed"
     assert "KIROCREW_ISSUE_RADAR_GLAB" in str(excinfo.value)
 
 
-def test_glab_bin_skips_untrusted_candidates_and_reports_the_last_check(monkeypatch, tmp_path):
-    from kiro_crew.dashboard.handlers import source_providers
-
+def test_glab_bin_skips_untrusted_candidates(monkeypatch, tmp_path):
     monkeypatch.delenv("KIROCREW_ISSUE_RADAR_GLAB", raising=False)
     present = tmp_path / "glab"
     present.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8", newline="\n")
-    monkeypatch.setattr(
-        source_providers,
-        "provider_executable_candidates",
-        lambda name: (str(tmp_path / "absent-glab"), str(present)),
-    )
+    judged = []
 
     def _reject(path):
-        raise ValueError("world-writable")
+        judged.append(path)
+        return None
 
-    monkeypatch.setattr(source_providers, "_validate_provider_executable", _reject)
+    _sdk_lookup(monkeypatch, candidates=(str(tmp_path / "absent-glab"), str(present)), vetted=_reject)
     with pytest.raises(gl.ProviderSetupError) as excinfo:
         gl._glab_bin()
     assert excinfo.value.reason == "not_installed"
-    assert "world-writable" in str(excinfo.value)
     assert "glab auth login" in str(excinfo.value)
+    # An absent candidate is not judged; a present one the check refuses is skipped.
+    assert judged == [str(present)]
+
+
+def test_glab_bin_refuses_without_the_sdk_lookup(monkeypatch):
+    """A gateway without the SDK's lookup refuses the spawn, never searches itself."""
+    monkeypatch.delenv("KIROCREW_ISSUE_RADAR_GLAB", raising=False)
+    monkeypatch.setattr(_host, "_sdk_module", lambda: None)
+    with pytest.raises(gl.ProviderCliError) as excinfo:
+        gl._glab_bin()
+    assert not isinstance(excinfo.value, gl.ProviderSetupError)
+    assert "provider_executable_candidates" in str(excinfo.value)
 
 
 @pytest.mark.parametrize(
     ("platform", "wanted", "unwanted"),
     [
-        ("win32", f"winget install --id {github_runner.PROVIDER_WINGET_ID['glab']}", "brew install"),
+        ("win32", f"winget install --id {provider_cli.PROVIDER_WINGET_ID['glab']}", "brew install"),
         ("darwin", "brew install glab", "winget"),
         ("linux", "brew install glab", "winget"),
     ],
@@ -403,10 +463,8 @@ def test_glab_bin_not_installed_hint_matches_the_platform(
     monkeypatch, platform, wanted, unwanted
 ):
     """Windows is told the winget id from the shared map, never brew."""
-    from kiro_crew.dashboard.handlers import source_providers
-
     monkeypatch.delenv("KIROCREW_ISSUE_RADAR_GLAB", raising=False)
-    monkeypatch.setattr(source_providers, "provider_executable_candidates", lambda name: ())
+    _sdk_lookup(monkeypatch)
     monkeypatch.setattr(sys, "platform", platform)
     with pytest.raises(gl.ProviderSetupError) as excinfo:
         gl._glab_bin()
@@ -419,15 +477,10 @@ def test_glab_bin_not_installed_hint_matches_the_platform(
 
 
 def test_glab_bin_accepts_the_first_trusted_candidate(monkeypatch, tmp_path):
-    from kiro_crew.dashboard.handlers import source_providers
-
     monkeypatch.delenv("KIROCREW_ISSUE_RADAR_GLAB", raising=False)
     present = tmp_path / "glab"
     present.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8", newline="\n")
-    monkeypatch.setattr(
-        source_providers, "provider_executable_candidates", lambda name: (str(present),)
-    )
-    monkeypatch.setattr(source_providers, "_validate_provider_executable", lambda p: p)
+    _sdk_lookup(monkeypatch, candidates=(str(present),))
     assert gl._glab_bin() == str(present)
 
 
@@ -441,11 +494,9 @@ def test_glab_bin_no_longer_short_circuits_on_windows(monkeypatch):
     must fail for the ordinary reason (nothing trustworthy found) rather than
     for being Windows.
     """
-    from kiro_crew.dashboard.handlers import source_providers
-
     monkeypatch.setattr(gl, "_glab_bin_cache", "")
     monkeypatch.delenv("KIROCREW_ISSUE_RADAR_GLAB", raising=False)
-    monkeypatch.setattr(source_providers, "provider_executable_candidates", lambda name: ())
+    _sdk_lookup(monkeypatch)
 
     with pytest.raises(gl.ProviderSetupError) as excinfo:
         gl._glab_bin()

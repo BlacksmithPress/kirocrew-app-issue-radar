@@ -115,17 +115,17 @@ FACADES = (
     ),
     Facade(
         crew_runtime,
-        # an imported service, a latch the watchdog rebinds, the chat runner, owner calls
+        # an imported gate, a latch the watchdog rebinds, the brief check, owner calls
         frozenset(
             {
-                "_autonudge_instance",
                 "_disabling",
+                "_lookup_scopes",
                 "_rehydrate",
-                "_run_chat",
+                "brief_is_present",
                 "compose_turn_prompt_async",
+                "detect_new_work",
                 "ensure_crew_session",
                 "is_app_enabled",
-                "rehydrate_slot_from_history_async",
                 "sync_trust",
                 "wake_crew",
             }
@@ -147,29 +147,23 @@ FACADES = (
                 "_resolve_host",
                 "add_pr_comment",
                 "list_repo_labels",
-                "minimal_env",
                 "quote",
                 "sanitize_cli_stderr",
-                "sel",
             }
         ),
         None,
     ),
     Facade(
         crew_store,
-        # the chain holds, the landed check, the carry, an imported name, owner writers
+        # the carry's fit and rows, a lock path, owner writers
         frozenset(
             {
-                "_chain_depth_bound",
-                "_fold_checkpoint",
-                "_hold_chain_no_follow",
-                "_landed_since",
+                "_entry_fits",
                 "_legacy_carry_rows",
-                "_recorded_unit_order_at",
-                "_unit_order_path",
-                "atomic_write",
+                "_records_lock_path",
                 "commit_work_progress",
                 "set_crew_model_held",
+                "set_crew_paused",
             }
         ),
         f"{PKG}.crew_store",

@@ -96,28 +96,32 @@ class TestTheHandle(unittest.TestCase):
         self.assertTrue(grants.release_slot(slot))
         seam.release_slot.assert_called_once_with(slot)
 
-    def test_without_a_seam_nothing_is_granted_and_the_slot_is_cleared(self) -> None:
+    def test_without_a_seam_nothing_is_granted_and_the_slot_is_not_trusted(self) -> None:
+        """No seam, no grant: the handle never writes the slot itself (the seam is the
+        one writer of a slot's scope key), and a key left on it names no live grant,
+        so the shared approval path does not trust the slot."""
+        from kiro_crew.dashboard import chat_runner
+
         _host.bind(make_ctx(auto_approve=None))
         grants = _host.worker_grants()
         scope = grants.scope("crew-c_1")
         slot = _slot(scope=scope)
         self.assertFalse(grants.hold(slot, "crew-c_1", ttl_secs=900))
-        self.assertEqual(slot._trust_scope, "")
+        self.assertEqual(slot._trust_scope, scope)
+        self.assertFalse(chat_runner._slot_is_trusted(slot))
 
     def test_without_a_context_nothing_is_granted(self) -> None:
         _host.unbind()
         self.assertFalse(_host.worker_grants().hold(_slot(), "crew-c_1", ttl_secs=900))
 
-    def test_without_a_seam_a_revocation_still_clears_the_slot(self) -> None:
+    def test_without_a_seam_a_revocation_has_nothing_to_end(self) -> None:
+        """No seam is no grant this app could have held, so a revocation answers
+        ``False`` and writes nothing; a slot another owner holds is left alone."""
         _host.bind(make_ctx(auto_approve=None))
         grants = _host.worker_grants()
         slot = _slot(scope=grants.scope("crew-c_1"))
-        self.assertTrue(grants.release("crew-c_1", slot))
-        self.assertEqual(slot._trust_scope, "")
-        slot = _slot(scope="app:issue-radar:grant:crew-c_2:autoapprove")
-        self.assertTrue(grants.release_slot(slot))
-        self.assertEqual(slot._trust_scope, "")
-        # A slot another owner holds is left alone.
+        self.assertFalse(grants.release("crew-c_1", slot))
+        self.assertFalse(grants.release_slot(slot))
         other = _slot(app="someone-else", scope="taskrunner:t:autoapprove")
         self.assertFalse(grants.release_slot(other))
         self.assertEqual(other._trust_scope, "taskrunner:t:autoapprove")
@@ -127,7 +131,7 @@ class TestTheHandle(unittest.TestCase):
         seam.scope.side_effect = lambda name: f"app:issue-radar:grant:{name}:autoapprove"
         seam.hold.side_effect = RuntimeError("broken")
         _host.bind(make_ctx(auto_approve=seam))
-        slot = _slot(scope="app:issue-radar:grant:crew-c_1:autoapprove")
+        slot = _slot()
         self.assertFalse(_host.worker_grants().hold(slot, "crew-c_1", ttl_secs=900))
         self.assertEqual(slot._trust_scope, "")
 

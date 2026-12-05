@@ -54,12 +54,9 @@ import sys
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlparse  # noqa: F401 -- historical module export
 
-from ._host import minimal_env
-from ._host import KiroCrewConfig
-from ._host import PROVIDER_WINGET_ID, apply_session_bus_address
-from ._host import sel
-
+from . import _host
 from . import comment_batch
+from . import provider_cli as _provider_cli
 from . import gitlab_comments as _comments
 from . import gitlab_normalization as _normalization
 from . import gitlab_timeline as _timeline
@@ -78,6 +75,7 @@ from .errors import (
 )
 from .gitlab_comments import post_comment_batch, reply_to_comment_thread  # noqa: F401 — public API
 from .gitlab_links import list_issue_links as list_issue_links  # noqa: F401 — public re-export
+from .provider_cli import PROVIDER_WINGET_ID  # noqa: F401 -- historical module export
 
 # Historical aliases, mirroring github_client so provider-agnostic callers can
 # use either module interchangeably (see errors.py for why these are aliases).
@@ -156,58 +154,35 @@ _glab_bin_cache: str | None = None
 def _glab_bin() -> str:
     """Absolute path to an acceptable ``glab``, resolved once and cached.
 
-    Resolution and validation are shared with the Sidebar PR panel
-    (``source_providers.provider_executable_candidates`` +
-    ``_validate_provider_executable``), exactly as ``github_client._gh_bin`` does
-    for ``gh``: the well-known install dirs first, then the ambient ``PATH``,
-    accepting the user's own install (Homebrew, asdf, mise, ``~/.local/bin``)
-    while refusing a binary owned by another user, a world-writable one, or one
-    inside the agent-writable project tree.
+    The candidates are the ones the gateway walks for its own provider CLIs (the
+    backend SDK's ``provider_executable_candidates``: the well-known install dirs
+    first, then the ambient ``PATH``), and each is judged by the gateway's own
+    provenance check (``vetted_executable``): the user's own install (Homebrew,
+    asdf, mise, ``~/.local/bin``) is accepted, a binary owned by another user, a
+    world-writable one, or one inside the agent-writable project tree is refused.
 
     Sharing the policy is the point, not an implementation detail: a GitLab user
     whose ``glab`` the PR panel accepts must not be told by Issue Radar that the
     same binary is untrusted. Set ``KIROCREW_ISSUE_RADAR_GLAB`` to an absolute
-    path to override (still validated), or ``KIROCREW_PROVIDER_BIN_STRICT=1`` to
-    require a system-dir ``glab``.
+    path to override (still judged), or ``KIROCREW_PROVIDER_BIN_STRICT=1`` to
+    require a system-dir ``glab``. A gateway without the lookup or the check
+    refuses (``ProviderCliError``).
     """
     global _glab_bin_cache
     if _glab_bin_cache:
         return _glab_bin_cache
 
-    from ._host import _validate_provider_executable, provider_executable_candidates
+    found = _provider_cli.find_executable("glab", override_env="KIROCREW_ISSUE_RADAR_GLAB")
+    if found:
+        _glab_bin_cache = found
+        return found
 
-    override = os.environ.get("KIROCREW_ISSUE_RADAR_GLAB")
-    if override:
-        try:
-            validated = _validate_provider_executable(override)
-            _glab_bin_cache = validated
-            return validated
-        except (ValueError, OSError) as exc:
-            raise ProviderSetupError(
-                f"KIROCREW_ISSUE_RADAR_GLAB={override!r} failed validation: {exc}",
-                reason="not_installed",
-            ) from exc
-
-    # Well-known install dirs first, then the ambient PATH.
-    last_error = ""
-    for cand in provider_executable_candidates("glab"):
-        if not os.path.isfile(cand):
-            continue
-        try:
-            validated = _validate_provider_executable(cand)
-            _glab_bin_cache = validated
-            return validated
-        except (ValueError, OSError) as exc:
-            last_error = str(exc)
-            continue  # untrusted provenance — skip
-
-    detail = f" (last check: {last_error})" if last_error else ""
     if sys.platform == "win32":
         install = f"`winget install --id {PROVIDER_WINGET_ID['glab']}`"
     else:
         install = "`brew install glab` or your distro's package manager"
     raise ProviderSetupError(
-        f"the `glab` CLI was not found on this host{detail} — install it "
+        f"the `glab` CLI was not found on this host — install it "
         f"({install}) and run `glab auth login`, or set KIROCREW_ISSUE_RADAR_GLAB "
         "to an absolute glab path",
         reason="not_installed",
@@ -215,16 +190,14 @@ def _glab_bin() -> str:
 
 
 def allowed_hosts() -> frozenset[str]:
-    """The operator's ``dashboard.gitlab_hosts`` allowlist.
+    """The operator's ``dashboard.gitlab_hosts`` allowlist (the backend SDK's view).
 
     Read synchronously (this module is sync throughout, and routes call it via
-    ``asyncio.to_thread``). Failure to read config yields an EMPTY set, so a
-    broken config denies every self-managed host rather than widening access.
+    ``asyncio.to_thread``). A config that cannot be read, or a gateway without the
+    SDK's ``gitlab_hosts``, yields an EMPTY set, so every self-managed host is
+    denied rather than access widened.
     """
-    try:
-        return frozenset(KiroCrewConfig.load().dashboard.gitlab_hosts)
-    except Exception:  # noqa: BLE001 — fail closed, never widen
-        return frozenset()
+    return _host.gitlab_hosts()
 
 
 def _resolve_host(host: str) -> str:
@@ -254,23 +227,21 @@ def _glab_env(host: str) -> dict[str, str]:
         host,
         source_env=os.environ,
         passthrough_keys=_GLAB_ENV_PASSTHROUGH,
-        minimal_env=minimal_env,
+        minimal_env=_provider_cli.minimal_env,
     )
     # Explicit session bus or an inert address, never a child-side search that
-    # autolaunches a dbus-daemon per poll (see github_runner.session_bus_address).
-    return apply_session_bus_address(env)
+    # autolaunches a dbus-daemon per poll (the SDK's apply_session_bus_address).
+    return _provider_cli.pin_session_bus(env, "glab")
 
 
 def _audit(op: str, target: str, outcome: str, *, error: str = "") -> None:
-    """SEL event for every glab spawn (reads and writes). Fire-and-forget."""
-    sel().log_api_access(
-        caller="core:issue-radar",
-        operation=f"issue_radar.{op}",
-        outcome=outcome,
-        source="builtin-app",
-        resources=target[:200],
-        error=error[:200] if error else "",
-    )
+    """Audit row for a glab spawn, through ``ctx.audit`` (caller ``app:issue-radar``).
+
+    The ``invoked`` row is the fail-closed write (it raises when the log did not take
+    it, and :func:`_glab_run` then refuses the spawn); the outcome rows after the
+    command ran are best effort.
+    """
+    _provider_cli.audit_spawn(op, target, outcome, error=error)
 
 
 def _glab_run(
@@ -280,7 +251,17 @@ def _glab_run(
     the validated glab and passes the minimal, host-pinned env."""
     resolved_host = _resolve_host(host)
     glab = _glab_bin()
+    env = _glab_env(resolved_host)
     operation = f"glab {' '.join(argv[1:3])}"  # e.g. "glab api projects/…" (bounded)
+    try:
+        _audit("glab_run", operation, "invoked")
+    except Exception as exc:
+        # Refuse rather than run unrecorded, surfaced as a provider error so the
+        # route answers 502 instead of an opaque 500.
+        raise ProviderCliError(
+            "refusing to run a glab command because the security event log could "
+            f"not record it: {exc}"
+        ) from exc
     try:
         # Bytes, decoded below under our own control. See the long note in
         # github_runner.run_gh: `text=True` follows the locale (the ANSI codepage
@@ -293,7 +274,7 @@ def _glab_run(
             timeout=timeout,
             check=False,
             input=input_text.encode("utf-8") if input_text is not None else None,
-            env=_glab_env(resolved_host),
+            env=env,
         )
     except FileNotFoundError as exc:  # pragma: no cover — _glab_bin guards first
         _audit("glab_run", operation, "failure", error="glab not found")

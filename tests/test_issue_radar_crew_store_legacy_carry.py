@@ -7,52 +7,57 @@ order, while approaches past its ``tried`` bound and unusable ``tried`` rows are
 on the carry line rather than carried; an oversized row is shrunk to fit and an
 oversized ``ci_state`` member clipped; a row that still cannot fit, cannot be read or
 holds an out-of-range number refuses the write and leaves the carry unmarked, and so
-does a carry the writer has not landed or a begun marker that cannot be written; a
+does a carry row the crew log refused or a begun marker that cannot be written; a
 re-run emits only the rows the record lacks; a crew that has already recorded carries
-nothing; and a read before the first write previews the pending carry. The fold's own
-bounds live in ``test_issue_radar_crew_store_fold_bounds.py`` and the shared skip index
-in ``test_issue_radar_crew_store_skip_index.py``.
+nothing; and a read before the first write previews the pending carry. Every carried
+row is appended through ``ctx.chat_slots.append_log_entry``, like any ledger write. The
+fold's own bounds live in ``test_issue_radar_crew_store_fold_bounds.py`` and the shared
+skip index in ``test_issue_radar_crew_store_skip_index.py``.
 """
 
 import json
 from pathlib import Path
 
 import pytest
+from crew_slot_helpers import run
 from issue_radar_crew_store_helpers import (  # noqa: F401 -- the autouse fixture registers by import
     OWNER,
     REPO,
+    L,
     _entries,
     _isolated_crew_log,
     _live_crew,
     _record,
     _sweep,
+    slots,
 )
 
 from backend import crew_runtime
 from backend import crew_store as cs
+from backend.crew_vocab import RADAR_TRIED_LIMIT
 from kiro_crew.crew_log import emit as crew_log_emit
-from kiro_crew.crew_log import projection as crew_log_projection
 
 
 def test_the_carry_marks_its_files_only_after_every_entry_landed(tmp_path, monkeypatch):
-    """A drained writer is not proof: it can refuse an entry and drain quietly. The
-    marker is written only after each carried entry is read back, so a carry that
-    did not land is run again on the next write instead of being lost for good."""
+    """A row is carried exactly when its append answered ``landed``. The writer
+    refusing one stops the carry and refuses the write that ran it; the marker is
+    written only after every carried entry landed, so a carry that did not land is
+    run again on the next write instead of being lost for good."""
     crew, sid = _live_crew(tmp_path)
     cid = crew["id"]
     item_file = _legacy_item(tmp_path, cid, 2251)
-    from kiro_crew.crew_log import emit as crew_log_emit
 
-    real_recorded = crew_log_emit.on_radar_recorded
-    calls = {"n": 0}
+    real_recorded = crew_log_emit.on_app_recorded
+    calls = {"carried": 0}
 
-    def drop_the_first_carry(session_id, data):
-        calls["n"] += 1
-        if data.get("carried") and calls["n"] == 1:
-            return  # the writer "refused" it: nothing appended, nothing raised
-        real_recorded(session_id, data)
+    def refuse_the_second_carry(session_id, app, action, data, **kw):
+        if data.get("carried"):
+            calls["carried"] += 1
+            if calls["carried"] == 2:
+                return None, True  # the writer refused it: nothing appended
+        return real_recorded(session_id, app, action, data, **kw)
 
-    monkeypatch.setattr(crew_log_emit, "on_radar_recorded", drop_the_first_carry)
+    monkeypatch.setattr(crew_log_emit, "on_app_recorded", refuse_the_second_carry)
     # The write that triggered the carry is REFUSED: the record it would fold is
     # short of the row the writer refused, and folding it could admit a second editor.
     with pytest.raises(cs.CrewLedgerNotRecorded):
@@ -65,16 +70,15 @@ def test_the_carry_marks_its_files_only_after_every_entry_landed(tmp_path, monke
     # An item's history is several entries, so a refusal can take one and leave
     # another; each entry re-states the whole record, so what DID land folds with its
     # real phase rather than as a bare placeholder the crew would read as live work.
-    landed = cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
+    landed = L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
     assert landed is not None and landed["phase"] == "implementing"
 
     # The next write carries it again; this time it lands, the marker appears and
     # the write itself goes through.
-    monkeypatch.setattr(crew_log_emit, "on_radar_recorded", real_recorded)
-    crew_log_projection.forget_slot_folds()
+    monkeypatch.setattr(crew_log_emit, "on_app_recorded", real_recorded)
     _record(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim", "took #7")
     assert marker.is_file()
-    carried = cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
+    carried = L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
     assert carried is not None and carried["phase"] == "implementing"
     # Every approach is recovered, including the one the writer refused the first
     # time. Compared as a SET: a row recovered by a later run is appended when it
@@ -82,40 +86,43 @@ def test_the_carry_marks_its_files_only_after_every_entry_landed(tmp_path, monke
     # but not a refused one -- and having the approach in the wrong place beats not
     # having it, since the files are never read again once the carry is marked done.
     assert {t["approach"] for t in carried["tried"]} == {"hasattr guard", "pywin32"}
-    assert cs.read_work_item(OWNER, REPO, cid, 7, tmp_path) is not None
+    assert L.read_work_item(OWNER, REPO, cid, 7, tmp_path) is not None
 
 
-def test_a_carry_still_queued_in_the_writer_refuses_the_write_that_triggered_it(
+def test_a_carry_the_append_budget_stops_refuses_the_write_that_triggered_it(
     tmp_path, monkeypatch
 ):
-    """The carry's rows are emitted, the flush times out: the refold this write would
-    take is missing them -- a carried editing item among them -- so the write is
-    refused, the crew is marked undrained, and the files stay unmarked. Once the
-    writer drains, the same write goes through against the carried record."""
+    """The app's crew log budget runs out part-way through the carry: the refold this
+    write would take is missing the rows not yet appended (a carried editing item among
+    them), so the write is refused with the wait the seam asked for, and the files stay
+    unmarked. Once the budget covers it, the same write meets the carried record."""
     crew, sid = _live_crew(tmp_path)
     cid = crew["id"]
     item_file = _legacy_item(tmp_path, cid, 2251)  # phase implementing: an EDITING item
-    from kiro_crew.crew_log import emit as crew_log_emit
+    seam = type(slots().sdk)
+    real_append = seam.append_log_entry
+    spent = {"on": True}
 
-    real_flush = crew_log_emit.flush
-    behind = {"on": True}
+    async def budget_spent(self, state, key, action, data):
+        if spent["on"] and data.get("carried"):
+            error = RuntimeError("this app's crew log budget is spent; try again in 3.0s")
+            error.code = "rate_limited"
+            error.retry_after = 3.0
+            raise error
+        return await real_append(self, state, key, action, data)
 
-    def flush(timeout=None):
-        drained = real_flush(timeout=timeout)
-        return False if behind["on"] else drained
-
-    monkeypatch.setattr(crew_log_emit, "flush", flush)
+    monkeypatch.setattr(seam, "append_log_entry", budget_spent)
     # Issue 7 entering an editing phase would be a SECOND editor beside carried 2251.
-    with pytest.raises(cs.CrewLedgerNotRecorded):
+    with pytest.raises(cs.CrewLedgerNotRecorded) as refused:
         _record(tmp_path, cid, sid, 7, {"phase": "implementing"}, "implement", "on #7")
+    assert refused.value.retry_after == 3.0
     assert not (item_file.parent / cs._ITEMS_CARRIED_MARKER).exists()
-    assert any(key[1] == cid for key in cs._undrained), "the crew is marked undrained"
+    assert _entries(sid) == [], "nothing of the refused write was appended"
 
-    behind["on"] = False
+    spent["on"] = False
     with pytest.raises(cs.CrewStoreError, match="already editing #2251"):
         _record(tmp_path, cid, sid, 7, {"phase": "implementing"}, "implement", "on #7")
     assert (item_file.parent / cs._ITEMS_CARRIED_MARKER).is_file()
-    assert not any(key[1] == cid for key in cs._undrained)
 
 
 # ── carrying the pre-projection files forward ───────────────────────────────
@@ -183,7 +190,7 @@ def test_a_crews_first_write_carries_its_items_and_the_repositorys_passes_forwar
 
     _record(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim", "took #7")
 
-    carried = cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
+    carried = L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
     assert carried is not None, "the pre-projection item was not carried"
     assert carried["phase"] == "implementing" and carried["next"] == "add the Windows branch"
     assert carried["pr_number"] == 2271 and carried["branch"] == "fix/2251"
@@ -195,12 +202,12 @@ def test_a_crews_first_write_carries_its_items_and_the_repositorys_passes_forwar
     # still last -- the field exists so the crew does not repeat what it ruled out.
     assert [t["approach"] for t in carried["tried"]] == ["hasattr guard", "pywin32"]
     assert [t["rejected_because"] for t in carried["tried"]] == ["loses the ACL", ""]
-    lines = cs.read_events(OWNER, REPO, tmp_path, crew_id=cid)
+    lines = L.read_events(OWNER, REPO, tmp_path, crew_id=cid)
     carry_line = next(line for line in lines if line.get("number") == 2251)
     assert "carried forward" in carry_line["text"]
     assert "not carried" not in carry_line["text"], "nothing was left behind to say"
     # The repository's passes, with the crew and time that decided them.
-    row = cs.read_skips(OWNER, REPO, tmp_path)["42"]
+    row = L.read_skips(OWNER, REPO, tmp_path)["42"]
     assert row == {
         "number": 42,
         "reason": "dup of #41",
@@ -210,13 +217,13 @@ def test_a_crews_first_write_carries_its_items_and_the_repositorys_passes_forwar
         "deferred": False,
     }
     # A carried pass creates NO work item for the carrying crew.
-    assert {i["number"] for i in cs.list_work_items(OWNER, REPO, cid, tmp_path)} == {7, 2251}
+    assert {i["number"] for i in L.list_work_items(OWNER, REPO, cid, tmp_path)} == {7, 2251}
     # The files are left exactly as they were, and marked so they are never read twice.
     assert (item_file.read_bytes(), skips_file.read_bytes()) == (item_bytes, skips_bytes)
     assert (item_file.parent / cs._ITEMS_CARRIED_MARKER).is_file()
     assert (skips_file.parent / cs._SKIPS_CARRIED_MARKER).is_file()
     # The crew's own write landed too, after the carry.
-    assert cs.read_work_item(OWNER, REPO, cid, 7, tmp_path)["phase"] == "claimed"
+    assert L.read_work_item(OWNER, REPO, cid, 7, tmp_path)["phase"] == "claimed"
 
 
 def test_the_passes_are_carried_by_one_crew_only(tmp_path):
@@ -231,9 +238,9 @@ def test_the_passes_are_carried_by_one_crew_only(tmp_path):
     _record(tmp_path, a["id"], sid_a, 7, {"phase": "claimed"}, "claim", "took #7")
     _record(tmp_path, b["id"], sid_b, 9, {"phase": "claimed"}, "claim", "took #9")
 
-    assert "42" in cs.read_ledger(OWNER, REPO, a["id"], tmp_path)["skips"]
-    assert "42" not in cs.read_ledger(OWNER, REPO, b["id"], tmp_path)["skips"]
-    assert cs.read_skips(OWNER, REPO, tmp_path)["42"]["crew_id"] == "c_deadbeef"
+    assert "42" in L.read_ledger(OWNER, REPO, a["id"], tmp_path)["skips"]
+    assert "42" not in L.read_ledger(OWNER, REPO, b["id"], tmp_path)["skips"]
+    assert L.read_skips(OWNER, REPO, tmp_path)["42"]["crew_id"] == "c_deadbeef"
     # One carried entry, in the first crew's log; the second appended only its own.
     assert len(_entries(sid_a)) == 2 and len(_entries(sid_b)) == 1
 
@@ -248,7 +255,7 @@ def test_a_crew_whose_fold_is_not_empty_does_not_carry(tmp_path):
 
     _record(tmp_path, cid, sid, 7, {"phase": "implementing"}, "implement", "fixing")
 
-    assert cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path) is None
+    assert L.read_work_item(OWNER, REPO, cid, 2251, tmp_path) is None
     assert not (
         cs.work_item_path(OWNER, REPO, cid, 2251, tmp_path).parent / cs._ITEMS_CARRIED_MARKER
     ).exists()
@@ -264,9 +271,9 @@ def test_a_crew_level_sweep_as_the_first_write_carries_the_legacy_items(tmp_path
 
     _sweep(tmp_path, cid, sid)
 
-    carried = cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
+    carried = L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
     assert carried is not None and carried["phase"] == "implementing"
-    assert cs.open_slot_count(OWNER, REPO, cid, tmp_path) == 1
+    assert L.open_slot_count(OWNER, REPO, cid, tmp_path) == 1
     marker = cs.work_item_path(OWNER, REPO, cid, 2251, tmp_path).parent / cs._ITEMS_CARRIED_MARKER
     assert marker.is_file()
 
@@ -295,7 +302,7 @@ def test_a_begun_marker_that_cannot_be_written_refuses_the_write_before_any_carr
     # Nothing was carried, and the read says exactly that by previewing the file
     # rather than answering that the item does not exist -- the pre-projection record
     # is still on disk and still owed a carry.
-    previewed = cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
+    previewed = L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
     assert previewed is not None and previewed["phase"] == "implementing"
 
 
@@ -320,7 +327,7 @@ def test_an_oversized_legacy_item_is_shrunk_to_fit_and_carried(tmp_path):
 
     _record(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim", "took #7")
 
-    carried = cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
+    carried = L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
     assert carried is not None and carried["phase"] == "implementing"
     assert 0 < len(carried["why"]) < 4000, "shrunk, not dropped"
     marker = cs.work_item_path(OWNER, REPO, cid, 2251, tmp_path).parent / cs._ITEMS_CARRIED_MARKER
@@ -360,32 +367,30 @@ def test_a_legacy_row_that_cannot_fit_refuses_the_write(tmp_path, monkeypatch):
     cid = crew["id"]
     _legacy_item(tmp_path, cid, 2251)
     _legacy_item(tmp_path, cid, 2252)
-    real_fits = crew_log_emit.radar_entry_fits
-    monkeypatch.setattr(
-        crew_log_emit, "radar_entry_fits", lambda d: d.get("number") != 2252 and real_fits(d)
-    )
+    real_fits = cs._entry_fits
+    monkeypatch.setattr(cs, "_entry_fits", lambda d: d.get("number") != 2252 and real_fits(d))
 
     with pytest.raises(cs.CrewLedgerNotRecorded) as refusal:
         _record(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim", "took #7")
     assert "2252.json" in str(refusal.value), "the refusal names the file"
 
     crew_dir = cs.work_item_path(OWNER, REPO, cid, 2251, tmp_path).parent
-    assert cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path) is not None, "the fitting row landed"
-    assert cs.read_work_item(OWNER, REPO, cid, 2252, tmp_path) is None
+    assert L.read_work_item(OWNER, REPO, cid, 2251, tmp_path) is not None, "the fitting row landed"
+    assert L.read_work_item(OWNER, REPO, cid, 2252, tmp_path) is None
     assert (
-        cs.read_work_item(OWNER, REPO, cid, 7, tmp_path) is None
+        L.read_work_item(OWNER, REPO, cid, 7, tmp_path) is None
     ), "the refused write did not fold"
     assert not (
         crew_dir / cs._ITEMS_CARRIED_MARKER
     ).exists(), "an unfit row leaves the carry unfinished"
     assert (crew_dir / cs._ITEMS_CARRY_BEGUN_MARKER).exists()
 
-    monkeypatch.setattr(crew_log_emit, "radar_entry_fits", real_fits)
+    monkeypatch.setattr(cs, "_entry_fits", real_fits)
     _record(tmp_path, cid, sid, 7, {"next": "still on it"}, "claim", "progress")
-    assert cs.read_work_item(OWNER, REPO, cid, 2252, tmp_path) is not None
+    assert L.read_work_item(OWNER, REPO, cid, 2252, tmp_path) is not None
     assert (crew_dir / cs._ITEMS_CARRIED_MARKER).is_file()
     assert (
-        len([r for r in cs.list_work_items(OWNER, REPO, cid, tmp_path) if r["number"] == 2251]) == 1
+        len([r for r in L.list_work_items(OWNER, REPO, cid, tmp_path) if r["number"] == 2251]) == 1
     )
 
 
@@ -408,21 +413,23 @@ def test_an_unreadable_legacy_row_refuses_the_write_and_is_named(tmp_path, caplo
 
     crew_dir = torn.parent
     assert (
-        cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path) is not None
+        L.read_work_item(OWNER, REPO, cid, 2251, tmp_path) is not None
     ), "the readable row landed"
-    assert cs.read_work_item(OWNER, REPO, cid, 2252, tmp_path) is None
+    assert L.read_work_item(OWNER, REPO, cid, 2252, tmp_path) is None
     assert (
-        cs.read_work_item(OWNER, REPO, cid, 7, tmp_path) is None
+        L.read_work_item(OWNER, REPO, cid, 7, tmp_path) is None
     ), "the refused write did not fold"
     assert not (
         crew_dir / cs._ITEMS_CARRIED_MARKER
     ).exists(), "an unreadable row leaves the carry unfinished"
     assert (crew_dir / cs._ITEMS_CARRY_BEGUN_MARKER).exists()
-    assert any("2252.json" in rec.getMessage() for rec in caplog.records), "the row is named"
+    assert any(
+        "2252.json" in rec.getMessage() for rec in caplog.records if rec.name == cs.logger.name
+    ), "the row is named"
 
     torn.write_bytes(good_bytes)
     _record(tmp_path, cid, sid, 7, {"next": "still on it"}, "claim", "progress")
-    assert cs.read_work_item(OWNER, REPO, cid, 2252, tmp_path) is not None
+    assert L.read_work_item(OWNER, REPO, cid, 2252, tmp_path) is not None
     assert (crew_dir / cs._ITEMS_CARRIED_MARKER).is_file()
 
 
@@ -438,7 +445,7 @@ def test_a_legacy_row_without_a_number_takes_it_from_the_file_name(tmp_path):
 
     _record(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim", "took #7")
 
-    carried = cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
+    carried = L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
     assert carried is not None and carried["phase"] == "implementing"
     assert (path.parent / cs._ITEMS_CARRIED_MARKER).is_file()
 
@@ -459,7 +466,7 @@ def test_a_skip_index_that_is_not_a_record_leaves_the_carry_unfinished(tmp_path)
     assert (skips_file.parent / cs._SKIPS_CARRY_BEGUN_MARKER).exists()
     _legacy_skips(tmp_path, {"42": {"number": 42, "reason": "r", "scope": "other"}})
     _record(tmp_path, cid, sid, 7, {"next": "on it"}, "claim", "progress")
-    assert cs.read_skips(OWNER, REPO, tmp_path)["42"]["reason"] == "r"
+    assert L.read_skips(OWNER, REPO, tmp_path)["42"]["reason"] == "r"
     assert (skips_file.parent / cs._SKIPS_CARRIED_MARKER).is_file()
 
 
@@ -471,13 +478,13 @@ def test_a_crew_that_only_swept_does_not_carry_a_file_that_appears_later(tmp_pat
     crew, sid = _live_crew(tmp_path)
     cid = crew["id"]
     _sweep(tmp_path, cid, sid)
-    assert cs.read_ledger(OWNER, REPO, cid, tmp_path)["items"] == []
+    assert L.read_ledger(OWNER, REPO, cid, tmp_path)["items"] == []
     _legacy_item(tmp_path, cid, 2251)
 
     _sweep(tmp_path, cid, sid, text="queue still empty")
     _record(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim", "took #7")
 
-    assert cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path) is None
+    assert L.read_work_item(OWNER, REPO, cid, 2251, tmp_path) is None
     assert not (
         cs.work_item_path(OWNER, REPO, cid, 2251, tmp_path).parent / cs._ITEMS_CARRIED_MARKER
     ).exists()
@@ -507,7 +514,7 @@ def test_every_rejected_approach_is_carried_in_the_files_own_order(tmp_path):
 
     _record(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim", "took #7")
 
-    carried = cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
+    carried = L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
     assert [t["approach"] for t in carried["tried"]] == ["first", "second", "third"]
     assert [t["rejected_because"] for t in carried["tried"]] == ["a", "b", ""]
     # One entry per approach, each re-stating the record, so a refusal of one leaves
@@ -517,7 +524,7 @@ def test_every_rejected_approach_is_carried_in_the_files_own_order(tmp_path):
     assert [r.data["tried"]["approach"] for r in rows] == ["first", "second", "third"]
     assert {r.data["phase"] for r in rows} == {"implementing"}
     # The item ENTERS its phase once, however long its history is.
-    lines = cs.read_events(OWNER, REPO, tmp_path, crew_id=cid)
+    lines = L.read_events(OWNER, REPO, tmp_path, crew_id=cid)
     with_phase = [line for line in lines if line.get("number") == 2251 and "phase" in line]
     assert len(with_phase) == 1
 
@@ -529,7 +536,7 @@ def test_an_approach_the_fold_would_evict_is_counted_not_silently_dropped(tmp_pa
     discarded on the way in."""
     crew, sid = _live_crew(tmp_path)
     cid = crew["id"]
-    limit = cs._projection().RADAR_TRIED_LIMIT
+    limit = RADAR_TRIED_LIMIT
     _legacy_item(
         tmp_path,
         cid,
@@ -539,14 +546,14 @@ def test_an_approach_the_fold_would_evict_is_counted_not_silently_dropped(tmp_pa
 
     _record(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim", "took #7")
 
-    carried = cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
+    carried = L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
     approaches = [t["approach"] for t in carried["tried"]]
     assert len(approaches) == limit
     assert approaches[-1] == f"a{limit + 2}", "the newest survived"
     assert approaches[0] == "a3", "the three oldest were the ones left behind"
     line = next(
         line
-        for line in cs.read_events(OWNER, REPO, tmp_path, crew_id=cid)
+        for line in L.read_events(OWNER, REPO, tmp_path, crew_id=cid)
         if line.get("number") == 2251 and "not carried" in line["text"]
     )
     assert "3" in line["text"]
@@ -571,12 +578,12 @@ def test_a_tried_row_the_fold_would_drop_is_counted_not_carried(tmp_path):
 
     _record(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim", "took #7")
 
-    carried = cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
+    carried = L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
     assert [t["approach"] for t in carried["tried"]] == ["real"]
     assert len([e for e in _entries(sid) if e.data.get("carried") is True]) == 1
     line = next(
         line
-        for line in cs.read_events(OWNER, REPO, tmp_path, crew_id=cid)
+        for line in L.read_events(OWNER, REPO, tmp_path, crew_id=cid)
         if line.get("number") == 2251
     )
     assert "not carried: 3" in line["text"]
@@ -601,12 +608,12 @@ def test_the_reads_an_upgraded_crews_first_turn_makes_answer_the_pending_carry(t
     assert _entries(sid) == []
 
     # The two nudge-snapshot reads the reviewer named.
-    assert [i["number"] for i in cs.list_work_items(OWNER, REPO, cid, tmp_path)] == [2251]
-    assert cs.open_slot_count(OWNER, REPO, cid, tmp_path) == 1
+    assert [i["number"] for i in L.list_work_items(OWNER, REPO, cid, tmp_path)] == [2251]
+    assert L.open_slot_count(OWNER, REPO, cid, tmp_path) == 1
     # The shared skip index, which a crew is told to check BEFORE it investigates.
-    assert sorted(cs.read_skips(OWNER, REPO, tmp_path)) == ["42"]
+    assert sorted(L.read_skips(OWNER, REPO, tmp_path)) == ["42"]
     # And the snapshot itself, assembled from them.
-    snapshot = crew_runtime.build_snapshot(OWNER, REPO, crew, tmp_path)
+    snapshot = run(crew_runtime.build_snapshot(OWNER, REPO, crew, tmp_path, state=slots().state))
     assert snapshot["open_count"] == 1
     assert [i["number"] for i in snapshot["items"]] == [2251]
 
@@ -619,10 +626,10 @@ def test_the_reads_an_upgraded_crews_first_turn_makes_answer_the_pending_carry(t
 
     # The preview is the post-carry record BY CONSTRUCTION: the write's own carry
     # answers the same, and from then on the preview stops.
-    previewed = cs.read_ledger(OWNER, REPO, cid, tmp_path)
+    previewed = L.read_ledger(OWNER, REPO, cid, tmp_path)
     _record(tmp_path, cid, sid, 2251, {"phase": "implementing"}, "implement", "on it")
     assert (item_file.parent / cs._ITEMS_CARRIED_MARKER).is_file()
-    landed = cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
+    landed = L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
     for field in ("phase", "next", "branch", "pr_number", "claimed_at", "last_progress_at"):
         assert landed[field] == previewed["items"][0][field], field
     assert [t["approach"] for t in landed["tried"]] == [
@@ -640,15 +647,15 @@ def test_a_crew_that_only_swept_is_not_previewed_for_a_file_that_appears_later(t
     _sweep(tmp_path, cid, sid, "queue empty")
     # The control: the crew has RECORDED, which is the write path's own carry trigger
     # -- the fold's crew_id is set by the first entry naming the crew, sweep included.
-    assert cs.read_ledger(OWNER, REPO, cid, tmp_path)["crew_id"] == cid
+    assert L.read_ledger(OWNER, REPO, cid, tmp_path)["crew_id"] == cid
     assert not cs._carry_pending(OWNER, REPO, cid, tmp_path)
 
     _legacy_item(tmp_path, cid, 4242)
-    crew_log_projection.forget_slot_folds()
+    cs.forget_folds()
 
-    assert cs.read_work_item(OWNER, REPO, cid, 4242, tmp_path) is None
-    assert cs.list_work_items(OWNER, REPO, cid, tmp_path) == []
-    assert cs.open_slot_count(OWNER, REPO, cid, tmp_path) == 0
+    assert L.read_work_item(OWNER, REPO, cid, 4242, tmp_path) is None
+    assert L.list_work_items(OWNER, REPO, cid, tmp_path) == []
+    assert L.open_slot_count(OWNER, REPO, cid, tmp_path) == 0
 
 
 def test_a_preview_that_cannot_be_built_reads_as_the_folded_record(tmp_path, monkeypatch):
@@ -662,8 +669,8 @@ def test_a_preview_that_cannot_be_built_reads_as_the_folded_record(tmp_path, mon
         raise RuntimeError("the pre-projection files cannot be read")
 
     monkeypatch.setattr(cs, "_legacy_carry_rows", explode)
-    assert cs.read_ledger(OWNER, REPO, cid, tmp_path)["items"] == []
-    assert cs.open_slot_count(OWNER, REPO, cid, tmp_path) == 0
+    assert L.read_ledger(OWNER, REPO, cid, tmp_path)["items"] == []
+    assert L.open_slot_count(OWNER, REPO, cid, tmp_path) == 0
 
 
 def test_a_re_run_carry_does_not_re_emit_a_row_the_record_already_holds(tmp_path):
@@ -679,7 +686,7 @@ def test_a_re_run_carry_does_not_re_emit_a_row_the_record_already_holds(tmp_path
     _record(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim", "took #7")
     crew_dir = cs.work_item_path(OWNER, REPO, cid, 2251, tmp_path).parent
     assert (crew_dir / cs._ITEMS_CARRIED_MARKER).is_file(), "the control: the carry finished"
-    assert cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)["phase"] == "implementing"
+    assert L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)["phase"] == "implementing"
 
     # The state an interrupted carry leaves: the rows are folded, the BEGUN marker
     # stands and the finished one does not, so the next write carries again over a
@@ -699,9 +706,9 @@ def test_a_re_run_carry_does_not_re_emit_a_row_the_record_already_holds(tmp_path
         "pushed",
     )
 
-    live = cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
+    live = L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
     assert live["phase"] == "awaiting-ci" and live["next"] == "watch CI", "live state kept"
-    assert cs.read_work_item(OWNER, REPO, cid, 2252, tmp_path) is not None, "the other row stands"
+    assert L.read_work_item(OWNER, REPO, cid, 2252, tmp_path) is not None, "the other row stands"
     carried_2251 = [
         e for e in _entries(sid) if e.data.get("carried") is True and e.data.get("number") == 2251
     ]
@@ -732,7 +739,7 @@ def test_an_oversized_legacy_ci_member_is_bounded_not_a_lost_row(tmp_path):
         },
     )
     _record(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim", "took #7")
-    item = cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
+    item = L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
     assert item is not None, "the row was carried"
     assert item["ci_state"] == {"state": "x" * 32, "inherited_reds": 2}
     crew_dir = cs.work_item_path(OWNER, REPO, cid, 2251, tmp_path).parent
@@ -751,11 +758,11 @@ def test_a_carried_item_that_was_finished_stays_finished(tmp_path):
         finished_at="2026-01-03T00:00:00Z",
     )
     _record(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim", "took #7")
-    carried = cs.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
+    carried = L.read_work_item(OWNER, REPO, cid, 2251, tmp_path)
     assert carried["phase"] == "resolved"
     assert carried["finished_at"] == "2026-01-03T00:00:00Z"
     assert carried["outcome"] == "merged in #2271"
-    assert cs.open_slot_count(OWNER, REPO, cid, tmp_path) == 1
+    assert L.open_slot_count(OWNER, REPO, cid, tmp_path) == 1
 
 
 def test_a_malformed_pre_projection_file_refuses_the_write_and_is_named(tmp_path):
@@ -776,8 +783,8 @@ def test_a_malformed_pre_projection_file_refuses_the_write_and_is_named(tmp_path
         _record(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim", "took #7")
     assert "1.json" in str(refusal.value), "the malformed file is named"
 
-    assert cs.read_skips(OWNER, REPO, tmp_path) == {}
-    assert cs.list_work_items(OWNER, REPO, cid, tmp_path) == [], "the refused write did not fold"
+    assert L.read_skips(OWNER, REPO, tmp_path) == {}
+    assert L.list_work_items(OWNER, REPO, cid, tmp_path) == [], "the refused write did not fold"
 
     # Repaired, the same update goes through and the carry finishes.
     bad.unlink()
@@ -785,4 +792,4 @@ def test_a_malformed_pre_projection_file_refuses_the_write_and_is_named(tmp_path
     _legacy_skips(tmp_path, {"42": {"number": 42, "reason": "r", "scope": "other"}})
     result = _record(tmp_path, cid, sid, 7, {"phase": "claimed"}, "claim", "took #7")
     assert result["item"]["phase"] == "claimed"
-    assert [i["number"] for i in cs.list_work_items(OWNER, REPO, cid, tmp_path)] == [7]
+    assert [i["number"] for i in L.list_work_items(OWNER, REPO, cid, tmp_path)] == [7]

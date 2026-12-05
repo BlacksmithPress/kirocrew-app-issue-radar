@@ -10,6 +10,7 @@ from unittest import mock
 from unittest.mock import AsyncMock
 
 from aiohttp import web
+from crew_slot_helpers import FakeChatSlots, FakeLoop, FakeSlot, install_fake_chat_slots
 from issue_radar_crew_routes_helpers import (
     OWNER,
     REPO,
@@ -17,12 +18,10 @@ from issue_radar_crew_routes_helpers import (
     _payload,
     _registered,
     _request,
-    _Slot,
-    _State,
 )
-from off_loop_helpers import off_loop
 
 from backend import (
+    _host,
     crew_routes,
     crew_runtime,
     crew_store,
@@ -41,30 +40,31 @@ RETIRED_ROUTES: tuple[tuple[str, str], ...] = (
 )
 
 
-class _Loop:
-    """One armed autonudge loop — the fields the revocation reads."""
+class _ArmedCrew:
+    """A crew that is genuinely running: a trusted slot and an active AutoNudge loop.
 
-    def __init__(self, slot_key: str) -> None:
-        self.id = "nl_0"
-        self.slot_key = slot_key
-        self.active = True
+    Both live behind ``ctx.chat_slots`` (a chat turn's trust and a loop need a running
+    gateway), so the bound context carries the stand-in seam
+    (``crew_slot_helpers.FakeChatSlots``) for these cases: ``revoke_trust``,
+    ``nudges().update`` and ``arm_nudge`` are what a stop and a refresh reach.
+    """
 
+    def _armed(self, crew: dict) -> tuple[FakeSlot, web.Application, FakeChatSlots]:
+        fake = install_fake_chat_slots(_host.bound())
+        slot = fake.add(crew["slot_key"], trusted=True)
+        fake.loops.append(FakeLoop("nl_0", crew["slot_key"], message="armed at launch"))
+        return slot, self.app, fake  # type: ignore[attr-defined]
 
-class _Nudge:
-    """AutoNudgeService stubbed at the two calls a revocation makes."""
+    @staticmethod
+    def _loop(fake: FakeChatSlots, crew: dict) -> FakeLoop:
+        loop = fake.nudges().get_by_slot(crew["slot_key"])
+        assert loop is not None
+        return loop
 
-    def __init__(self, slot_key: str) -> None:
-        self.loop = _Loop(slot_key)
-        self.messages: list[str] = []
-
-    def get_by_slot(self, slot_key: str) -> _Loop | None:
-        return self.loop if slot_key == self.loop.slot_key else None
-
-    async def update(self, loop_id: str, **kw) -> None:
-        if "active" in kw:
-            self.loop.active = bool(kw["active"])
-        if "message" in kw:
-            self.messages.append(kw["message"])
+    @staticmethod
+    def _rearmed(fake: FakeChatSlots) -> int:
+        """How many times the crew's loop was armed again (its message refreshed)."""
+        return sum(1 for call in fake.calls if call[0] == "arm")
 
 
 # ── POST /crew/pause ────────────────────────────────────────────────────────
@@ -121,25 +121,17 @@ class TestPause(_CrewRouteCase):
 # ── stopping a crew revokes its execution BEFORE the route answers ──────────
 
 
-class TestStopRevokesExecution(_CrewRouteCase):
+class TestStopRevokesExecution(_ArmedCrew, _CrewRouteCase):
     """Pause and retire must un-arm the crew by the time they respond.
 
-    The autonudge loop and in-memory ``slot._trust`` are not in the record, and the
-    watchdog revokes them only on its next poll. No watchdog runs here, so each check
-    reads the grants as they stood when the response was produced.
+    The autonudge loop and the slot's trust are not in the record, and the watchdog
+    revokes them only on its next poll. No watchdog runs here, so each check reads the
+    grants as they stood when the response was produced.
     """
 
-    def _armed(self, crew: dict) -> tuple[_Slot, web.Application, _Nudge]:
-        """A crew that is genuinely running: trusted slot, active loop."""
-        slot = _Slot(trust=True)
-        app = web.Application()
-        app["state"] = _State(slot)
-        return slot, app, _Nudge(crew["slot_key"])
-
-    async def _stop(self, app: web.Application, svc: _Nudge, **body) -> web.Response:
-        with mock.patch.object(crew_runtime, "_autonudge_instance", lambda: svc):
-            method, path = ("POST", "/crew/pause") if "paused" in body else ("DELETE", "/crew")
-            return await self.call(method, path, body=body, app=app)
+    async def _stop(self, app: web.Application, svc: FakeChatSlots, **body) -> web.Response:
+        method, path = ("POST", "/crew/pause") if "paused" in body else ("DELETE", "/crew")
+        return await self.call(method, path, body=body, app=app)
 
     async def test_pausing_clears_trust_and_deactivates_the_loop(self):
         crew = self.crew("Andromeda")
@@ -148,8 +140,8 @@ class TestStopRevokesExecution(_CrewRouteCase):
             app, svc, owner=OWNER, repo=REPO, id=crew["id"], paused=True, reason="hold"
         )
         self.assertEqual(res.status, 200)
-        self.assertFalse(slot._trust)
-        self.assertFalse(svc.loop.active)
+        self.assertFalse(slot.trusted)
+        self.assertFalse(self._loop(svc, crew).active)
 
     async def test_retiring_clears_trust_and_deactivates_the_loop(self):
         crew = self.crew("Andromeda")
@@ -157,8 +149,8 @@ class TestStopRevokesExecution(_CrewRouteCase):
         res = await self._stop(app, svc, owner=OWNER, repo=REPO, id=crew["id"])
         self.assertEqual(res.status, 200)
         self.assertTrue(_payload(res)["crew"]["retired_at"])
-        self.assertFalse(slot._trust)
-        self.assertFalse(svc.loop.active)
+        self.assertFalse(slot.trusted)
+        self.assertFalse(self._loop(svc, crew).active)
 
     async def test_resuming_leaves_the_crew_armed(self):
         """The inverse must not fire: resuming is not stopping, and the watchdog is
@@ -167,8 +159,8 @@ class TestStopRevokesExecution(_CrewRouteCase):
         slot, app, svc = self._armed(crew)
         res = await self._stop(app, svc, owner=OWNER, repo=REPO, id=crew["id"], paused=False)
         self.assertEqual(res.status, 200)
-        self.assertTrue(slot._trust)
-        self.assertTrue(svc.loop.active)
+        self.assertTrue(slot.trusted)
+        self.assertTrue(self._loop(svc, crew).active)
 
     async def test_a_revocation_failure_still_answers_200(self):
         """The record is already written and correct, so an unreachable in-memory
@@ -199,7 +191,7 @@ class TestStopRevokesExecution(_CrewRouteCase):
         self.assertEqual(res.status, 200)
 
 
-class TestUpdateRevokesWhenAutoApprovalIsWithdrawn(_CrewRouteCase):
+class TestUpdateRevokesWhenAutoApprovalIsWithdrawn(_ArmedCrew, _CrewRouteCase):
     """``PUT /crew`` is the OTHER way a crew stops being auto-approved.
 
     Persisting ``unattended`` reaches neither the ``SafetyOverride`` scope nor the loop,
@@ -207,16 +199,8 @@ class TestUpdateRevokesWhenAutoApprovalIsWithdrawn(_CrewRouteCase):
     either side of the write, and no watchdog runs.
     """
 
-    def _armed(self, crew: dict) -> tuple[_Slot, web.Application, _Nudge]:
-        """A crew that is genuinely running: trusted slot, active loop."""
-        slot = _Slot(trust=True)
-        app = web.Application()
-        app["state"] = _State(slot)
-        return slot, app, _Nudge(crew["slot_key"])
-
-    async def _patch(self, app: web.Application, svc: _Nudge, **body) -> web.Response:
-        with mock.patch.object(crew_runtime, "_autonudge_instance", lambda: svc):
-            return await self.call("PUT", "/crew", body=body, app=app)
+    async def _patch(self, app: web.Application, svc: FakeChatSlots, **body) -> web.Response:
+        return await self.call("PUT", "/crew", body=body, app=app)
 
     async def test_turning_unattended_off_revokes_before_the_route_answers(self):
         crew = self.crew("Andromeda")  # unattended defaults to True
@@ -226,8 +210,8 @@ class TestUpdateRevokesWhenAutoApprovalIsWithdrawn(_CrewRouteCase):
         self.assertIs(_payload(res)["crew"]["unattended"], False)
         # Both grants gone by the time the response object exists — not on the
         # watchdog's next cycle.
-        self.assertFalse(slot._trust)
-        self.assertFalse(svc.loop.active)
+        self.assertFalse(slot.trusted)
+        self.assertFalse(self._loop(svc, crew).active)
 
     async def test_turning_unattended_on_does_not_revoke(self):
         """The inverse must not fire. Arming is the watchdog's job — revoking here
@@ -237,8 +221,8 @@ class TestUpdateRevokesWhenAutoApprovalIsWithdrawn(_CrewRouteCase):
         res = await self._patch(app, svc, owner=OWNER, repo=REPO, id=crew["id"], unattended=True)
         self.assertEqual(res.status, 200)
         self.assertIs(_payload(res)["crew"]["unattended"], True)
-        self.assertTrue(slot._trust)
-        self.assertTrue(svc.loop.active)
+        self.assertTrue(slot.trusted)
+        self.assertTrue(self._loop(svc, crew).active)
 
     async def test_a_patch_without_unattended_leaves_an_armed_crew_armed(self):
         """A rename is not a stop. Revoking on every patch would make editing a live
@@ -248,8 +232,8 @@ class TestUpdateRevokesWhenAutoApprovalIsWithdrawn(_CrewRouteCase):
         res = await self._patch(app, svc, owner=OWNER, repo=REPO, id=crew["id"], name="Whirlpool")
         self.assertEqual(res.status, 200)
         self.assertEqual(_payload(res)["crew"]["name"], "Whirlpool")
-        self.assertTrue(slot._trust)
-        self.assertTrue(svc.loop.active)
+        self.assertTrue(slot.trusted)
+        self.assertTrue(self._loop(svc, crew).active)
 
     async def test_repeating_unattended_true_is_not_a_transition(self):
         """``unattended: true`` on an already-unattended crew changes nothing, so it
@@ -259,20 +243,20 @@ class TestUpdateRevokesWhenAutoApprovalIsWithdrawn(_CrewRouteCase):
         slot, app, svc = self._armed(crew)
         res = await self._patch(app, svc, owner=OWNER, repo=REPO, id=crew["id"], unattended=True)
         self.assertEqual(res.status, 200)
-        self.assertTrue(slot._trust)
-        self.assertTrue(svc.loop.active)
+        self.assertTrue(slot.trusted)
+        self.assertTrue(self._loop(svc, crew).active)
 
     async def test_a_patch_to_an_attended_crew_does_not_take_a_humans_trust(self):
         """``unattended: false`` on a crew that was ALREADY attended is not a
         withdrawal. It matters because ``revoke_crew_execution`` also clears
-        ``slot._trust`` — the interactive grant a human clicked — so revoking without
+        the slot's interactive trust (the grant a human clicked), so revoking without
         a transition would silently undo that click on an unrelated save."""
         crew = self.crew("Andromeda", unattended=False)
         slot, app, svc = self._armed(crew)
         res = await self._patch(app, svc, owner=OWNER, repo=REPO, id=crew["id"], unattended=False)
         self.assertEqual(res.status, 200)
-        self.assertTrue(slot._trust)
-        self.assertTrue(svc.loop.active)
+        self.assertTrue(slot.trusted)
+        self.assertTrue(self._loop(svc, crew).active)
 
     async def test_disabling_through_the_patch_route_revokes_too(self):
         """``enabled`` is patchable here as well, and an unattended crew that stops
@@ -284,8 +268,8 @@ class TestUpdateRevokesWhenAutoApprovalIsWithdrawn(_CrewRouteCase):
         res = await self._patch(app, svc, owner=OWNER, repo=REPO, id=crew["id"], enabled=False)
         self.assertEqual(res.status, 200)
         self.assertIs(_payload(res)["crew"]["unattended"], True)
-        self.assertFalse(slot._trust)
-        self.assertFalse(svc.loop.active)
+        self.assertFalse(slot.trusted)
+        self.assertFalse(self._loop(svc, crew).active)
 
     async def test_editing_the_extra_prompt_refreshes_the_armed_loop_message(self):
         """An idle-timer turn sends the loop's cached prompt, so an edit must reach it."""
@@ -294,16 +278,18 @@ class TestUpdateRevokesWhenAutoApprovalIsWithdrawn(_CrewRouteCase):
         text = "Ask the requester before passing a product decision."
         res = await self._patch(app, svc, owner=OWNER, repo=REPO, id=crew["id"], extra_prompt=text)
         self.assertEqual(res.status, 200)
-        self.assertEqual(len(svc.messages), 1)
-        self.assertIn(text, svc.messages[0])
+        # ``ctx.chat_slots`` updates no loop's message, so the refresh arms the loop
+        # again with the new prompt, replacing the one there.
+        self.assertEqual(self._rearmed(svc), 1)
+        self.assertIn(text, self._loop(svc, crew).message)
         # Clearing it refreshes too, and the cleared text is gone.
         await self._patch(app, svc, owner=OWNER, repo=REPO, id=crew["id"], extra_prompt="")
-        self.assertEqual(len(svc.messages), 2)
-        self.assertNotIn(text, svc.messages[1])
+        self.assertEqual(self._rearmed(svc), 2)
+        self.assertNotIn(text, self._loop(svc, crew).message)
         # An unrelated edit leaves the cached message alone.
         await self._patch(app, svc, owner=OWNER, repo=REPO, id=crew["id"], name="Whirlpool")
-        self.assertEqual(len(svc.messages), 2)
-        self.assertTrue(svc.loop.active)
+        self.assertEqual(self._rearmed(svc), 2)
+        self.assertTrue(self._loop(svc, crew).active)
 
     async def test_turning_auto_merge_off_refreshes_the_armed_loops_merge_rule(self):
         """Idle-timer turns resend the cached prompt, so a GitHub crew switched off
@@ -312,12 +298,14 @@ class TestUpdateRevokesWhenAutoApprovalIsWithdrawn(_CrewRouteCase):
         _slot, app, svc = self._armed(crew)
         res = await self._patch(app, svc, owner=OWNER, repo=REPO, id=crew["id"], auto_merge=False)
         self.assertEqual(res.status, 200)
-        self.assertEqual(len(svc.messages), 1)
-        self.assertIn("never merge a PR yourself or arm auto-merge", svc.messages[0])
-        self.assertNotIn("auto-merge once it is green", svc.messages[0])
+        self.assertEqual(self._rearmed(svc), 1)
+        self.assertIn("never merge a PR yourself or arm auto-merge", self._loop(svc, crew).message)
+        self.assertNotIn("auto-merge once it is green", self._loop(svc, crew).message)
         await self._patch(app, svc, owner=OWNER, repo=REPO, id=crew["id"], auto_merge=True)
-        self.assertEqual(len(svc.messages), 2)
-        self.assertIn("arm GitHub's own auto-merge once it is green", svc.messages[1])
+        self.assertEqual(self._rearmed(svc), 2)
+        self.assertIn(
+            "arm GitHub's own auto-merge once it is green", self._loop(svc, crew).message
+        )
 
     async def test_a_withdrawal_without_a_dashboard_is_not_a_500(self):
         """The gateway can serve this route with no dashboard state attached, and the
@@ -651,7 +639,7 @@ class TestNonFiniteNumbersAreRefused(_CrewRouteCase):
         self.assertEqual(res.status, 400)
         self.assertEqual(_payload(res)["code"], "non_finite_number")
         self.assertIsNone(
-            off_loop(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
+            self.read(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
         )
 
     async def test_the_agent_leg_is_refused_too(self):
@@ -673,7 +661,7 @@ class TestNonFiniteNumbersAreRefused(_CrewRouteCase):
         self.assertEqual(res.status, 400)
         self.assertEqual(_payload(res)["code"], "non_finite_number")
         self.assertIsNone(
-            off_loop(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
+            self.read(crew_store.read_work_item, OWNER, REPO, crew["id"], 7, self.root)
         )
 
     async def test_a_legitimate_number_is_unaffected(self):

@@ -30,10 +30,9 @@ from aiohttp import web
 from aiohttp.test_utils import make_mocked_request
 from dashboard_owner_helpers import NoConfiguredOwner
 
-from kiro_crew import llm_helpers
 from backend import github_client as gh
 from backend import provider, routes, store
-from kiro_crew.start_priority import StartPriority
+from kiro_crew.testing.synthetic_credentials import github_classic
 from kiro_crew.testing.wait import await_until, finished
 
 BASE = "/api/apps/issue-radar"
@@ -786,74 +785,50 @@ class TestErrorBodies(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(_body(resp)["provider"], "github")
 
 
-# ── the AI routes' session adapter and response shapes ──────────────────────────
+# ── the AI routes' one-shot adapter and response shapes ─────────────────────────
 
 
-def _sessions() -> SimpleNamespace:
-    return SimpleNamespace(
-        sessions=SimpleNamespace(
-            get_or_create=AsyncMock(return_value=(MagicMock(name="provider"), True, False)),
-            release=MagicMock(),
-            destroy=AsyncMock(),
-        )
-    )
+def _turns(reply: object = "{}") -> AsyncMock:
+    """Bind a context whose ``ctx.turns.run_oneshot`` answers *reply* (or raises it)."""
+    from backend import _host
+    from harness import make_ctx
+
+    if isinstance(reply, BaseException):
+        run = AsyncMock(side_effect=reply)
+    else:
+        run = AsyncMock(return_value=reply)
+    _host.bind(make_ctx(turns=SimpleNamespace(run_oneshot=run)))
+    return run
 
 
 class TestModelAdapter(unittest.IsolatedAsyncioTestCase):
-    async def test_the_session_is_torn_down_when_the_model_call_is_cancelled(self):
-        app = web.Application()
-        state = _sessions()
-        app["state"] = state
-        with mock.patch.object(
-            llm_helpers, "stream_and_collect", AsyncMock(side_effect=asyncio.CancelledError())
-        ) as stream:
-            with self.assertRaises(asyncio.CancelledError):
-                await routes._run_oneshot_model(_get("issue-ai", app=app), "k1", "prompt")
-        # No owner claim on the request: not a person's click, so BACKGROUND.
-        state.sessions.get_or_create.assert_awaited_once_with(
-            "k1", agent="kirocrew-lite", start_priority=StartPriority.BACKGROUND
-        )
-        self.assertIs(
-            stream.await_args.kwargs["approval_policy"], llm_helpers.ToolApprovalPolicy.REJECT_ALL
-        )
-        state.sessions.release.assert_called_once_with("k1")
-        state.sessions.destroy.assert_awaited_once_with("k1")
+    async def test_a_cancelled_model_call_propagates(self):
+        run = _turns(asyncio.CancelledError())
+        request = _get("issue-ai")
+        with self.assertRaises(asyncio.CancelledError):
+            await routes._run_oneshot_model(request, "issue-ai", "prompt")
+        # The seam is told who asked; it decides the charge and the start priority.
+        run.assert_awaited_once_with("prompt", label="issue-ai", on_behalf_of=request)
 
-    async def test_the_recommendation_session_is_isolated_the_same_way(self):
-        app = web.Application()
-        state = _sessions()
-        app["state"] = state
-        with mock.patch.object(
-            llm_helpers, "stream_and_collect", AsyncMock(side_effect=RuntimeError("down"))
-        ) as stream:
-            with self.assertRaises(RuntimeError):
-                await routes._compute_label_recommendations(
-                    _get("recommendations", app=app), "o", "r", [], []
-                )
-        key = state.sessions.get_or_create.await_args.args[0]
-        self.assertRegex(key, r"^issue-radar-reco:o/r:[0-9a-f]{32}$")
-        self.assertEqual(
-            state.sessions.get_or_create.await_args.kwargs,
-            {"agent": "kirocrew-lite", "start_priority": StartPriority.BACKGROUND},
-        )
-        self.assertIs(
-            stream.await_args.kwargs["approval_policy"], llm_helpers.ToolApprovalPolicy.REJECT_ALL
-        )
-        state.sessions.release.assert_called_once_with(key)
-        state.sessions.destroy.assert_awaited_once_with(key)
+    async def test_the_recommendation_one_shot_is_isolated_the_same_way(self):
+        run = _turns(RuntimeError("down"))
+        request = _get("recommendations")
+        with self.assertRaises(RuntimeError):
+            await routes._compute_label_recommendations(request, "o", "r", [], [])
+        self.assertEqual(run.await_args.kwargs, {"label": "label-reco", "on_behalf_of": request})
 
-    async def test_each_generation_gets_a_fresh_session_key(self):
+    async def test_each_ai_surface_names_its_own_label(self):
         oneshot = AsyncMock(return_value="{}")
         with mock.patch.object(routes, "_run_oneshot_model", oneshot):
             for _ in range(2):
                 await routes._compute_issue_ai(_get("issue-ai"), "o", "r", 7, {}, [])
-        keys = [c.args[1] for c in oneshot.await_args_list]
-        self.assertNotEqual(keys[0], keys[1])
-        for key in keys:
-            self.assertRegex(key, r"^issue-radar-ai:o/r#7:[0-9a-f]{32}$")
+        # Every call is a fresh throwaway session on the gateway's side
+        # (``issue-radar-<label>-<random hex>``); the app names only the label.
+        labels = [c.args[1] for c in oneshot.await_args_list]
+        self.assertEqual(labels, ["issue-ai", "issue-ai"])
 
     async def test_ai_output_is_redacted_before_it_is_clamped(self):
-        token = "ghp" + "_" + "z4Kq" * 9
+        token = github_classic(seed=331)
         reply = json.dumps(
             {
                 "summary": f"leak {token}",
@@ -968,7 +943,7 @@ class TestModelOutputRedaction(unittest.IsolatedAsyncioTestCase):
     """Model text derived from untrusted issue and PR bodies is redacted before it
     is cached, proposed or returned, and before any length clamp."""
 
-    TOKEN = "ghp" + "_" + "z4Kq" * 9
+    TOKEN = github_classic(seed=332)
 
     async def test_the_pr_summary_is_redacted(self):
         reply = json.dumps({"summary": f"see {self.TOKEN}"})
@@ -977,8 +952,6 @@ class TestModelOutputRedaction(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(self.TOKEN, summary)
 
     async def test_recommendation_text_is_redacted_before_it_is_clamped(self):
-        app = web.Application()
-        app["state"] = _sessions()
         reply = json.dumps(
             {
                 "recommendations": [
@@ -993,9 +966,9 @@ class TestModelOutputRedaction(unittest.IsolatedAsyncioTestCase):
                 ]
             }
         )
-        with mock.patch.object(llm_helpers, "stream_and_collect", AsyncMock(return_value=reply)):
+        with mock.patch.object(routes, "_run_oneshot_model", AsyncMock(return_value=reply)):
             result = await routes._compute_label_recommendations(
-                _get("recommendations", app=app), "o", "r", [], ISSUES
+                _get("recommendations"), "o", "r", [], ISSUES
             )
         (row,) = result["recommendations"]
         for field in ("name", "description", "rationale"):

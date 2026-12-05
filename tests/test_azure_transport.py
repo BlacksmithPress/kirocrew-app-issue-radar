@@ -21,11 +21,11 @@ behaviours, and a defect in one of them is silent rather than loud:
     ``not_authenticated`` / forbidden / generic all render differently in the
     connect dialog, and only the exit code and the stderr tail distinguish them.
 
-No test here reaches the network or needs the ``az`` CLI. ``_az_bin`` imports its
-two resolver helpers at CALL time, so they are patched on
-``kiro_crew.dashboard.handlers.source_providers``; the spawn tests patch
-``azure_client.subprocess.run``. A host that happens to have -- or lack -- a real
-``az`` therefore changes no result here.
+No test here reaches the network or needs the ``az`` CLI. ``_az_bin`` reaches its two
+resolver helpers through ``backend._host`` at CALL time (the backend SDK's
+``provider_executable_candidates`` and ``vetted_executable``), so they are patched
+there; the spawn tests patch ``azure_client.subprocess.run``. A host that happens to
+have -- or lack -- a real ``az`` therefore changes no result here.
 """
 
 from __future__ import annotations
@@ -44,14 +44,14 @@ from unittest import mock
 import pytest
 
 from kiro_crew import github_runner
-from backend import azure_client, azure_transport
+
+from backend import _host, azure_client, azure_transport
 from backend.errors import (
     ProviderCliError,
     ProviderInvalidInputError,
     ProviderPermissionError,
     ProviderSetupError,
 )
-from kiro_crew.dashboard.handlers import source_providers
 from kiro_crew.github_runner import STRICT_PROVIDER_BIN_ENV
 
 HOST = "dev.azure.com"
@@ -203,11 +203,15 @@ class TestAzBinResolution(unittest.TestCase):
 
     @staticmethod
     def _resolver(*, candidates=(), validate=None):
-        """Patch both resolver helpers ``_az_bin`` imports at call time."""
+        """Patch both SDK helpers ``_az_bin`` reaches through ``_host`` at call time.
+
+        ``validate`` stands for ``vetted_executable``: the path to run, or ``None``
+        for a refusal.
+        """
         return mock.patch.multiple(
-            source_providers,
+            _host,
             provider_executable_candidates=mock.Mock(return_value=tuple(candidates)),
-            _validate_provider_executable=validate or mock.Mock(side_effect=lambda path: path),
+            vetted_executable=validate or mock.Mock(side_effect=lambda path: path),
         )
 
     def test_the_override_is_validated_and_its_canonical_path_is_returned(self):
@@ -233,27 +237,31 @@ class TestAzBinResolution(unittest.TestCase):
 
     def test_an_unusable_override_is_a_setup_error_and_never_falls_back(self):
         # Falling back to some other az would run a binary the operator did not
-        # name, which defeats the point of naming one. Both failure types the
-        # validator raises must land on the same answer.
-        for error in (ValueError("not canonical"), OSError("unreadable")):
-            with self.subTest(error=type(error).__name__):
-                azure_client._az_bin_cache = None
-                candidates = mock.Mock(return_value=("/usr/bin/az",))
-                with mock.patch.dict(
-                    os.environ, {"KIROCREW_ISSUE_RADAR_AZ": "/tmp/az"}, clear=False
-                ):
-                    with mock.patch.multiple(
-                        source_providers,
-                        provider_executable_candidates=candidates,
-                        _validate_provider_executable=mock.Mock(side_effect=error),
-                    ):
-                        with self.assertRaises(ProviderSetupError) as caught:
-                            azure_client._az_bin()
-                self.assertEqual(caught.exception.reason, "not_installed")
-                # The message has to name the override, since the user set it and
-                # is the only one who can fix it.
-                self.assertIn("KIROCREW_ISSUE_RADAR_AZ", str(caught.exception))
-                candidates.assert_not_called()
+        # name, which defeats the point of naming one. The check's refusal is None.
+        candidates = mock.Mock(return_value=("/usr/bin/az",))
+        with mock.patch.dict(os.environ, {"KIROCREW_ISSUE_RADAR_AZ": "/tmp/az"}, clear=False):
+            with mock.patch.multiple(
+                _host,
+                provider_executable_candidates=candidates,
+                vetted_executable=mock.Mock(return_value=None),
+            ):
+                with self.assertRaises(ProviderSetupError) as caught:
+                    azure_client._az_bin()
+        self.assertEqual(caught.exception.reason, "not_installed")
+        # The message has to name the override, since the user set it and is the
+        # only one who can fix it.
+        self.assertIn("KIROCREW_ISSUE_RADAR_AZ", str(caught.exception))
+        candidates.assert_not_called()
+
+    def test_a_gateway_without_the_lookup_refuses_rather_than_searching(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("KIROCREW_ISSUE_RADAR_AZ", None)
+            with mock.patch.object(_host, "_sdk_module", return_value=None):
+                with self.assertRaises(ProviderCliError) as caught:
+                    azure_client._az_bin()
+        self.assertNotIsInstance(caught.exception, ProviderSetupError)
+        self.assertIn("provider_executable_candidates", str(caught.exception))
+        self.assertIsNone(azure_client._az_bin_cache)
 
     def test_a_failed_resolution_is_not_cached(self):
         # The fix for "az is not installed" is to install az. Caching the failure
@@ -289,10 +297,9 @@ class TestAzBinResolution(unittest.TestCase):
             planted = _executable(tmp, "az")
             trusted = _executable(os.path.join(tmp), "az-trusted")
 
-            def validate(path: str) -> str:
-                if path == planted:
-                    raise ValueError("executable is inside the agent-writable tree")
-                return path
+            def validate(path: str) -> str | None:
+                # The gateway's check refuses a binary inside the agent-writable tree.
+                return None if path == planted else path
 
             with mock.patch.dict(os.environ, {}, clear=False):
                 os.environ.pop("KIROCREW_ISSUE_RADAR_AZ", None)
@@ -301,21 +308,18 @@ class TestAzBinResolution(unittest.TestCase):
                 ):
                     self.assertEqual(azure_client._az_bin(), trusted)
 
-    def test_when_every_candidate_is_refused_the_last_reason_is_reported(self):
-        # "az was not found" and "the az you have is not trustworthy" need
-        # different user actions, so the reason has to survive into the message.
+    def test_when_every_candidate_is_refused_the_remedies_are_named(self):
+        # The SDK's check answers None without a reason, so a refused az reads as
+        # not found, with the install/login/override instruction.
         with tempfile.TemporaryDirectory() as tmp:
             planted = _executable(tmp)
             with mock.patch.dict(os.environ, {}, clear=False):
                 os.environ.pop("KIROCREW_ISSUE_RADAR_AZ", None)
-                with self._resolver(
-                    candidates=(planted,),
-                    validate=mock.Mock(side_effect=ValueError("world-writable parent")),
-                ):
+                with self._resolver(candidates=(planted,), validate=mock.Mock(return_value=None)):
                     with self.assertRaises(ProviderSetupError) as caught:
                         azure_client._az_bin()
         self.assertEqual(caught.exception.reason, "not_installed")
-        self.assertIn("world-writable parent", str(caught.exception))
+        self.assertIn("KIROCREW_ISSUE_RADAR_AZ", str(caught.exception))
 
     def test_with_no_candidates_at_all_the_error_names_the_remedies(self):
         # Nothing was inspected, so there is no "last check" to report -- the
@@ -348,8 +352,7 @@ class TestAzBinResolution(unittest.TestCase):
                 # spells it (commonly upper), so the resolved path differs from
                 # the fixture's on-disk spelling without being a different file.
                 return {
-                    os.path.normcase(path)
-                    for path in source_providers.provider_executable_candidates("az")
+                    os.path.normcase(path) for path in _host.provider_executable_candidates("az")
                 }
 
             with mock.patch.dict(os.environ, {"PATH": tmp}, clear=False):
@@ -361,11 +364,12 @@ class TestAzBinResolution(unittest.TestCase):
     def test_the_resolver_is_consulted_on_every_platform(self):
         """No platform refuses ahead of resolution.
 
-        The two helpers ``_az_bin`` calls are the SAME ones the Sidebar PR panel
-        and ``_glab_bin`` use, and both are implemented for Windows as well as
-        POSIX, so a platform test here would refuse a host whose ``az`` those
-        helpers accept -- and would tell a Windows user their trusted install is
-        unusable while ``gh`` and ``glab`` run from the same policy.
+        The two SDK helpers ``_az_bin`` calls are the SAME ones ``_glab_bin`` uses
+        and the gateway walks for its own provider CLIs, and both are implemented
+        for Windows as well as POSIX, so a platform test here would refuse a host
+        whose ``az`` those helpers accept -- and would tell a Windows user their
+        trusted install is unusable while ``gh`` and ``glab`` run from the same
+        policy.
         """
         for platform in ("win32", "darwin", "linux"):
             with self.subTest(platform=platform):
@@ -375,9 +379,9 @@ class TestAzBinResolution(unittest.TestCase):
                     os.environ.pop("KIROCREW_ISSUE_RADAR_AZ", None)
                     with mock.patch.object(os.path, "isfile", return_value=True):
                         with mock.patch.multiple(
-                            source_providers,
+                            _host,
                             provider_executable_candidates=candidates,
-                            _validate_provider_executable=mock.Mock(side_effect=lambda p: p),
+                            vetted_executable=mock.Mock(side_effect=lambda p: p),
                         ):
                             self.assertEqual(azure_client._az_bin(), "C:\\tools\\az\\az.cmd")
                 candidates.assert_called_once_with("az")
@@ -507,11 +511,22 @@ class TestAzEnv(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertEqual(env.get(key), value)
 
-    def test_facade_minimal_env_patch_seam_remains_authoritative(self):
-        shaped = {"SENTINEL": "facade"}
-        with mock.patch.object(azure_client, "minimal_env", return_value=shaped) as build:
+    def test_the_sdks_minimal_env_is_the_base(self):
+        shaped = {"SENTINEL": "sdk"}
+        with mock.patch.object(_host, "minimal_env", return_value=shaped) as build:
             self.assertIs(azure_client._az_env(HOST), shaped)
         build.assert_called_once()
+
+    def test_a_gateway_without_the_sdk_environment_refuses_the_spawn(self):
+        run = mock.Mock()
+        with (
+            mock.patch.object(azure_client, "_az_bin", return_value="/opt/az/bin/az"),
+            mock.patch.object(azure_client.subprocess, "run", run),
+            mock.patch.object(_host, "_sdk_module", return_value=None),
+        ):
+            with self.assertRaises(ProviderCliError):
+                azure_client._az_run(["az", "devops", "invoke"], host=HOST, timeout=1.0)
+        run.assert_not_called()
 
     def test_hands_az_an_explicit_session_bus_address(self):
         # az's encrypted token cache reaches the keyring through libsecret over

@@ -9,14 +9,12 @@ Two deterministic, subprocess-free surfaces:
     it stamps by diffing against config.json, and the 400/502 error mapping.
 """
 import json
-import sys
-import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from unittest import mock
 from urllib.parse import urlencode
 
+import pytest
 from aiohttp.test_utils import make_mocked_request
 
 from backend import github_client as gh
@@ -200,33 +198,21 @@ class TestGhSetupClassification(unittest.TestCase):
         # Existing `except GhCliError` handlers must keep catching it.
         self.assertTrue(issubclass(gh.GhSetupError, gh.GhCliError))
 
-    @unittest.skipIf(
-        sys.platform == "win32",
-        "Issue Radar is POSIX-only: _gh_bin() raises the platform guard before it "
-        "ever reaches trust validation, which is what this test asserts.",
-    )
-    def test_rejected_override_binary_is_a_setup_error(self):
-        # The common macOS case: gh IS installed, but the Homebrew path is a
-        # symlink under a user-writable prefix, so trust validation rejects it.
-        # That must reach the UI as actionable setup guidance, not a raw error.
-        # Validation lives on the shared runner (github_runner), so it is
-        # patched on its owning module, not on github_client.
-        # The path is a neutral fixture — the point is that ANY rejected
-        # override becomes a setup error, not that a specific prefix does.
-        from kiro_crew import github_runner
-        github_runner.reset_cache()
-        try:
-            with mock.patch.dict("os.environ", {"KIROCREW_ISSUE_RADAR_GH": "/fake/prefix/bin/gh"}), \
-                 mock.patch(
-                     "kiro_crew.github_runner.validate_provider_executable",
-                     side_effect=ValueError("path must be canonical"),
-                 ):
-                with self.assertRaises(gh.GhSetupError) as ctx:
-                    gh._gh_bin()
-            self.assertEqual(ctx.exception.reason, "not_installed")
-            self.assertIn("failed validation", str(ctx.exception))
-        finally:
-            github_runner.reset_cache()
+    def test_no_usable_gh_on_the_gateway_is_a_setup_error(self):
+        # The gateway resolves gh itself (``ctx.github_cli``); when it has no trusted
+        # gh it answers ``gh_unavailable``, which must reach the UI as actionable
+        # setup guidance, not a raw error.
+        from types import SimpleNamespace
+
+        from backend import _host
+        from harness import make_ctx
+
+        cli = SimpleNamespace(run=lambda args, **kw: SimpleNamespace(error="gh_unavailable"))
+        _host.bind(make_ctx(github_cli=cli))
+        with self.assertRaises(gh.GhSetupError) as ctx:
+            gh.get_current_login()
+        self.assertEqual(ctx.exception.reason, "not_installed")
+        self.assertIn("gh auth login", str(ctx.exception))
 
     # The two tests below cover the CALL SITES, not the helper. Testing
     # `_raise_if_auth_failure` in isolation leaves the tree green even if a
@@ -408,10 +394,17 @@ class TestConnectedRepoIdentity(unittest.TestCase):
     never be stored twice under two spellings — a duplicate entry carries its own
     independent caches and triage settings."""
 
+    @pytest.fixture(autouse=True)
+    def _per_test_dirs(self, tmp_path):
+        """Hand ``setUp`` pytest's per-test directory for the radar store root.
+
+        The store ``mkdir``s its root on read, so a late reader can re-create a
+        self-removed directory after cleanup; pytest owns ``tmp_path``.
+        """
+        self._tmp_path = tmp_path
+
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self._tmp.name)
-        self.addCleanup(self._tmp.cleanup)
+        self.root = self._tmp_path
 
     def _repos(self):
         return store.read_config(self.root).get("repos", [])

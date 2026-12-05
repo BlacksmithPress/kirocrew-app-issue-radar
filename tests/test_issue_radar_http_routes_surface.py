@@ -131,6 +131,7 @@ HISTORIC_NAMES = (
     "_schedule_deps_refresh _stop_deps_refreshes _handle_deps _has_write_access _repo_can_write "
     "_AI_BODY_MAX_CHARS _AI_MAX_SUGGESTIONS _ui_language _LANG_HINT_FIELD _hint_language "
     "_resolve_ui_language _language_directive _build_ai_prompt _run_oneshot_model "
+    "ONESHOT_ISSUE_AI ONESHOT_PULL_AI ONESHOT_LABEL_RECO ONESHOT_TAGGING "
     "_compute_issue_ai _load_detail_for_ai _load_labels_for_ai _handle_issue_ai "
     "_PR_AI_BODY_MAX_CHARS _PR_AI_COMMENT_MAX_CHARS _PR_AI_MAX_COMMENTS _PR_AI_MAX_VERDICTS "
     "_pr_ai_comment_rows _pr_ai_fingerprint _pr_lifecycle _build_pr_ai_prompt _compute_pr_ai "
@@ -214,8 +215,9 @@ PATCH_SEAMS = {
 #: redactor are heavy and the gateway boot path must not pay for them.
 #: Imported inside the functions that need them, never at module level. The built-in
 #: named ``kiro_crew.llm_helpers`` and ``kiro_crew.security`` here; this copy reaches
-#: both through ``backend._host`` (whose names resolve per call anyway), and keeps the
-#: function-local import of them (``FUNCTION_LOCAL``).
+#: the redactor through ``backend._host`` (whose names resolve per call anyway) and
+#: keeps the function-local import of it (``FUNCTION_LOCAL``), and runs the model call
+#: through ``ctx.turns`` instead of a model helper.
 LAZY_MODULES = {"kiro_crew.llm_helpers", "kiro_crew.security", "uuid"}
 FUNCTION_LOCAL = LAZY_MODULES | {"_host"}
 
@@ -453,9 +455,6 @@ def test_lazy_imports_stay_function_local():
             )
             assert not (imported & LAZY_MODULES), f"{name}.py hoists {imported & LAZY_MODULES}"
     for fn in (
-        routes._run_oneshot_model,
-        routes._compute_issue_ai,
-        routes._compute_pr_ai,
         routes._compute_label_recommendations,
         routes._compute_tagging_suggestions,
         routes._short_rationale,
@@ -467,6 +466,22 @@ def test_lazy_imports_stay_function_local():
             if isinstance(n, (ast.Import, ast.ImportFrom))
         }
         assert local & FUNCTION_LOCAL, fn.__name__
+
+
+def test_the_one_shot_is_the_gateways_and_no_model_helper_is_imported():
+    """The model call is ``ctx.turns.run_oneshot``: the gateway opens, rejects tools
+    for and tears down the throwaway session, so no route module imports a model
+    helper at all, lazily or not."""
+    assert "_host.turns()" in inspect.getsource(routes._run_oneshot_model)
+    for name, _path, tree in _modules():
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported = {a.name for a in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                imported = {node.module or ""}
+            else:
+                continue
+            assert not any("llm_helpers" in m for m in imported), f"{name}.py imports {imported}"
 
 
 def test_every_route_module_logs_to_the_app_logger():
