@@ -48755,6 +48755,11 @@ function IssueRadarPage() {
 		className: "flex h-full items-center justify-center text-muted text-xs",
 		children: i18nT("apps.issueRadar.issueRadarPage.loading")
 	});
+	if (reposQuery.isError && repos.length === 0) return /* @__PURE__ */ jsx(ErrorNotice_default, {
+		message: reposQuery.error.message,
+		askAgent: true,
+		className: "m-4"
+	});
 	if (repos.length === 0) return /* @__PURE__ */ jsx(WelcomeCarousel, { onConnected });
 	const connected = active && repos.find((r) => sameRepoRef(r, active)) || repos[0];
 	const resolved = {
