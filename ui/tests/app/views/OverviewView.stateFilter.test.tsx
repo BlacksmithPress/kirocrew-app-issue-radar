@@ -15,7 +15,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Issue, IssuesResponse, LabelsResponse } from '../../../src/api'
 import { REFRESH_DEFAULTS } from '../../../src/lib/format'
@@ -99,6 +99,10 @@ beforeEach(() => {
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   api.issues.mockReset().mockResolvedValue({ issues: OPEN } as IssuesResponse)
   api.labels.mockReset().mockResolvedValue({ labels: LABELS } as LabelsResponse)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('OverviewView with the issue list filtered to Closed', () => {
