@@ -114,7 +114,7 @@ copy, and nothing here changes it. This copy can be installed once you run a Kir
 Crew release that no longer ships the built-in, or that moves the built-in onto
 this source; until then the steps below do not apply to you.
 
-You need Kiro Crew 0.13.0 or later, on macOS, Linux or Windows, and the
+You need Kiro Crew 0.15.0 or later, on macOS, Linux or Windows, and the
 command-line tool for the service you connect, signed in on the computer Kiro
 Crew runs on: **GitHub CLI** (`gh auth login`) for GitHub, **GitLab CLI**
 (`glab auth login`) for GitLab, or the **Azure CLI** with its DevOps extension

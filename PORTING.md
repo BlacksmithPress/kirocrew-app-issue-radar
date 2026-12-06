@@ -153,7 +153,7 @@ change here.
 
 ## What carried over unchanged
 
-- `app.json` `name` (`issue-radar`), `version` (`0.1.5`, at or after the `0.1.2` the
+- `app.json` `name` (`issue-radar`), `version` (`0.1.6`, at or after the `0.1.2` the
   wheel built-in carries, so an adoption is never a downgrade), `author`,
   `permissions` (`api` `/api/apps/issue-radar` and `/api/apps/issue-radar/*`,
   `network`, `storage`, `workerAutoApprove`, and `githubCli`, the 37 `gh` commands this app
@@ -217,7 +217,7 @@ change here.
 | `iconUrl` / `heroImage*` as `/app-assets/issue-radar/*.svg`, `screenshots` `/app-assets/…` (`app.json:62-71`) | `iconPath` / `heroImage*` / `screenshots` as repo-relative PNGs under `assets/` | A registry app's art is repo-relative, and the catalog's publish step refuses SVG for a non-builtin source. The PNGs were rendered from the built-in SVGs (kept beside them): the icon at 512×512 on an opaque tile with `--ico-a` / `--ico-b` resolved to fixed colours, the heroes at 1200×675 and the detail heroes at 1200×288. |
 | `ui.pages` `[{"route": "/issue-radar", "label": "Issue Radar", "icon": "Radar"}]`, page compiled into the dashboard | `ui.entry: "dist/index.mjs"` (a committed ESM bundle built from `ui/src/`), `ui.pages` `[{"route": "/apps/issue-radar", "label": "Issue Radar"}]`, no `icon` | An installed app ships its page as a bundle AppHost loads. The legacy route and the `Radar` glyph of an adopted record come from Kiro Crew's adoption pin, never from this manifest. |
 | App Store copy keys in the dashboard catalogs (`website/src/components/appstore/appManifest.ts:238-255`) | `l10n` block in `app.json` for the 11 non-English locales | The listing copy travels with the app. It is the `apps.issueRadar.manifest` subtree of `ui/i18n/<locale>.json`, kept equal by a test. |
-| No `minKiroCrewVersion`, no `license` | `"minKiroCrewVersion": "0.13.0"`, `"license": "Apache-2.0"` | 0.13.0 is the first release line with App Kit level 1 (structural route records, `ctx.require_owner`, `ctx.sdk_level`); a 0.12.x registry skips every record of this app. |
+| No `minKiroCrewVersion`, no `license` | `"minKiroCrewVersion": "0.15.0"`, `"license": "Apache-2.0"` | The backend needs App Kit level 53 (`REQUIRED_SDK_LEVEL`), and 0.15.0 is the first release line whose builds reach it (0.14.2 is at level 20, 0.15.0-rc.4 at 56). Kiro Crew compares only the numeric release, so an older host's App Store refuses the install or update with its "requires a newer Kiro Crew" message and keeps the release it runs, instead of serving a backend that refuses every seam it lacks. 0.1.2 to 0.1.5 declared 0.13.0, the first line with App Kit level 1. |
 
 ## Private Kiro Crew imports and the seam each needs
 
