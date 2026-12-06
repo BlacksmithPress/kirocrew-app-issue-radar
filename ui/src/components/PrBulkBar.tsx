@@ -342,8 +342,12 @@ export default function PrBulkBar() {
     if (result) {
       for (const n of result.applied) togglePullChecked(n)
     }
-    setPending(null)
-    setText('')
+    // A body that reached no row stays in its composer: the rows are still ticked for
+    // a retry and the text is the only copy, as in PrActionsBar's failed submit.
+    if (result?.applied.length || !NEEDS_BODY.has(action)) {
+      setPending(null)
+      setText('')
+    }
     setConfirmText('')
   }
 

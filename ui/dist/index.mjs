@@ -40400,8 +40400,10 @@ function PrBulkBar() {
 			headShas: action === "approve" ? headShas : void 0
 		});
 		if (result) for (const n of result.applied) togglePullChecked(n);
-		setPending(null);
-		setText("");
+		if (result?.applied.length || !NEEDS_BODY.has(action)) {
+			setPending(null);
+			setText("");
+		}
 		setConfirmText("");
 	};
 	const start = (action) => {
