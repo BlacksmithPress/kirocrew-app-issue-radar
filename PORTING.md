@@ -153,7 +153,7 @@ change here.
 
 ## What carried over unchanged
 
-- `app.json` `name` (`issue-radar`), `version` (`0.1.4`, at or after the `0.1.2` the
+- `app.json` `name` (`issue-radar`), `version` (`0.1.5`, at or after the `0.1.2` the
   wheel built-in carries, so an adoption is never a downgrade), `author`,
   `permissions` (`api` `/api/apps/issue-radar` and `/api/apps/issue-radar/*`,
   `network`, `storage`, `workerAutoApprove`, and `githubCli`, the 37 `gh` commands this app
