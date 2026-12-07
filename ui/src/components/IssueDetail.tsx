@@ -705,19 +705,46 @@ export default function IssueDetail({ issue }: { issue: Issue }) {
   // issues-list cache (so the middle column + dashboards stay in step) without
   // forcing a slow full re-fetch; the backend patches its own on-disk caches to
   // match, so the change survives a reload / repo switch.
+  //
+  // A detail read still in flight when a write answers began before it, so its
+  // answer is the issue as it was: drop it before patching, or it paints the old
+  // value back. Keep the await: a cancel puts back the pre-fetch state when it
+  // settles, so a patch written before that would be undone. Then re-read once,
+  // so a first load, a refresh or a post's refetch the cancel dropped still lands.
+  const patchDetail = async (fields: Partial<IssueDetailResponse['detail']>) => {
+    const dropped = queryClient.isFetching({ queryKey: detailKey }) > 0
+    await queryClient.cancelQueries({ queryKey: detailKey })
+    queryClient.setQueryData<IssueDetailResponse>(detailKey, (old) =>
+      old ? { ...old, detail: { ...old.detail, ...fields } } : old)
+    if (dropped) void queryClient.refetchQueries({ queryKey: detailKey })
+  }
+  // The same race on the list rows these writes patch: a list poll in flight
+  // read the rows before the write. Drop it the same way, patch the row, then
+  // re-read each dropped list when `reread` is set.
+  const patchListRows = async (
+    filters: readonly ('open' | 'closed')[], fields: Partial<Issue>, reread: boolean,
+  ) => {
+    const listsKey = ['issue-radar', 'issues', scopeKey]
+    const dropped = queryClient.getQueryCache().findAll({ queryKey: listsKey, fetchStatus: 'fetching' })
+    await queryClient.cancelQueries({ queryKey: listsKey })
+    for (const sf of filters) {
+      queryClient.setQueryData<IssuesResponse>(
+        ['issue-radar', 'issues', scopeKey, sf],
+        (old) => old
+          ? { ...old, issues: old.issues.map((i) => i.number === issue.number ? { ...i, ...fields } : i) }
+          : old,
+      )
+    }
+    if (reread) {
+      for (const q of dropped) void queryClient.refetchQueries({ queryKey: q.queryKey, exact: true })
+    }
+  }
   const labelMutation = useMutation({
     mutationFn: (vars: { add: string[]; remove: string[] }) =>
       issueRadarApi.applyLabels(active, issue.number, vars.add, vars.remove),
-    onSuccess: (res) => {
-      queryClient.setQueryData<IssueDetailResponse>(detailKey, (old) =>
-        old ? { ...old, detail: { ...old.detail, labels: res.labels } } : old)
-      const names = res.labels.map((l) => l.name)
-      queryClient.setQueryData<IssuesResponse>(
-        ['issue-radar', 'issues', scopeKey, stateFilter],
-        (old) => old
-          ? { ...old, issues: old.issues.map((i) => i.number === issue.number ? { ...i, labels: names } : i) }
-          : old,
-      )
+    onSuccess: async (res) => {
+      await patchDetail({ labels: res.labels })
+      await patchListRows([stateFilter], { labels: res.labels.map((l) => l.name) }, true)
     },
   })
   const toggleLabel = (name: string) => {
@@ -733,24 +760,17 @@ export default function IssueDetail({ issue }: { issue: Issue }) {
   const stateMutation = useMutation({
     mutationFn: (vars: { state: 'open' | 'closed'; reason?: 'completed' | 'not_planned' }) =>
       issueRadarApi.setIssueState(active, issue.number, vars.state, vars.reason),
-    onSuccess: (res) => {
-      queryClient.setQueryData<IssueDetailResponse>(detailKey, (old) =>
-        old ? { ...old, detail: { ...old.detail, state: res.state, state_reason: res.state_reason } } : old)
+    onSuccess: async (res) => {
+      await patchDetail({ state: res.state, state_reason: res.state_reason })
       // Patch the row's state in the open/closed list caches rather than
       // invalidating: an invalidate would drop the just-closed issue from the
       // open list, blanking this detail pane (Workspace renders detail only
       // while activeIssue resolves from the list). Keeping the row visible
       // (with its new state) until the next manual refresh matches GitHub's own
       // behaviour; the backend has already dropped it from the list it left, so
-      // a refresh reconciles cleanly.
-      for (const sf of ['open', 'closed'] as const) {
-        queryClient.setQueryData<IssuesResponse>(
-          ['issue-radar', 'issues', scopeKey, sf],
-          (old) => old
-            ? { ...old, issues: old.issues.map((i) => i.number === issue.number ? { ...i, state: res.state } : i) }
-            : old,
-        )
-      }
+      // a refresh reconciles cleanly. For the same reason a dropped list poll is
+      // NOT re-read here: the re-read would drop the row from the list it left.
+      await patchListRows(['open', 'closed'], { state: res.state }, false)
     },
   })
 
@@ -765,17 +785,9 @@ export default function IssueDetail({ issue }: { issue: Issue }) {
     // overwrite of someone else's addition.
     mutationFn: (next: string[]) =>
       issueRadarApi.setIssueAssignees(active, issue.number, next, assignees),
-    onSuccess: (res) => {
-      queryClient.setQueryData<IssueDetailResponse>(detailKey, (old) =>
-        old ? { ...old, detail: { ...old.detail, assignees: res.assignees } } : old)
-      for (const sf of ['open', 'closed'] as const) {
-        queryClient.setQueryData<IssuesResponse>(
-          ['issue-radar', 'issues', scopeKey, sf],
-          (old) => old
-            ? { ...old, issues: old.issues.map((i) => i.number === issue.number ? { ...i, assignees: res.assignees } : i) }
-            : old,
-        )
-      }
+    onSuccess: async (res) => {
+      await patchDetail({ assignees: res.assignees })
+      await patchListRows(['open', 'closed'], { assignees: res.assignees }, true)
     },
     onError: (err) => {
       // A stale precondition is recoverable and NOT the user's mistake: adopt the
