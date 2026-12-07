@@ -336,6 +336,10 @@ async def _handle_pulls(request: web.Request) -> web.Response:
             }
         )
 
+    # Read BEFORE the fetch: a close, reopen or merge made in the app while it reads
+    # is newer than this stamp, so the store drops that PR's pre-change row instead
+    # of writing it back (see store.store_fetched_pulls).
+    since = await routes._st(key, store.pulls_fetch_stamp, owner, repo, state=state)
     fetch = client.list_open_pulls if state == "open" else client.list_closed_pulls
     try:
         pulls = await asyncio.to_thread(partial(fetch, owner, repo, **pkw))
@@ -347,17 +351,19 @@ async def _handle_pulls(request: web.Request) -> web.Response:
     # un-enriched rather than failing the list.
     pulls = await asyncio.to_thread(partial(client.enrich_pulls, owner, repo, pulls, state, **pkw))
 
-    # Only PERSIST fully-enriched rows. The list cache has no TTL, so caching a
-    # row whose enrichment failed would keep serving "diff/check state unknown"
-    # (rendered as absent) until the user manually refreshes. Skipping the write is
-    # not enough on a forced refresh — the PREVIOUS cache would still be there and
-    # the next plain request would serve those older rows — so the stale entry is
-    # dropped too. The response itself still goes out: the list is useful without
-    # the card decoration.
-    if client.enrichment_complete(pulls):
-        await routes._st(key, store.write_pulls_cache, owner, repo, pulls, state=state, probe=probe)
-    else:
-        await routes._st(key, store.drop_pulls_cache, owner, repo, state)
+    # Only fully-enriched rows are persisted; an incomplete set drops the stale
+    # entry instead (see store.store_fetched_pulls).
+    pulls = await routes._st(
+        key,
+        store.store_fetched_pulls,
+        owner,
+        repo,
+        pulls,
+        since=since,
+        complete=client.enrichment_complete(pulls),
+        state=state,
+        probe=probe,
+    )
     return web.json_response(
         {
             **routes._identity(key),

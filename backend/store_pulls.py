@@ -1,7 +1,9 @@
 """The pull-request caches of a connected repo.
 
-The per-state PR list with its lock, snapshot and write-through patches, and
-single-PR detail. Callers reach every name here through :mod:`backend.store`.
+The per-state PR list with its lock, snapshot and write-through patches, the
+per-list departure record a full fetch checks before it writes
+(:func:`store_fetched_pulls`), and single-PR detail. Callers reach every name here
+through :mod:`backend.store`.
 """
 
 from __future__ import annotations
@@ -9,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import json
 import time
+import uuid
 from pathlib import Path
 
 from ._host import platform_compat
@@ -80,19 +83,182 @@ def write_pulls_cache(
     state: str = "open",
     probe: dict | None = None,
 ) -> None:
+    """Write ``pulls`` as the whole list, as given.
+
+    Not for a fetch's rows: those were read before any in-app close made since,
+    and only :func:`store_fetched_pulls` drops the PRs that left the list meanwhile.
+    """
     with _pulls_cache_lock(owner, repo, root, state):
-        payload: dict = {
-            "schema": PULLS_CACHE_SCHEMA,
-            "owner": owner,
-            "repo": repo,
-            "state": state,
-            "pulls": pulls,
-            # Inside the payload on purpose — see write_issues_cache.
-            "fetched_at": time.time(),
+        _write_pulls_cache_unlocked(owner, repo, pulls, root=root, state=state, probe=probe)
+
+
+def _write_pulls_cache_unlocked(
+    owner: str,
+    repo: str,
+    pulls: list[dict],
+    *,
+    root: Path | None,
+    state: str,
+    probe: dict | None,
+) -> None:
+    payload: dict = {
+        "schema": PULLS_CACHE_SCHEMA,
+        "owner": owner,
+        "repo": repo,
+        "state": state,
+        "pulls": pulls,
+        # Inside the payload on purpose — see write_issues_cache.
+        "fetched_at": time.time(),
+    }
+    if probe is not None:
+        payload["probe"] = probe
+    atomic_write(pulls_cache_path(owner, repo, root, state), json.dumps(payload, indent=2))
+
+
+# How long a recorded departure is kept. It only has to outlive the slowest full
+# fetch that could have started before it (the paginated list plus enrichment,
+# under 30 minutes at every provider's own timeouts).
+# shortcut: a fixed window, not a count of in-flight fetches; raise it if a provider
+# fetch can ever run longer.
+_DEPARTURE_KEEP_SEC = 3600.0
+
+
+def _departures_path(owner: str, repo: str, root: Path | None, state: str) -> Path:
+    return pulls_cache_path(owner, repo, root, state).with_suffix(".departed.json")
+
+
+_UNREADABLE = ""  # the epoch of a record that exists but could not be parsed
+
+
+def _read_departures(path: Path) -> tuple[str | None, int, dict]:
+    """``(epoch, seq, {number: {"seq", "at"}})`` from the departure record.
+
+    ``epoch`` names one life of the record: it is minted when a departure finds no
+    usable record, so a record that was lost or damaged and then started again has a
+    new one. ``None`` means no record; :data:`_UNREADABLE` means one exists but did
+    not parse (its departures are unknown).
+    """
+    try:
+        data = json.loads(read_bytes_with_retry(path).decode("utf-8"))
+    except FileNotFoundError:
+        return None, 0, {}
+    except (OSError, ValueError):
+        return _UNREADABLE, 0, {}
+    epoch, seq, departed = (
+        (data.get("epoch"), data.get("seq"), data.get("departed"))
+        if isinstance(data, dict)
+        else (None, None, None)
+    )
+    if not (
+        isinstance(epoch, str) and epoch and isinstance(seq, int) and isinstance(departed, dict)
+    ):
+        return _UNREADABLE, 0, {}
+    return epoch, seq, departed
+
+
+def _mark_departure(
+    owner: str, repo: str, number: int, *, root: Path | None, state: str, departed: bool
+) -> None:
+    """Record (or forget) that PR ``number`` left the ``state`` list in-app.
+
+    The caller holds that list's lock. A departure's number is above both the
+    stored one and the clock, so two departures in one clock tick still differ and
+    each is newer than any stamp taken before it. With no usable record a new
+    epoch starts, which tells a fetch already reading that earlier departures may
+    be gone (see :func:`store_fetched_pulls`).
+    """
+    path = _departures_path(owner, repo, root, state)
+    epoch, seq, entries = _read_departures(path)
+    if not epoch:
+        if not departed:
+            return  # nothing known to forget, and nothing to start a record for
+        epoch = uuid.uuid4().hex
+    now = time.time()
+    kept = {
+        key: entry
+        for key, entry in entries.items()
+        if isinstance(entry, dict)
+        and isinstance(entry.get("at"), (int, float))
+        and now - entry["at"] < _DEPARTURE_KEEP_SEC
+    }
+    if departed:
+        seq = max(seq + 1, time.time_ns())
+        kept[str(number)] = {"seq": seq, "at": now}
+    else:
+        kept.pop(str(number), None)
+    if departed or kept != entries:
+        atomic_write(path, json.dumps({"epoch": epoch, "seq": seq, "departed": kept}))
+
+
+def pulls_fetch_stamp(
+    owner: str, repo: str, root: Path | None = None, state: str = "open"
+) -> tuple[str | None, int]:
+    """The record's ``(epoch, seq)``, read by a full fetch BEFORE it starts.
+
+    :func:`store_fetched_pulls` drops every row that departed after this stamp.
+    A plain read: the record is replaced by ``atomic_write``, so no lock is needed.
+    """
+    epoch, seq, _ = _read_departures(_departures_path(owner, repo, root, state))
+    return epoch, seq
+
+
+def store_fetched_pulls(
+    owner: str,
+    repo: str,
+    pulls: list[dict],
+    *,
+    since: tuple[str | None, int],
+    complete: bool,
+    root: Path | None = None,
+    state: str = "open",
+    probe: dict | None = None,
+) -> list[dict]:
+    """Store a full fetch's rows, minus PRs that left this list while it read.
+
+    The fetch runs with no lock held, so a close, reopen or merge made in the app
+    meanwhile is never kept waiting on the network. Its rows were read before that
+    action, though, and writing them as-is would put the closed PR back in the open
+    list. Each such action records a departure (``apply_pr_state_change_to_caches``);
+    here, under the list's lock, every row whose departure is newer than ``since``
+    (from :func:`pulls_fetch_stamp`, read before the fetch) is dropped from both the
+    cache and the returned rows, so the action wins over the older read.
+
+    When the record cannot vouch for the whole read (it is unreadable now or was at
+    the stamp, or its epoch changed, so departures may have been lost), every PR it
+    still lists is hidden and the rows are not cached: the stale entry is dropped
+    and the next read refetches.
+
+    Only fully-enriched rows (``complete``) are PERSISTED: the list cache has no
+    TTL, so caching a row whose enrichment failed would keep serving "diff/check
+    state unknown" until a manual refresh. Skipping the write is not enough on a
+    forced refresh, because the previous cache would answer the next plain request
+    with older rows, so the stale entry is dropped instead. The rows are returned
+    either way: the list is useful without the card decoration.
+    """
+    since_epoch, since_seq = since
+    with _pulls_cache_lock(owner, repo, root, state):
+        epoch, _, entries = _read_departures(_departures_path(owner, repo, root, state))
+        if since_epoch is None:
+            # No record when the fetch started: every recorded departure is newer.
+            trusted, floor = epoch != _UNREADABLE, None
+        else:
+            trusted, floor = bool(since_epoch) and epoch == since_epoch, since_seq
+        gone = {
+            key
+            for key, entry in entries.items()
+            if isinstance(entry, dict)
+            and isinstance(entry.get("seq"), int)
+            and (floor is None or not trusted or entry["seq"] > floor)
         }
-        if probe is not None:
-            payload["probe"] = probe
-        atomic_write(pulls_cache_path(owner, repo, root, state), json.dumps(payload, indent=2))
+        kept = [
+            row for row in pulls if not (isinstance(row, dict) and str(row.get("number")) in gone)
+        ]
+        if complete and trusted:
+            _write_pulls_cache_unlocked(owner, repo, kept, root=root, state=state, probe=probe)
+        else:
+            with contextlib.suppress(OSError):
+                pulls_cache_path(owner, repo, root, state).unlink(missing_ok=True)
+    return kept
 
 
 def read_pulls_snapshot(
@@ -197,8 +363,12 @@ def apply_pr_state_change_to_caches(
     # the CLOSED list. Only the list it departed is touched.
     leaving = "open" if state == "closed" else "closed"
     path = pulls_cache_path(owner, repo, root, leaving)
-    if path.is_file():
-        with _pulls_cache_lock(owner, repo, root, leaving):
+    with _pulls_cache_lock(owner, repo, root, leaving):
+        # Recorded even with no cache file: a full fetch of this list may be reading
+        # right now (a cold open's first fetch included), and its rows predate this
+        # change (see store_fetched_pulls).
+        _mark_departure(owner, repo, target, root=root, state=leaving, departed=True)
+        if path.is_file():
             try:
                 data = json.loads(read_bytes_with_retry(path).decode("utf-8"))
             except (json.JSONDecodeError, UnicodeDecodeError, FileNotFoundError):
@@ -213,6 +383,14 @@ def apply_pr_state_change_to_caches(
                 if len(kept) != len(rows):
                     data["pulls"] = kept
                     atomic_write(path, json.dumps(data, indent=2))
+    # Back in the other list now: an earlier departure from it (a close before this
+    # reopen) must not hide the PR from a fetch that read it there.
+    arriving = "closed" if leaving == "open" else "open"
+    # Checked first so a list with no record gets no lock or folder made for it;
+    # the record is re-read under the lock.
+    if _departures_path(owner, repo, root, arriving).is_file():
+        with _pulls_cache_lock(owner, repo, root, arriving):
+            _mark_departure(owner, repo, target, root=root, state=arriving, departed=False)
     # The detail cache now describes the pre-change PR (state, mergeability, and
     # the auto-merge arming a close silently clears), so it must not be served.
     with contextlib.suppress(OSError):
@@ -231,27 +409,6 @@ def drop_pr_detail_cache(owner: str, repo: str, number: int, *, root: Path | Non
     """
     with contextlib.suppress(OSError):
         pr_detail_cache_path(owner, repo, int(number), root).unlink(missing_ok=True)
-
-
-def drop_pulls_cache(
-    owner: str, repo: str, state: str = "open", *, root: Path | None = None
-) -> None:
-    """Delete a PR list cache file.
-
-    Used when a fresh fetch could not be fully enriched: skipping the WRITE alone
-    would leave the previous (non-expiring) cache in place, so the very next plain
-    request would serve those older rows instead of retrying the enrichment.
-    Removing it makes the next read a real fetch.
-
-    Holds the same lock as every other mutation of this file. Without it a
-    concurrent write-through could read the old list, have this call unlink it, and
-    then atomically write its stale copy back — leaving the cache we meant to
-    invalidate in place.
-    """
-    path = pulls_cache_path(owner, repo, root, state)
-    with _pulls_cache_lock(owner, repo, root, state):
-        with contextlib.suppress(OSError):
-            path.unlink(missing_ok=True)
 
 
 def pr_detail_cache_path(owner: str, repo: str, number: int, root: Path | None = None) -> Path:

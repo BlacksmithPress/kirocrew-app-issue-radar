@@ -206,28 +206,26 @@ class TestPullsListCachePolicy(unittest.IsolatedAsyncioTestCase):
             mock.patch.object(gh, "list_open_pulls", return_value=rows),
             mock.patch.object(gh, "enrich_pulls", return_value=rows),
             mock.patch.object(gh, "enrichment_complete", return_value=True),
-            mock.patch.object(store, "write_pulls_cache") as write,
-            mock.patch.object(store, "drop_pulls_cache") as drop,
         ):
             response = await routes._handle_pulls(self._req())
-        write.assert_called_once()
-        drop.assert_not_called()
+        root = routes._scope(_key())
+        self.assertEqual(store.read_pulls_cache("o", "r", root=root, state="open"), rows)
         self.assertFalse(_body(response)["from_cache"])
 
     async def test_incomplete_enrichment_drops_the_stale_entry_instead_of_caching(self):
         rows = [{"number": 1}]
+        # The previous cache a forced refresh must not leave behind.
+        root = routes._scope(_key())
+        store.write_pulls_cache("o", "r", [{"number": 9}], root=root, state="open")
         with (
             _connected(),
             mock.patch.object(store, "read_pulls_snapshot", return_value=None),
             mock.patch.object(gh, "list_open_pulls", return_value=rows),
             mock.patch.object(gh, "enrich_pulls", return_value=rows),
             mock.patch.object(gh, "enrichment_complete", return_value=False),
-            mock.patch.object(store, "write_pulls_cache") as write,
-            mock.patch.object(store, "drop_pulls_cache") as drop,
         ):
             response = await routes._handle_pulls(self._req({"refresh": "1"}))
-        write.assert_not_called()
-        drop.assert_called_once()
+        self.assertIsNone(store.read_pulls_cache("o", "r", root=root, state="open"))
         # The list itself is still useful without the card decoration.
         self.assertEqual(response.status, 200)
 
@@ -242,12 +240,13 @@ class TestPullsListCachePolicy(unittest.IsolatedAsyncioTestCase):
             mock.patch.object(gh, "list_open_pulls", return_value=rows),
             mock.patch.object(gh, "enrich_pulls", return_value=rows),
             mock.patch.object(gh, "enrichment_complete", return_value=True),
-            mock.patch.object(store, "write_pulls_cache") as write,
         ):
             response = await routes._handle_pulls(self._req({"poll": "1"}))
         self.assertFalse(_body(response)["from_cache"])
         # The poll fingerprint rides along so rows and probe land in one write.
-        self.assertEqual(write.call_args.kwargs["probe"], {"n": 1})
+        snapshot = store.read_pulls_snapshot("o", "r", root=routes._scope(_key()), state="open")
+        self.assertEqual(snapshot["rows"], rows)
+        self.assertEqual(snapshot["probe"], {"n": 1})
 
     async def test_a_poll_the_probe_clears_keeps_serving_the_cache(self):
         with (

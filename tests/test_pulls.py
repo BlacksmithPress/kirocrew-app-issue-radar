@@ -18,7 +18,7 @@ from unittest import mock
 import pytest
 
 from backend import github_client as gh
-from backend import routes, store
+from backend import routes, store, store_pulls
 
 
 class TestPrTimelineEvents(unittest.TestCase):
@@ -1144,15 +1144,92 @@ class TestChecksWriteThrough(unittest.TestCase):
         self.assertIsNone(store.read_pr_detail_cache("o", "r", 7, self.tmp))
         self.assertIsNone(store.read_pr_ai_cache("o", "r", 7, self.tmp, fingerprint="fp"))
 
-    def test_drop_pulls_cache_removes_the_stale_entry(self):
+    def test_incomplete_fetch_removes_the_stale_entry(self):
         # Skipping the WRITE is not enough when enrichment fails on a forced
         # refresh: the previous non-expiring cache would still answer the next
         # plain request with older rows instead of retrying.
         store.write_pulls_cache("o", "r", [{"number": 7}], root=self.tmp, state="open")
-        store.drop_pulls_cache("o", "r", "open", root=self.tmp)
+        rows = store.store_fetched_pulls(
+            "o", "r", [{"number": 8}], since=(None, 0), complete=False, root=self.tmp, state="open"
+        )
+        self.assertEqual(rows, [{"number": 8}])
         self.assertIsNone(store.read_pulls_cache("o", "r", self.tmp, "open"))
         # Idempotent — dropping a cache that is already gone is not an error.
-        store.drop_pulls_cache("o", "r", "open", root=self.tmp)
+        store.store_fetched_pulls("o", "r", [], since=(None, 0), complete=False, root=self.tmp)
+
+    def test_a_close_before_the_fetch_started_does_not_hide_a_later_read(self):
+        # Only a change made AFTER the fetch's stamp beats the fetched row. A PR
+        # closed earlier and reopened on GitHub since then is open, and a fetch
+        # that started after the close must keep its row.
+        store.apply_pr_state_change_to_caches("o", "r", 7, "closed", root=self.tmp)
+        since = store.pulls_fetch_stamp("o", "r", self.tmp, "open")
+        rows = [{"number": 7}, {"number": 8}]
+        kept = store.store_fetched_pulls(
+            "o", "r", rows, since=since, complete=True, root=self.tmp, state="open"
+        )
+        self.assertEqual(kept, rows)
+        self.assertEqual(store.read_pulls_cache("o", "r", self.tmp, "open"), rows)
+
+    def test_a_reopen_clears_an_earlier_close_from_the_open_list(self):
+        # A close then a reopen, both while one fetch of the open list read #7 as
+        # open: the PR is open again, so its row must not be dropped.
+        since = store.pulls_fetch_stamp("o", "r", self.tmp, "open")
+        store.apply_pr_state_change_to_caches("o", "r", 7, "closed", root=self.tmp)
+        store.apply_pr_state_change_to_caches("o", "r", 7, "open", root=self.tmp)
+        rows = [{"number": 7}]
+        kept = store.store_fetched_pulls(
+            "o", "r", rows, since=since, complete=True, root=self.tmp, state="open"
+        )
+        self.assertEqual(kept, rows)
+
+    def test_departures_older_than_the_keep_window_are_pruned(self):
+        store.apply_pr_state_change_to_caches("o", "r", 7, "closed", root=self.tmp)
+        later = time.time() + store_pulls._DEPARTURE_KEEP_SEC + 1
+        clock = mock.Mock(time=mock.Mock(return_value=later), time_ns=time.time_ns)
+        with mock.patch.object(store_pulls, "time", clock):
+            store.apply_pr_state_change_to_caches("o", "r", 8, "closed", root=self.tmp)
+        # A fetch that predates both: only the departure still inside the window hides
+        # its row.
+        rows = [{"number": 7}, {"number": 8}]
+        kept = store.store_fetched_pulls(
+            "o", "r", rows, since=(None, 0), complete=True, root=self.tmp
+        )
+        self.assertEqual(kept, [{"number": 7}])
+
+    def test_two_departures_in_one_clock_tick_still_beat_a_stamp_between_them(self):
+        # A coarse clock (about 15.6 ms per tick on Windows) returns one value for
+        # both closes; the second must still be newer than a stamp taken after the
+        # first.
+        tick = time.time_ns()
+        clock = mock.Mock(time=time.time, time_ns=mock.Mock(return_value=tick))
+        with mock.patch.object(store_pulls, "time", clock):
+            store.apply_pr_state_change_to_caches("o", "r", 6, "closed", root=self.tmp)
+            since = store.pulls_fetch_stamp("o", "r", self.tmp, "open")
+            store.apply_pr_state_change_to_caches("o", "r", 7, "closed", root=self.tmp)
+        rows = [{"number": 6}, {"number": 7}, {"number": 8}]
+        kept = store.store_fetched_pulls("o", "r", rows, since=since, complete=True, root=self.tmp)
+        self.assertEqual(kept, [{"number": 6}, {"number": 8}])
+
+    def test_a_damaged_record_is_not_trusted_for_a_fetch_already_reading(self):
+        # The fetch stamps, #6 closes, the record is damaged, #7 closes and starts a
+        # new record that no longer lists #6. Neither may be cached as open.
+        store.apply_pr_state_change_to_caches("o", "r", 5, "closed", root=self.tmp)
+        since = store.pulls_fetch_stamp("o", "r", self.tmp, "open")
+        store.apply_pr_state_change_to_caches("o", "r", 6, "closed", root=self.tmp)
+        store_pulls._departures_path("o", "r", self.tmp, "open").write_text("{", "utf-8")
+        store.apply_pr_state_change_to_caches("o", "r", 7, "closed", root=self.tmp)
+        rows = [{"number": 6}, {"number": 7}, {"number": 8}]
+        kept = store.store_fetched_pulls("o", "r", rows, since=since, complete=True, root=self.tmp)
+        self.assertNotIn({"number": 7}, kept)
+        self.assertIsNone(store.read_pulls_cache("o", "r", self.tmp, "open"))
+
+    def test_a_record_unreadable_at_write_time_drops_the_cache(self):
+        since = store.pulls_fetch_stamp("o", "r", self.tmp, "open")
+        store.write_pulls_cache("o", "r", [{"number": 8}], root=self.tmp, state="open")
+        store_pulls._departures_path("o", "r", self.tmp, "open").write_text("{", "utf-8")
+        rows = [{"number": 7}, {"number": 8}]
+        store.store_fetched_pulls("o", "r", rows, since=since, complete=True, root=self.tmp)
+        self.assertIsNone(store.read_pulls_cache("o", "r", self.tmp, "open"))
 
     def test_patch_is_a_noop_without_a_matching_row(self):
         store.write_pulls_cache("o", "r", [{"number": 8}], root=self.tmp, state="open")
