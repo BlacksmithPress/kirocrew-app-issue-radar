@@ -46623,6 +46623,7 @@ function RepoSettings({ repoRef }) {
 		onSuccess: () => {
 			qc.invalidateQueries({ queryKey: ["issue-radar", "repos"] });
 			qc.invalidateQueries({ queryKey: ["issue-radar", "recent-repos"] });
+			qc.removeQueries({ predicate: (q) => q.queryKey.includes(scopeKey) });
 			openSettings({
 				kind: "general",
 				anchor: "repos"

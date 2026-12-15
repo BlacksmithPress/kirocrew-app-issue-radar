@@ -330,6 +330,9 @@ export default function RepoSettings({ repoRef }: { repoRef: RepoRef }) {
       // without this the just-disconnected repo stays greyed out as "Connected"
       // and un-tickable until that cache expires.
       qc.invalidateQueries({ queryKey: ['issue-radar', 'recent-repos'] })
+      // The server deleted this repo's settings and local cache with it, so a
+      // repo connected again must not be shown the reads cached for this one.
+      qc.removeQueries({ predicate: (q) => q.queryKey.includes(scopeKey) })
       openSettings({ kind: 'general', anchor: 'repos' })
     },
   })
