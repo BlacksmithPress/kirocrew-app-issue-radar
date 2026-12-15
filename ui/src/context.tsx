@@ -731,11 +731,12 @@ export function IssueRadarProvider({
 
   const issuesKey = ['issue-radar', 'issues', scopeKey, stateFilter] as const
   const issuesHash = hashKey(issuesKey)
-  // Successful fetches per issue list; manual cache writes such as row edits do not count.
+  // Successful fetches per issue or PR list; manual cache writes such as row edits do not count.
   const fetchCounts = useRef(new Map<string, number>())
   useEffect(() => queryClient.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.action.type !== 'success' || event.action.manual) return
-    if (event.query.queryKey[0] !== 'issue-radar' || event.query.queryKey[1] !== 'issues') return
+    if (event.query.queryKey[0] !== 'issue-radar') return
+    if (event.query.queryKey[1] !== 'issues' && event.query.queryKey[1] !== 'pulls') return
     const counts = fetchCounts.current
     counts.set(event.query.queryHash, (counts.get(event.query.queryHash) ?? 0) + 1)
   }), [queryClient])
@@ -855,6 +856,7 @@ export function IssueRadarProvider({
   const prPersonFilterRequested = prAuthoredByMe || prAssignedToMe || prReviewRequestedByMe
   const prPersonFilterActive = !!me && prPersonFilterRequested
   const pullsKey = ['issue-radar', 'pulls', scopeKey, prFetchState] as const
+  const pullsHash = hashKey(pullsKey)
   const pullsQuery = useQuery({
     queryKey: pullsKey,
     queryFn: () => issueRadarApi.pulls(active, { state: prFetchState, poll: isRefetch(pullsKey) }),
@@ -882,6 +884,8 @@ export function IssueRadarProvider({
   // refreshed, so drop it when the shown list changes.
   const resetPullsRefresh = refreshPullsMutation.reset
   useEffect(() => { resetPullsRefresh() }, [scopeKey, prFetchState, resetPullsRefresh])
+  // The shown PR list's fetch count when its last refresh failed, as for issues below.
+  const [failedPullsRefreshFetches, setFailedPullsRefreshFetches] = useState(0)
   // Progressive first paint for PRs — the same shape as `firstPageQuery` for
   // issues, and the larger win: a cold `pullsQuery` blocks on BOTH the full
   // pagination AND the GraphQL enrichment before it resolves, so the PR pane is
@@ -1380,8 +1384,10 @@ export function IssueRadarProvider({
     // person filter is on (the search route is uncached server-side, so a plain
     // refetch already hits GitHub), else the cache-busting list refresh.
     if (prPersonFilterActive) pullsSearchQuery.refetch()
-    else refreshPullsMutation.mutate()
-  }, [prPersonFilterActive, pullsSearchQuery, refreshPullsMutation])
+    else refreshPullsMutation.mutate(undefined, {
+      onError: () => setFailedPullsRefreshFetches(fetchCounts.current.get(pullsHash) ?? 0),
+    })
+  }, [prPersonFilterActive, pullsSearchQuery, refreshPullsMutation, pullsHash])
 
   // One pane at a time while narrow. Reuses the shell-agnostic primitive so
   // this app drills down the same way the Capabilities tabs do.
@@ -1435,10 +1441,12 @@ export function IssueRadarProvider({
     pullsPartial,
     // A manual refresh goes through refreshPullsMutation, so its failure has to be
     // reported here too — otherwise the spinner just stops and the stale rows stay
-    // on screen as if the refresh had worked.
+    // on screen as if the refresh had worked. Reported until the list loads again.
     pullsError: ((prPersonFilterActive
       ? pullsSearchQuery.error
-      : (pullsQuery.error ?? refreshPullsMutation.error)) as Error) ?? null,
+      : (pullsQuery.error
+        ?? ((fetchCounts.current.get(pullsHash) ?? 0) === failedPullsRefreshFetches
+          ? refreshPullsMutation.error : null))) as Error) ?? null,
     refreshPulls,
     pullsRefreshing: prPersonFilterActive ? pullsSearchQuery.isFetching : refreshPullsMutation.isPending,
     pullsUpdatedAt: prPersonFilterActive ? pullsSearchQuery.dataUpdatedAt : pullsQuery.dataUpdatedAt,
@@ -1498,7 +1506,7 @@ export function IssueRadarProvider({
     selectedIssue, setSelectedIssue, pulls,
     prPersonFilterRequested, prSurfaceActive, meQuery.isLoading, pullsSearchQuery.isLoading,
     pullsQuery.isLoading, prPersonFilterActive, pullsSearchQuery.error, pullsQuery.error,
-    refreshPullsMutation.error, refreshPulls, pullsSearchQuery.isFetching, refreshPullsMutation.isPending,
+    refreshPullsMutation.error, failedPullsRefreshFetches, pullsHash, refreshPulls, pullsSearchQuery.isFetching, refreshPullsMutation.isPending,
     pullsSearchQuery.dataUpdatedAt, pullsQuery.dataUpdatedAt, pullsSearchQuery.data, pullsQuery.data,
     // `pullsFirstPageQuery.data` is deliberately absent: the context value does
     // not read it. `pullsPartial` and `pulls` are both recomputed from it in

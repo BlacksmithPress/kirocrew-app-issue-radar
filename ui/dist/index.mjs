@@ -3693,7 +3693,8 @@ function IssueRadarProvider({ repos, active, onSwitch, onAddRepo, children }) {
 	const fetchCounts = useRef(/* @__PURE__ */ new Map());
 	useEffect(() => queryClient.getQueryCache().subscribe((event) => {
 		if (event.type !== "updated" || event.action.type !== "success" || event.action.manual) return;
-		if (event.query.queryKey[0] !== "issue-radar" || event.query.queryKey[1] !== "issues") return;
+		if (event.query.queryKey[0] !== "issue-radar") return;
+		if (event.query.queryKey[1] !== "issues" && event.query.queryKey[1] !== "pulls") return;
 		const counts = fetchCounts.current;
 		counts.set(event.query.queryHash, (counts.get(event.query.queryHash) ?? 0) + 1);
 	}), [queryClient]);
@@ -3778,6 +3779,7 @@ function IssueRadarProvider({ repos, active, onSwitch, onAddRepo, children }) {
 		scopeKey,
 		prFetchState
 	];
+	const pullsHash = hashKey(pullsKey);
 	const pullsQuery = useQuery({
 		queryKey: pullsKey,
 		queryFn: () => issueRadarApi.pulls(active, {
@@ -3812,6 +3814,7 @@ function IssueRadarProvider({ repos, active, onSwitch, onAddRepo, children }) {
 		prFetchState,
 		resetPullsRefresh
 	]);
+	const [failedPullsRefreshFetches, setFailedPullsRefreshFetches] = useState(0);
 	const pullsFirstPageQuery = useQuery({
 		queryKey: [
 			"issue-radar",
@@ -4212,11 +4215,12 @@ function IssueRadarProvider({ repos, active, onSwitch, onAddRepo, children }) {
 	const refresh = useCallback(() => refreshMutation.mutate(void 0, { onError: () => setFailedRefreshFetches(fetchCounts.current.get(issuesHash) ?? 0) }), [refreshMutation, issuesHash]);
 	const refreshPulls = useCallback(() => {
 		if (prPersonFilterActive) pullsSearchQuery.refetch();
-		else refreshPullsMutation.mutate();
+		else refreshPullsMutation.mutate(void 0, { onError: () => setFailedPullsRefreshFetches(fetchCounts.current.get(pullsHash) ?? 0) });
 	}, [
 		prPersonFilterActive,
 		pullsSearchQuery,
-		refreshPullsMutation
+		refreshPullsMutation,
+		pullsHash
 	]);
 	const listDetail = useListDetailView();
 	const value = useMemo(() => ({
@@ -4276,7 +4280,7 @@ function IssueRadarProvider({ repos, active, onSwitch, onAddRepo, children }) {
 		pulls,
 		pullsLoading: prPersonFilterRequested ? prSurfaceActive && (meQuery.isLoading || pullsSearchQuery.isLoading) : pullsQuery.isLoading && pulls.length === 0,
 		pullsPartial,
-		pullsError: (prPersonFilterActive ? pullsSearchQuery.error : pullsQuery.error ?? refreshPullsMutation.error) ?? null,
+		pullsError: (prPersonFilterActive ? pullsSearchQuery.error : pullsQuery.error ?? ((fetchCounts.current.get(pullsHash) ?? 0) === failedPullsRefreshFetches ? refreshPullsMutation.error : null)) ?? null,
 		refreshPulls,
 		pullsRefreshing: prPersonFilterActive ? pullsSearchQuery.isFetching : refreshPullsMutation.isPending,
 		pullsUpdatedAt: prPersonFilterActive ? pullsSearchQuery.dataUpdatedAt : pullsQuery.dataUpdatedAt,
@@ -4416,6 +4420,8 @@ function IssueRadarProvider({ repos, active, onSwitch, onAddRepo, children }) {
 		pullsSearchQuery.error,
 		pullsQuery.error,
 		refreshPullsMutation.error,
+		failedPullsRefreshFetches,
+		pullsHash,
 		refreshPulls,
 		pullsSearchQuery.isFetching,
 		refreshPullsMutation.isPending,
