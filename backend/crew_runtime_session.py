@@ -1,8 +1,8 @@
 """A crew's app-owned session.
 
 Its slot key and title, liveness and the freshly read crew record, the scoped
-auto-approve grant it runs under, attaching or launching it with its turn model, and
-dispatching a turn. The slot, its title, its turns and its AutoNudge loop all go
+auto-approve grant it runs under, attaching it with its turn model, arming its loop,
+and dispatching a turn. The slot, its title, its turns and its AutoNudge loop all go
 through ``ctx.chat_slots`` (:mod:`backend.crew_slots`), and the grant through the
 worker auto-approve seam (``_host.worker_grants``). Callers reach every name here
 through :mod:`backend.crew_runtime`.
@@ -318,29 +318,6 @@ async def _apply_turn_model(
     moved = crew_model.apply_turn_model(state, slot, crew, items)
     await _record_model_hold(owner, repo, crew, root)
     return moved
-
-
-async def launch_crew(
-    state: Any,
-    owner: str,
-    repo: str,
-    crew: dict[str, Any],
-    root: Path | None = None,
-    key: provider.RepoKey | None = None,
-) -> Any:
-    """Bring a crew online: ensure its session, then arm its nudge loop.
-
-    ``max_cycles=0``: a crew is not a bounded errand. Its brakes are the record's
-    ``enabled``/``retired_at`` flags, the STOP sentinel, and the app's own enabled
-    gate, all of which the watchdog re-reads every cycle. The loop is armed through
-    ``ctx.chat_slots.arm_nudge``, which bounds every app loop at the owner's runtime
-    ceiling (``monitoring.max_runtime_secs``) even with ``max_cycles=0``; a loop that
-    reaches it stops, and the watchdog arms a fresh one on its next pass.
-    """
-    slot = await ensure_crew_session(state, owner, repo, crew)
-    await _apply_turn_model(state, slot, owner, repo, crew, root)
-    await arm_crew_loop(state, slot, owner, repo, crew, root, key)
-    return slot
 
 
 async def arm_crew_loop(

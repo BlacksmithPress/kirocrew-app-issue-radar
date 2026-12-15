@@ -51,7 +51,9 @@ class _ArmedCrew:
 
     def _armed(self, crew: dict) -> tuple[FakeSlot, web.Application, FakeChatSlots]:
         fake = install_fake_chat_slots(_host.bound())
-        slot = fake.add(crew["slot_key"], trusted=True)
+        # Running, so its session holds the brief its first turn carried.
+        brief = {"role": "user", "content": crew_runtime.brief_text() + "\n\n---\n\nnudge"}
+        slot = fake.add(crew["slot_key"], trusted=True, messages=[brief])
         fake.loops.append(FakeLoop("nl_0", crew["slot_key"], message="armed at launch"))
         return slot, self.app, fake  # type: ignore[attr-defined]
 

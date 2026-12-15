@@ -31,6 +31,10 @@ from unittest.mock import MagicMock
 APP = "issue-radar"
 #: Every awaited call here finishes on its own signal; this only names a hang.
 BOUND_SECS = 60.0
+#: The longest loop message the host arms, in characters: ``autonudge_authz`` refuses
+#: one over it with a 400 on every arm. Pinned here rather than read from the app, so
+#: a wrong app constant fails the tests.
+HOST_NUDGE_MESSAGE_MAX = 8000
 
 _UNIT_SEQ = itertools.count(1)
 
@@ -485,6 +489,8 @@ class FakeChatSlots:
         self.calls.append(("arm", slot.key))
         if self.arm_error is not None:
             return None, self.arm_error[0], self.arm_error[1]
+        if len(message) > HOST_NUDGE_MESSAGE_MAX:
+            return None, f"message too long (max {HOST_NUDGE_MESSAGE_MAX} chars)", 400
         self.loops = [lp for lp in self.loops if lp.slot_key != slot.key]
         loop = FakeLoop(
             f"nl_{next(self._loop_ids)}",

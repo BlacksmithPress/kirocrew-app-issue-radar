@@ -1,7 +1,7 @@
 """Supervision of running crews: every path that decides whether a crew takes another turn.
 
 Trust reconciliation against a stop that lands at the same time, the signal wake,
-the per-cycle watchdog, the slot-close hooks, the app's shutdown stop, and the
+the launch, the per-cycle watchdog, the slot-close hooks, the app's shutdown stop, and the
 revocation of a crew's execution and grants. Slots, loops and trust go through
 ``ctx.chat_slots`` (:mod:`backend.crew_slots`), grants through the worker
 auto-approve seam. Callers reach every name here through :mod:`backend.crew_runtime`.
@@ -21,6 +21,7 @@ from . import crew_model, crew_slots, crew_store, provider, store
 from .crew_runtime_prompt import BRIEF_SENTINEL, compose_turn_prompt_async
 from .crew_runtime_session import (
     APP_NAME,
+    _apply_turn_model,
     _current_crew,
     _record_model_hold,
     _rehydrate,
@@ -30,7 +31,6 @@ from .crew_runtime_session import (
     dispatch_crew_turn,
     ensure_crew_session,
     is_live,
-    launch_crew,
     release_grant,
     release_slot_grant,
     sync_trust,
@@ -417,7 +417,8 @@ async def _drop_brief_from_loop(
 
     An idle-timer fire sends the loop's stored message, composed when the loop was
     armed. At launch the session has no brief, so that message carries the whole
-    brief, and once the session holds it every idle fire would send it again: the
+    brief when it fits (a longer one goes first as a wake, :func:`launch_crew`),
+    and once the session holds it every idle fire would send it again: the
     cost the presence check exists to avoid. ``ctx.chat_slots`` offers no update of a
     loop's message, so the loop is armed again with *prompt*, replacing the one
     there. Only for that case: a re-arm is a fresh loop (its failure count starts
@@ -650,6 +651,61 @@ async def refresh_crew_loop_message(
         return False
 
 
+#: The longest loop message Kiro Crew's AutoNudge arms, in characters: a longer one is
+#: refused with a 400, "message too long (max 8000 chars)". The brief alone is several
+#: times this, so a prompt that carries it goes as a wake first (:func:`_arm_after_brief`).
+NUDGE_MESSAGE_MAX = 8000
+
+
+async def launch_crew(
+    state: Any,
+    owner: str,
+    repo: str,
+    crew: dict[str, Any],
+    root: Path | None = None,
+    key: provider.RepoKey | None = None,
+) -> Any:
+    """Bring a crew online: ensure its session, then arm its nudge loop.
+
+    ``max_cycles=0``: a crew is not a bounded errand. Its brakes are the record's
+    ``enabled``/``retired_at`` flags, the STOP sentinel, and the app's own enabled
+    gate, all of which the watchdog re-reads every cycle. The loop is armed through
+    ``ctx.chat_slots.arm_nudge``, which bounds every app loop at the owner's runtime
+    ceiling (``monitoring.max_runtime_secs``) even with ``max_cycles=0``; a loop that
+    reaches it stops, and the watchdog arms a fresh one on its next pass.
+    """
+    slot = await ensure_crew_session(state, owner, repo, crew)
+    await _apply_turn_model(state, slot, owner, repo, crew, root)
+    await _arm_after_brief(state, slot, owner, repo, crew, root, key)
+    return slot
+
+
+async def _arm_after_brief(
+    state: Any,
+    slot: Any,
+    owner: str,
+    repo: str,
+    crew: dict[str, Any],
+    root: Path | None = None,
+    key: provider.RepoKey | None = None,
+) -> bool:
+    """Arm the crew's loop, sending its brief first when the prompt is too long to arm.
+
+    A prompt that carries the brief is several times :data:`NUDGE_MESSAGE_MAX`, so the
+    brief goes first as a wake, with every check a signal's turn gets (:func:`wake_crew`):
+    the record read again, trust, the turn's model, and a drop rather than a queue while
+    a turn runs. That turn's user row is what ``brief_is_present`` finds, so the loop is
+    then armed with a prompt composed again, without the brief. A wake that starts no
+    turn arms nothing, and the watchdog's next pass sends the brief, once.
+    """
+    prompt = await compose_turn_prompt_async(state, slot, owner, repo, crew, root, key)
+    if len(prompt) <= NUDGE_MESSAGE_MAX or not prompt.startswith(BRIEF_SENTINEL):
+        return await arm_crew_loop(state, slot, owner, repo, crew, root, key, prompt=prompt)
+    if not await wake_crew(state, owner, repo, crew, "the brief", root, key):
+        return False
+    return await arm_crew_loop(state, slot, owner, repo, crew, root, key)
+
+
 async def watchdog_cycle(
     state: Any,
     owner: str,
@@ -747,7 +803,7 @@ async def watchdog_cycle(
                 elif not loop.active:
                     # Stopped (paused, the owner's runtime ceiling reached, the app
                     # stopped): armed again as a fresh loop, replacing the stopped one.
-                    await arm_crew_loop(state, slot, owner, repo, crew, root, key)
+                    await _arm_after_brief(state, slot, owner, repo, crew, root, key)
         # The model the next idle-timer turn runs on: the loop fires on its own
         # clock, and this pass is what keeps the slot's model in step with the
         # ledger between wakes. A triage turn that moved an item into an acting

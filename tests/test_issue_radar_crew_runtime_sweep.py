@@ -280,6 +280,33 @@ class TestTriageModel(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(slot.prompts), 2)
         self.assertIn("[crew wake: an item needs the work model]", slot.prompts[-1])
 
+    async def test_a_brief_sent_before_a_re_arm_runs_on_the_model_the_ledger_calls_for(self):
+        """A stopped loop on a session without its brief: the brief goes as a wake, on the
+        work model an acting item calls for, and the loop is armed after it."""
+        crew = _crew(self.root, unattended=True, model=self.WORK, triage_model=self.TRIAGE)
+        _item(self.root, crew["id"], 12, phase="awaiting-ci", pr_number=40)
+        state = self._State()
+        svc = _FakeNudge([_FakeLoop("nl_0", cr._slot_key(crew))])
+        seen: list[str] = []
+        seam = _seam()
+        real = seam.send
+
+        def _record(st: Any, sl: Any, prompt: str, **kw: Any) -> Any:
+            seen.append(sl.model)
+            return real(st, sl, prompt, **kw)
+
+        with _nudges(svc), mock.patch.object(seam, "send", _record):
+            slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
+            await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
+            self.assertEqual((slot.model, slot.prompts), (self.TRIAGE, []))
+            # The item moved into an acting phase, and the loop stopped at the ceiling.
+            _item(self.root, crew["id"], 12, phase="addressing-review")
+            svc.get_by_slot(slot.key).active = False
+            await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
+        self.assertEqual(seen, [self.WORK])
+        self.assertIn(cr.BRIEF_SENTINEL, slot.prompts[0])
+        self.assertTrue(svc.get_by_slot(slot.key).active)
+
     async def test_a_pass_with_nothing_newly_acting_dispatches_nothing(self):
         crew = _crew(self.root, unattended=True, model=self.WORK, triage_model=self.TRIAGE)
         state = self._State()

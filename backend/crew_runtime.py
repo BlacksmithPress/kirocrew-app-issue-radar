@@ -80,8 +80,8 @@ from .mention_match import mentions
 # every owner holding it (:mod:`backend._facade_mirror`). Owners never import this module. New
 # work goes to the owner of its responsibility:
 #   ``crew_runtime_prompt`` -- the brief, the nudge and the turn prompt
-#   ``crew_runtime_session`` -- the crew's slot, minting its grant, launch and turn dispatch
-#   ``crew_runtime_supervision`` -- trust reconciliation, wake, watchdog, hooks, revocation
+#   ``crew_runtime_session`` -- the crew's slot, minting its grant, its loop and turn dispatch
+#   ``crew_runtime_supervision`` -- trust reconciliation, wake, launch, watchdog, hooks, revocation
 
 
 logger = logging.getLogger("kirocrew.app.issue-radar")
@@ -1813,7 +1813,6 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         autoapprove_scope,
         dispatch_crew_turn,
         ensure_crew_session,
-        launch_crew,
         release_grant,
         release_slot_grant,
         stop_sentinel_path,
@@ -1821,8 +1820,10 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
     )
     from .crew_runtime_supervision import (  # noqa: F401
         DISMISSED_PAUSE_REASON,
+        NUDGE_MESSAGE_MAX,
         STOOD_DOWN_PAUSE_REASON,
         _STAND_DOWN_REASON_NAMES,
+        _arm_after_brief,
         _crew_for_slot_key,
         _disabling,
         _drop_brief_from_loop,
@@ -1841,6 +1842,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         _trust_inputs,
         _wake_crew_body,
         install_slot_close_hook,
+        launch_crew,
         on_app_disabled,
         on_app_shutdown,
         refresh_crew_loop_message,

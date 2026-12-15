@@ -153,7 +153,9 @@ def test_the_old_removal_hides_nothing_once_its_row_is_evicted(tmp_path, bound_c
     state = object()  # the dashboard handle: the stand-in seam holds the slots itself
     crew = cs.create_crew(OWNER, REPO, {"name": "Andromeda", "unattended": True}, root)
     cid = crew["id"]
-    seam.add(crew["slot_key"])
+    # Running, so its session holds the brief: no sweep's watchdog wakes it to send one.
+    brief = {"role": "user", "content": cr.brief_text() + "\n\n---\n\nnudge"}
+    seam.add(crew["slot_key"], messages=[brief])
 
     def skip(number: int) -> None:
         run(

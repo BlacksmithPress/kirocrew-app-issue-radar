@@ -750,7 +750,10 @@ on a schedule and not by inferring that a compaction happened. The backend scans
 
 and requires the message carrying it to be at least as long as the brief — a
 compaction summary that merely quotes the sentinel is shorter and does not count
-as a hit. On a miss, inject.
+as a hit. On a miss, inject. A prompt that carries the brief is longer than the
+8,000 characters AutoNudge arms as a loop message, so when the watchdog launches a
+crew, or arms a stopped loop, on a session without it, the brief goes first as a
+wake (`_arm_after_brief`) and the loop is armed after it with the nudge alone.
 
 One rule covers session start, post-compaction, gateway restart, and any future
 truncation mechanism, with no detection logic to get wrong. The brief is the large

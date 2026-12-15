@@ -20,6 +20,7 @@ import ast
 import asyncio
 import contextlib
 import inspect
+import itertools
 import re
 import tempfile
 import threading
@@ -30,6 +31,7 @@ from unittest import mock
 
 import pytest
 
+from crew_slot_helpers import HOST_NUDGE_MESSAGE_MAX
 from off_loop_helpers import off_loop
 from issue_radar_crew_runtime_helpers import (  # noqa: F401 -- the autouse fixtures register by import
     OWNER,
@@ -1560,7 +1562,8 @@ class TestTheChatSlotSeam(_TmpPathCase, unittest.IsolatedAsyncioTestCase):
         (arm,) = [c for c in _seam().calls if c[0] == "arm"]
         self.assertEqual(arm[1:4], (crew["slot_key"], cr.DEFAULT_IDLE_SECS, 0))
         self.assertTrue(arm[4].endswith("STOP"))
-        self.assertIn(cr.BRIEF_SENTINEL, svc.messages[0])
+        # The brief went as the crew's first turn; the loop carries the nudge.
+        self.assertTrue(svc.messages[0].startswith("[crew turn]"))
 
     async def test_a_loop_stopped_at_the_runtime_ceiling_is_armed_again(self):
         crew = _crew(self.root, unattended=True)
@@ -1594,6 +1597,7 @@ class TestTheChatSlotSeam(_TmpPathCase, unittest.IsolatedAsyncioTestCase):
         crew = _crew(self.root, unattended=True, extra_prompt="be brief")
         state = _FakeState()
         slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
+        slot.append("user", cr.brief_text() + "\n\n---\n\nnudge")  # running: it has the brief
         svc = _FakeNudge([_FakeLoop("nl_0", slot.key)])
         with _nudges(svc):
             self.assertTrue(
@@ -1633,6 +1637,171 @@ class TestTheChatSlotSeam(_TmpPathCase, unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await cr.on_app_shutdown(), 1)
         self.assertFalse(_effectively_trusted(slot))
         self.assertFalse(svc.get_by_slot(slot.key).active)
+
+
+#: The first line of the wake that carries a new crew's brief.
+WAKE = "[crew wake: the brief]\n"
+
+
+class TestABriefTooLongForTheLoopGoesAsATurn(_TmpPathCase, unittest.IsolatedAsyncioTestCase):
+    """Kiro Crew arms no loop message over 8,000 characters, and the shipped brief is
+    several times that. A new crew's brief goes once, as a wake of its own, and its loop
+    is armed after it with the nudge alone."""
+
+    def setUp(self):
+        self.root = self._tmp_path / "radar-root"
+        self.root.mkdir()
+        reset_singleton()
+        self.addCleanup(reset_singleton)
+
+    async def _launch(self, crew, state, svc):
+        """Launch *crew*: its slot, and the prompts that slot had been sent at each arm."""
+        at_arm: list[list[str]] = []
+        real_arm = svc.arm
+
+        def _arm(slot_key: str, message: str) -> _FakeLoop:
+            at_arm.append(list(state.slots[slot_key].prompts))
+            return real_arm(slot_key, message)
+
+        svc.arm = _arm  # type: ignore[method-assign]
+        with _nudges(svc):
+            slot = await cr.launch_crew(state, OWNER, REPO, crew, self.root)
+            await _seam().drain()
+        return slot, at_arm
+
+    async def test_a_new_crew_gets_the_brief_as_its_first_turn_and_a_loop_under_the_cap(self):
+        larger = cr.brief_text() + "\n" + "One more rule the crew follows. " * 2000
+        for name, brief in (("Andromeda", cr.brief_text()), ("Bode", larger)):
+            with self.subTest(brief=len(brief)), mock.patch.object(cr, "_brief_cache", brief):
+                crew = _crew(self.root, name=name, unattended=True)
+                state, svc = _FakeState(), _FakeNudge()
+                slot, at_arm = await self._launch(crew, state, svc)
+                loop = svc.get_by_slot(slot.key)
+                self.assertIsNotNone(loop, "the loop was not armed")
+                self.assertLessEqual(len(loop.message), HOST_NUDGE_MESSAGE_MAX)
+                self.assertNotIn(cr.BRIEF_SENTINEL, loop.message)
+                # The whole brief went once, ahead of the nudge the loop carries, as a
+                # wake that started before the loop was armed.
+                self.assertEqual(slot.prompts, [WAKE + brief + "\n\n---\n\n" + loop.message])
+                self.assertEqual(at_arm, [slot.prompts])
+                self.assertEqual(state.capped, [slot.key])
+                self.assertTrue(cr.brief_is_present(slot.messages))
+                # Every later prompt is the nudge alone, as the loop already carries it.
+                self.assertEqual(
+                    _compose(slot, OWNER, REPO, crew, self.root, state=state), loop.message
+                )
+
+    async def test_the_cap_counts_characters_the_way_kiro_crew_does(self):
+        """A prompt exactly at the cap is armed whole, as before; one character over, the
+        brief goes as a turn. ``é`` is two bytes in UTF-8, so a byte count would split
+        a prompt Kiro Crew accepts."""
+        sep = "\n\n---\n\n"
+        for n, (filler, over) in enumerate(itertools.product("bé", (0, 1))):
+            with self.subTest(filler=filler, over=over):
+                crew = _crew(self.root, name=f"Crew {n}", unattended=True)
+                nudge = cr.compose_nudge(_snapshot(OWNER, REPO, crew, self.root))
+                fill = HOST_NUDGE_MESSAGE_MAX + over - len(sep) - len(nudge)
+                brief = cr.BRIEF_SENTINEL + filler * (fill - len(cr.BRIEF_SENTINEL))
+                prompt = brief + sep + nudge
+                self.assertEqual(len(prompt), HOST_NUDGE_MESSAGE_MAX + over)
+                if filler == "é":
+                    self.assertGreater(len(prompt.encode("utf-8")), HOST_NUDGE_MESSAGE_MAX)
+                state, svc = _FakeState(), _FakeNudge()
+                with mock.patch.object(cr, "_brief_cache", brief):
+                    slot, _ = await self._launch(crew, state, svc)
+                loop = svc.get_by_slot(slot.key)
+                self.assertIsNotNone(loop, "the loop was not armed")
+                if over:
+                    self.assertEqual((slot.prompts, loop.message), ([WAKE + prompt], nudge))
+                else:
+                    self.assertEqual((slot.prompts, loop.message), ([], prompt))
+
+    async def test_a_crew_whose_session_holds_the_brief_arms_as_before(self):
+        crew = _crew(self.root, unattended=True)
+        state, svc = _FakeState(), _FakeNudge()
+        slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
+        slot.append("user", cr.brief_text() + "\n\n---\n\nan earlier nudge")
+        await self._launch(crew, state, svc)
+        self.assertEqual(slot.prompts, [])
+        self.assertEqual(svc.messages, [_compose(slot, OWNER, REPO, crew, self.root, state=state)])
+
+    async def test_a_refused_brief_turn_arms_nothing_and_the_next_pass_sends_it_once(self):
+        crew = _crew(self.root, unattended=True)
+        state, svc = _FakeState(), _FakeNudge()
+        refused = RuntimeError("open() the slot first")
+        with mock.patch.object(_seam(), "send", side_effect=refused):
+            slot, _ = await self._launch(crew, state, svc)
+        self.assertEqual(svc.added, [])
+        self.assertFalse(cr.brief_is_present(slot.messages))
+        for _ in range(2):  # the retry, then a pass that finds the crew armed
+            with _nudges(svc):
+                await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
+                await _seam().drain()
+        self.assertEqual(svc.added, [slot.key])
+        self.assertEqual(len(slot.prompts), 1)
+        self.assertTrue(slot.prompts[0].startswith(WAKE + cr.BRIEF_SENTINEL))
+        self.assertNotIn(cr.BRIEF_SENTINEL, svc.get_by_slot(slot.key).message)
+
+    async def test_a_running_turn_gets_no_queued_brief_and_the_pass_after_it_sends_one(self):
+        """The wake drops rather than queues, so passes while a turn runs stack nothing."""
+        crew = _crew(self.root, unattended=True)
+        state, svc = _FakeState(), _FakeNudge()
+        slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
+        slot.running = True
+        with _nudges(svc):
+            await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
+            await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
+        self.assertEqual((slot.prompts, slot.queued, svc.added), ([], [], []))
+        slot.running = False
+        with _nudges(svc):
+            await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
+            await _seam().drain()
+        self.assertEqual(len(slot.prompts), 1)
+        self.assertEqual(svc.added, [slot.key])
+
+    async def test_a_restart_after_the_brief_turn_arms_the_loop_without_a_second_brief(self):
+        """The brief turn went and the arm did not land (AutoNudge stopped with the
+        gateway). The saved transcript holds the brief, so the restarted watchdog arms
+        the nudge alone."""
+        crew = _crew(self.root, unattended=True)
+        state, svc = _FakeState(), _FakeNudge()
+        with _nudges(None):
+            slot = await cr.launch_crew(state, OWNER, REPO, crew, self.root)
+            await _seam().drain()
+        self.assertEqual(len(slot.prompts), 1)
+        restarted = _FakeState()
+        restarted.saved[slot.key] = slot
+        with _nudges(svc):
+            await cr.watchdog_cycle(restarted, OWNER, REPO, [crew], self.root)
+            await _seam().drain()
+        self.assertIs(restarted.slots.get(slot.key), slot)
+        self.assertEqual(len(slot.prompts), 1)
+        self.assertEqual(svc.added, [slot.key])
+        self.assertNotIn(cr.BRIEF_SENTINEL, svc.get_by_slot(slot.key).message)
+
+    async def test_a_crew_paused_before_its_brief_turn_gets_no_turn_and_no_loop(self):
+        crew = _crew(self.root, unattended=True)
+        state, svc = _FakeState(), _FakeNudge()
+        cs.update_crew(OWNER, REPO, crew["id"], {"paused_reason": "operator paused"}, self.root)
+        with _nudges(svc):
+            # ``crew`` is the caller's record, read before the pause landed.
+            slot = await cr.launch_crew(state, OWNER, REPO, crew, self.root)
+        self.assertEqual((slot.prompts, svc.added), ([], []))
+        self.assertFalse(_effectively_trusted(slot))
+
+    async def test_operator_text_that_quotes_the_sentinel_starts_no_turn(self):
+        """Only a brief the prompt leads with goes as a wake. An extra prompt that quotes
+        the brief's first line, in a prompt over the cap, is refused as on main."""
+        extra = cr.BRIEF_SENTINEL + "x" * HOST_NUDGE_MESSAGE_MAX
+        crew = _crew(self.root, unattended=True, extra_prompt=extra)
+        state, svc = _FakeState(), _FakeNudge()
+        slot = await cr.ensure_crew_session(state, OWNER, REPO, crew)
+        slot.append("user", cr.brief_text() + "\n\n---\n\nan earlier nudge")
+        for _ in range(2):
+            with _nudges(svc):
+                await cr.watchdog_cycle(state, OWNER, REPO, [crew], self.root)
+                await _seam().drain()
+        self.assertEqual((slot.prompts, svc.added), ([], []))
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -24,7 +24,7 @@ from typing import Any, Callable, Iterator
 from unittest import mock
 
 import pytest
-from crew_slot_helpers import run
+from crew_slot_helpers import HOST_NUDGE_MESSAGE_MAX, run
 from off_loop_helpers import off_loop
 
 from backend import crew_runtime as cr
@@ -294,7 +294,8 @@ class _RuntimeSeam:
     * ``arm_nudge`` and ``nudges`` act on :attr:`nudge`: a recording
       :class:`_FakeNudge`, or a real ``AutoNudgeService``, which is then reached
       through the host's own ``AppNudges`` view exactly as ``ctx.chat_slots.nudges``
-      reaches it (``None``: AutoNudge is not running);
+      reaches it (``None``: AutoNudge is not running). ``arm_nudge`` refuses a
+      message over :data:`HOST_NUDGE_MESSAGE_MAX` characters, as the host does;
     * ``restore`` asks :attr:`restore_impl` (by default the state's ``saved``
       conversations) and registers what it brings back, as the host's does;
     * the crew log keeps each slot's ledger entries in memory, in append order
@@ -536,6 +537,8 @@ class _RuntimeSeam:
         self.calls.append(("arm", slot.key, idle_secs, max_cycles, stop_sentinel_path))
         if self.nudge is None:
             return None, "AutoNudge is not running", 503
+        if len(message) > HOST_NUDGE_MESSAGE_MAX:
+            return None, f"message too long (max {HOST_NUDGE_MESSAGE_MAX} chars)", 400
         if isinstance(self.nudge, _FakeNudge):
             return self.nudge.arm(slot.key, message), None, 200
         # A real service: armed as the host's chokepoint arms an app's loop, replacing
