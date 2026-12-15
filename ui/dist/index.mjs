@@ -1238,12 +1238,15 @@ var issueRadarApi = {
 		return r.json();
 	},
 	/** One crew's page payload: the record, its work items, its recent ledger
-	* lines, and its slot usage. */
-	crew: async (ref, id) => {
-		const r = await appFetch(`${API}/crew?${new URLSearchParams({
+	* lines (the newest `limit`, the route's default when omitted), and its slot
+	* usage. */
+	crew: async (ref, id, limit) => {
+		const q = new URLSearchParams({
 			...repoQuery$1(ref),
 			id
-		}).toString()}`, { credentials: "same-origin" });
+		});
+		if (limit !== void 0) q.set("limit", String(limit));
+		const r = await appFetch(`${API}/crew?${q.toString()}`, { credentials: "same-origin" });
 		if (!r.ok) throw new Error(await parseErrorBody(r));
 		return r.json();
 	},
@@ -44779,9 +44782,13 @@ function CrewPageView({ crewId, onEdit }) {
 		repoScopeKey(active),
 		crewId
 	];
+	const logKey = `${repoScopeKey(active)}\n${crewId}`;
+	const logLimits = useRef(/* @__PURE__ */ new Map());
+	const [, setLogWidened] = useState(0);
+	const logLimit = logLimits.current.get(logKey) ?? 200;
 	const detail = useQuery({
 		queryKey,
-		queryFn: () => issueRadarApi.crew(active, crewId),
+		queryFn: () => issueRadarApi.crew(active, crewId, logLimits.current.get(logKey) ?? 200),
 		refetchInterval: refreshPrefs.listPollMs,
 		refetchIntervalInBackground: refreshPrefs.pollInBackground,
 		staleTime: refreshPrefs.staleTimeMs
@@ -44793,6 +44800,12 @@ function CrewPageView({ crewId, onEdit }) {
 	const triageUnavailable = detail.data?.triage_model_unavailable ?? "";
 	const modelHeld = detail.data?.model_held === true;
 	const heldModel = detail.data?.held_model ?? "";
+	const logHasMore = detail.data?.has_more === true && logLimit < 500;
+	const showMoreLog = () => {
+		logLimits.current.set(logKey, Math.min(logLimit + 200, 500));
+		setLogWidened((n) => n + 1);
+		detail.refetch();
+	};
 	const pause = useMutation({
 		mutationFn: (paused) => issueRadarApi.setCrewPaused(active, crewId, paused),
 		onSuccess: (res) => {
@@ -45134,99 +45147,113 @@ function CrewPageView({ crewId, onEdit }) {
 			}),
 			/* @__PURE__ */ jsxs(Card$1, {
 				className: "mb-0",
-				children: [/* @__PURE__ */ jsxs(CardTitle, { children: [t("apps.issueRadar.views.crews.page.work_log"), /* @__PURE__ */ jsx("span", {
-					className: "font-normal text-muted",
-					children: t("apps.issueRadar.views.crews.page.work_log_hint")
-				})] }), log.recent.length === 0 && log.earlier.length === 0 ? /* @__PURE__ */ jsx(EmptyState$1, {
-					icon: /* @__PURE__ */ jsx(ScrollText, { className: "lucide-inline" }),
-					title: t("apps.issueRadar.views.crews.page.no_events"),
-					subtitle: t("apps.issueRadar.views.crews.page.no_events_hint"),
-					testId: "work-log-empty"
-				}) : /* @__PURE__ */ jsxs("table", {
-					className: "w-full border-collapse table-striped",
-					"data-testid": "work-log-table",
-					children: [/* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { children: [
-						/* @__PURE__ */ jsx("th", {
-							className: TH,
-							children: t("apps.issueRadar.views.crews.page.col_when")
-						}),
-						/* @__PURE__ */ jsx("th", {
-							className: TH,
-							children: t("apps.issueRadar.views.crews.page.col_issue")
-						}),
-						/* @__PURE__ */ jsx("th", {
-							className: TH,
-							children: t("apps.issueRadar.views.crews.page.col_event")
-						}),
-						/* @__PURE__ */ jsx("th", {
-							className: `${TH} text-right`,
-							children: t("apps.issueRadar.views.crews.page.col_outcome")
-						})
-					] }) }), /* @__PURE__ */ jsxs("tbody", { children: [
-						log.recent.map((e) => /* @__PURE__ */ jsxs("tr", {
-							"data-testid": `work-log-row-${e.id}`,
-							"data-recent": "true",
-							children: [
-								/* @__PURE__ */ jsx("td", {
-									className: `${TD} border-l-2 border-l-accent whitespace-nowrap text-muted`,
-									title: fmtDateTime(e.ts),
-									children: fmtRelative(e.ts, { now: log.nowMs })
-								}),
-								/* @__PURE__ */ jsx("td", {
-									className: `${TD} whitespace-nowrap font-mono`,
-									children: issueCell(e.number)
-								}),
-								/* @__PURE__ */ jsx("td", {
-									className: `${TD} break-words leading-relaxed`,
-									children: e.text
-								}),
-								/* @__PURE__ */ jsx("td", {
-									className: `${TD} text-right whitespace-nowrap`,
-									children: /* @__PURE__ */ jsx(Badge, {
-										variant: kindVariant(e.kind),
-										className: "font-body",
-										children: t(KIND_LABEL_KEY[e.kind])
-									})
-								})
-							]
-						}, e.id)),
-						log.earlier.length > 0 && /* @__PURE__ */ jsx("tr", {
-							"data-testid": "work-log-earlier",
-							children: /* @__PURE__ */ jsx("td", {
-								colSpan: 4,
-								className: "px-2.5 pt-4 pb-1.5 border-b border-border text-[11px] uppercase tracking-[.06em] text-muted/70",
-								children: t("apps.issueRadar.views.crews.page.earlier")
+				children: [
+					/* @__PURE__ */ jsxs(CardTitle, { children: [t("apps.issueRadar.views.crews.page.work_log"), /* @__PURE__ */ jsx("span", {
+						className: "font-normal text-muted",
+						children: t("apps.issueRadar.views.crews.page.work_log_hint")
+					})] }),
+					log.recent.length === 0 && log.earlier.length === 0 ? /* @__PURE__ */ jsx(EmptyState$1, {
+						icon: /* @__PURE__ */ jsx(ScrollText, { className: "lucide-inline" }),
+						title: t("apps.issueRadar.views.crews.page.no_events"),
+						subtitle: t("apps.issueRadar.views.crews.page.no_events_hint"),
+						testId: "work-log-empty"
+					}) : /* @__PURE__ */ jsxs("table", {
+						className: "w-full border-collapse table-striped",
+						"data-testid": "work-log-table",
+						children: [/* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { children: [
+							/* @__PURE__ */ jsx("th", {
+								className: TH,
+								children: t("apps.issueRadar.views.crews.page.col_when")
+							}),
+							/* @__PURE__ */ jsx("th", {
+								className: TH,
+								children: t("apps.issueRadar.views.crews.page.col_issue")
+							}),
+							/* @__PURE__ */ jsx("th", {
+								className: TH,
+								children: t("apps.issueRadar.views.crews.page.col_event")
+							}),
+							/* @__PURE__ */ jsx("th", {
+								className: `${TH} text-right`,
+								children: t("apps.issueRadar.views.crews.page.col_outcome")
 							})
-						}),
-						log.earlier.map((e) => /* @__PURE__ */ jsxs("tr", {
-							"data-testid": `work-log-row-${e.id}`,
-							"data-recent": "false",
-							children: [
-								/* @__PURE__ */ jsx("td", {
-									className: `${TD} border-l-2 border-l-transparent whitespace-nowrap text-muted`,
-									title: fmtDateTime(e.ts),
-									children: shortDate(e.ts, log.nowMs)
-								}),
-								/* @__PURE__ */ jsx("td", {
-									className: `${TD} whitespace-nowrap font-mono`,
-									children: issueCell(e.number)
-								}),
-								/* @__PURE__ */ jsx("td", {
-									className: `${TD} break-words leading-relaxed`,
-									children: e.text
-								}),
-								/* @__PURE__ */ jsx("td", {
-									className: `${TD} text-right whitespace-nowrap`,
-									children: /* @__PURE__ */ jsx(Badge, {
-										variant: kindVariant(e.kind),
-										className: "font-body",
-										children: t(KIND_LABEL_KEY[e.kind])
+						] }) }), /* @__PURE__ */ jsxs("tbody", { children: [
+							log.recent.map((e) => /* @__PURE__ */ jsxs("tr", {
+								"data-testid": `work-log-row-${e.id}`,
+								"data-recent": "true",
+								children: [
+									/* @__PURE__ */ jsx("td", {
+										className: `${TD} border-l-2 border-l-accent whitespace-nowrap text-muted`,
+										title: fmtDateTime(e.ts),
+										children: fmtRelative(e.ts, { now: log.nowMs })
+									}),
+									/* @__PURE__ */ jsx("td", {
+										className: `${TD} whitespace-nowrap font-mono`,
+										children: issueCell(e.number)
+									}),
+									/* @__PURE__ */ jsx("td", {
+										className: `${TD} break-words leading-relaxed`,
+										children: e.text
+									}),
+									/* @__PURE__ */ jsx("td", {
+										className: `${TD} text-right whitespace-nowrap`,
+										children: /* @__PURE__ */ jsx(Badge, {
+											variant: kindVariant(e.kind),
+											className: "font-body",
+											children: t(KIND_LABEL_KEY[e.kind])
+										})
 									})
+								]
+							}, e.id)),
+							log.earlier.length > 0 && /* @__PURE__ */ jsx("tr", {
+								"data-testid": "work-log-earlier",
+								children: /* @__PURE__ */ jsx("td", {
+									colSpan: 4,
+									className: "px-2.5 pt-4 pb-1.5 border-b border-border text-[11px] uppercase tracking-[.06em] text-muted/70",
+									children: t("apps.issueRadar.views.crews.page.earlier")
 								})
-							]
-						}, e.id))
-					] })]
-				})]
+							}),
+							log.earlier.map((e) => /* @__PURE__ */ jsxs("tr", {
+								"data-testid": `work-log-row-${e.id}`,
+								"data-recent": "false",
+								children: [
+									/* @__PURE__ */ jsx("td", {
+										className: `${TD} border-l-2 border-l-transparent whitespace-nowrap text-muted`,
+										title: fmtDateTime(e.ts),
+										children: shortDate(e.ts, log.nowMs)
+									}),
+									/* @__PURE__ */ jsx("td", {
+										className: `${TD} whitespace-nowrap font-mono`,
+										children: issueCell(e.number)
+									}),
+									/* @__PURE__ */ jsx("td", {
+										className: `${TD} break-words leading-relaxed`,
+										children: e.text
+									}),
+									/* @__PURE__ */ jsx("td", {
+										className: `${TD} text-right whitespace-nowrap`,
+										children: /* @__PURE__ */ jsx(Badge, {
+											variant: kindVariant(e.kind),
+											className: "font-body",
+											children: t(KIND_LABEL_KEY[e.kind])
+										})
+									})
+								]
+							}, e.id))
+						] })]
+					}),
+					logHasMore && /* @__PURE__ */ jsxs("button", {
+						type: "button",
+						onClick: showMoreLog,
+						"data-testid": "work-log-more",
+						className: "mt-1.5 inline-flex items-center gap-0.5 text-[11.5px] text-accent hover:underline cursor-pointer bg-transparent",
+						children: [
+							t("apps.issueRadar.components.prDetail.show_more"),
+							" ",
+							/* @__PURE__ */ jsx(ChevronDown, { size: 11 })
+						]
+					})
+				]
 			}),
 			/* @__PURE__ */ jsxs("section", {
 				className: "flex flex-col gap-2 rounded-md border border-danger-subtle bg-danger-subtle p-3",

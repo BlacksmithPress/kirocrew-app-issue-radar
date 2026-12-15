@@ -40,10 +40,10 @@
  * recoverable after the fact — the item's CURRENT phase would be wrong for every
  * row but the newest. `kind` is the honest answer the record actually holds.
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from '../host/i18n'
-import { CirclePlus, Inbox, ListChecks, Pause, Pencil, Play, ScrollText, Undo2 } from 'lucide-react'
+import { ChevronDown, CirclePlus, Inbox, ListChecks, Pause, Pencil, Play, ScrollText, Undo2 } from 'lucide-react'
 
 import { Badge, Btn, Card, CardTitle, EmptyState, StatCard } from '../host/ui'
 import { useConfirm } from '../host/useConfirm'
@@ -60,6 +60,13 @@ import { useIssueRadar } from '../context'
 import { issueUrlFor, repoScopeKey } from '../lib/links'
 
 const DAY_MS = 86_400_000
+
+/** The work log's window: `GET /crew` answers the newest `limit` ledger lines,
+ *  `crew_routes._DEFAULT_EVENTS` (200) by default and at most `_MAX_EVENTS` (500).
+ *  "Show more" widens it a page at a time up to that ceiling, as the app chat
+ *  embed widens by `EMBED_PAGE_LIMIT` up to `EMBED_PAGE_LIMIT_MAX`. */
+export const WORK_LOG_PAGE = 200
+export const WORK_LOG_MAX = 500
 
 /** The repo's table header cell, as `apps/papyrus/ProjectList.tsx` and the
  *  dashboard's own tables spell it. */
@@ -224,11 +231,18 @@ export default function CrewPageView({ crewId, onEdit }: CrewPageViewProps) {
   const [sessionError, setSessionError] = useState<string | null>(null)
 
   const queryKey = ['issue-radar', 'crew', repoScopeKey(active), crewId]
+  // The work log's window per crew, read by the query function rather than keyed
+  // into the query, so every refresh (the poll, a write's invalidate) keeps a
+  // window "Show more" widened. Remembered for as long as the page is mounted.
+  const logKey = `${repoScopeKey(active)}\n${crewId}`
+  const logLimits = useRef(new Map<string, number>())
+  const [, setLogWidened] = useState(0)
+  const logLimit = logLimits.current.get(logKey) ?? WORK_LOG_PAGE
   // Polled exactly the way `context.tsx` polls its lists: the crew record moves
   // on the crew's own turns, not on the user's, so this page is a live view.
   const detail = useQuery({
     queryKey,
-    queryFn: () => issueRadarApi.crew(active, crewId),
+    queryFn: () => issueRadarApi.crew(active, crewId, logLimits.current.get(logKey) ?? WORK_LOG_PAGE),
     refetchInterval: refreshPrefs.listPollMs,
     refetchIntervalInBackground: refreshPrefs.pollInBackground,
     staleTime: refreshPrefs.staleTimeMs,
@@ -244,6 +258,13 @@ export default function CrewPageView({ crewId, onEdit }: CrewPageViewProps) {
   const triageUnavailable = detail.data?.triage_model_unavailable ?? ''
   const modelHeld = detail.data?.model_held === true
   const heldModel = detail.data?.held_model ?? ''
+  // Gone at the route's ceiling: no press can widen the window further.
+  const logHasMore = detail.data?.has_more === true && logLimit < WORK_LOG_MAX
+  const showMoreLog = () => {
+    logLimits.current.set(logKey, Math.min(logLimit + WORK_LOG_PAGE, WORK_LOG_MAX))
+    setLogWidened((n) => n + 1)
+    void detail.refetch()
+  }
 
   const pause = useMutation({
     mutationFn: (paused: boolean) => issueRadarApi.setCrewPaused(active, crewId, paused),
@@ -691,6 +712,18 @@ export default function CrewPageView({ crewId, onEdit }: CrewPageViewProps) {
               ))}
             </tbody>
           </table>
+        )}
+        {/* The window is the newest `logLimit` lines; older ones are a press away
+            until the route's ceiling, rather than the log simply ending. */}
+        {logHasMore && (
+          <button
+            type="button"
+            onClick={showMoreLog}
+            data-testid="work-log-more"
+            className="mt-1.5 inline-flex items-center gap-0.5 text-[11.5px] text-accent hover:underline cursor-pointer bg-transparent"
+          >
+            {t('apps.issueRadar.components.prDetail.show_more')} <ChevronDown size={11} />
+          </button>
         )}
       </Card>
 

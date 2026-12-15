@@ -656,6 +656,9 @@ async def _crew_page(
         "crew": crew,
         "items": ledger["items"],
         "events": events,
+        # Whether the window left older lines out, so the crew page can widen it
+        # (``?limit=`` up to ``_MAX_EVENTS``) instead of ending at the cut.
+        "has_more": len(ledger["events"]) > len(events),
         "settings": settings,
         "skipped_numbers": sorted(row["number"] for row in skips.values()),
         "recent_skips": [

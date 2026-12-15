@@ -834,9 +834,11 @@ export const issueRadarApi = {
   },
 
   /** One crew's page payload: the record, its work items, its recent ledger
-   * lines, and its slot usage. */
-  crew: async (ref: RepoRef, id: string): Promise<CrewDetailResponse> => {
+   * lines (the newest `limit`, the route's default when omitted), and its slot
+   * usage. */
+  crew: async (ref: RepoRef, id: string, limit?: number): Promise<CrewDetailResponse> => {
     const q = new URLSearchParams({ ...repoQuery(ref), id })
+    if (limit !== undefined) q.set('limit', String(limit))
     const r = await appFetch(`${API}/crew?${q.toString()}`, { credentials: 'same-origin' })
     if (!r.ok) throw new Error(await parseErrorBody(r))
     return r.json()

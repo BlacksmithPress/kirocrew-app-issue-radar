@@ -301,6 +301,9 @@ export interface CrewDetailResponse {
   crew: Crew
   items: WorkItem[]
   events: CrewEvent[]
+  /** `events` is the newest `?limit=` lines and older ones exist. Absent on an
+   *  older gateway. */
+  has_more?: boolean
   /** Slot usage for THIS crew, against `max_open`. Served rather than counted
    * client-side: the page renders a filtered slice of `items`, so a client tally
    * would follow the filter. */

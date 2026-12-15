@@ -83,6 +83,13 @@ describe('crew reads — url and query construction', () => {
     expect(calledUrl()).toBe('/api/apps/issue-radar/crew?owner=o&repo=r&id=c_beef')
   })
 
+  it('sends the work log window when the crew page widens it', async () => {
+    // The page tests mock this client, so a limit dropped here would leave every
+    // read at the route's default window with those tests still green.
+    await issueRadarApi.crew(REF, 'c_beef', 400)
+    expect(calledUrl()).toBe('/api/apps/issue-radar/crew?owner=o&repo=r&id=c_beef&limit=400')
+  })
+
   it('reads name suggestions from the crews collection', async () => {
     await issueRadarApi.suggestCrewNames(REF)
     expect(calledUrl()).toBe('/api/apps/issue-radar/crews/names?owner=o&repo=r')
