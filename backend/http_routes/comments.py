@@ -79,7 +79,7 @@ def _drop_detail_cache(key: provider.RepoKey, target: str, number: int) -> None:
         if target == comment_batch.TARGET_PULL:
             store.drop_pr_detail_cache(key.owner, key.repo, number, root=root)
         else:
-            store.issue_detail_cache_path(key.owner, key.repo, number, root).unlink(missing_ok=True)
+            store.drop_issue_detail_cache(key.owner, key.repo, number, root=root)
 
 
 async def _handle_comments(request: web.Request) -> web.Response:

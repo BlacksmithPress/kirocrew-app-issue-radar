@@ -715,17 +715,16 @@ def _bounded_limit(raw: str, default: int, ceiling: int) -> int:
 def _drop_issue_detail_cache(owner: str, repo: str, number: int, root: Any) -> None:
     """Invalidate one issue's cached detail + timeline after a comment lands.
 
-    ``store`` has ``drop_pr_detail_cache`` but no issue equivalent yet, and adding
-    one is another module's change, so this is that same one-line unlink through
-    the store's own public path helper (OSError suppressed for the same reason:
-    failing to invalidate a cache must not fail the write that succeeded).
+    Through ``store.drop_issue_detail_cache``, which also keeps a detail fetch in
+    flight from writing the pre-comment timeline back. OSError is suppressed:
+    failing to invalidate a cache must not fail the write that succeeded.
 
     It matters more here than on the PR side. The crew's claim protocol READS the
     timeline back to confirm its own check-in comment; served a pre-comment cache
     it would conclude the claim never posted and post a second one.
     """
     with contextlib.suppress(OSError):
-        store.issue_detail_cache_path(owner, repo, int(number), root).unlink(missing_ok=True)
+        store.drop_issue_detail_cache(owner, repo, int(number), root=root)
 
 
 # ── crews (list / create / names) ───────────────────────────────────────────

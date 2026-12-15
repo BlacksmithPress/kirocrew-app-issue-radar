@@ -219,6 +219,11 @@ async def _handle_issue_detail(request: web.Request) -> web.Response:
             }
         )
 
+    # Read BEFORE the fetch: a label, close or assignee change made in the app while
+    # it reads is newer than this stamp, so the store keeps that change on disk
+    # instead of writing this pre-change detail over it (see
+    # store.store_fetched_issue_detail).
+    since = await routes._st(key, store.issue_detail_fetch_stamp, owner, repo, number)
     try:
         detail = await asyncio.to_thread(
             partial(client.get_issue_detail, owner, repo, number, **pkw)
@@ -229,7 +234,9 @@ async def _handle_issue_detail(request: web.Request) -> web.Response:
     except routes.GhCliError as exc:
         return web.json_response({"error": str(exc)}, status=502)
 
-    await routes._st(key, store.write_issue_detail_cache, owner, repo, number, detail, timeline)
+    await routes._st(
+        key, store.store_fetched_issue_detail, owner, repo, number, detail, timeline, since=since
+    )
     return web.json_response(
         {
             "owner": owner,

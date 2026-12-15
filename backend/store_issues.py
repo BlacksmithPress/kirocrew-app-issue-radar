@@ -73,8 +73,10 @@ def issue_write_lock(owner: str, repo: str, number: int, root: Path | None = Non
     set that is missing whatever the later mutation added. It self-heals on the
     next refresh, which is exactly why it is easy to miss.
 
-    Per-issue, so applies to different issues still run concurrently. Held across
-    the network call, which is the point: ordering the writes is what matters."""
+    Per-issue, so applies to different issues still run concurrently. A label or
+    assignee write holds it across the network call, which is the point: ordering
+    the writes is what matters. The close and reopen patch and a detail fetch's
+    store (:func:`store_fetched_issue_detail`) take it only around the cache work."""
     path = repo_data_dir(owner, repo, root) / f"issue-{int(number)}.write.lock"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.touch(mode=0o600, exist_ok=True)
@@ -249,6 +251,9 @@ def write_issue_detail_cache(
 
     One file per issue (``issue-{number}.json``) so a detail view opens
     instantly (and offline) on re-visit; ``refresh=1`` on the route bypasses it.
+
+    Not for a fetch's result: that was read before any in-app write made since,
+    and only :func:`store_fetched_issue_detail` declines to put it back.
     """
     atomic_write(
         issue_detail_cache_path(owner, repo, number, root),
@@ -263,6 +268,85 @@ def write_issue_detail_cache(
             indent=2,
         ),
     )
+
+
+def _issue_writes_path(owner: str, repo: str, number: int, root: Path | None) -> Path:
+    return repo_data_dir(owner, repo, root) / f"issue-{int(number)}.writes.json"
+
+
+def _read_issue_write_seq(path: Path) -> int | None:
+    """The issue's last in-app write number; ``None`` with no record, ``0`` for
+    one that did not parse (a new write replaces it, so it still compares)."""
+    try:
+        data = json.loads(read_bytes_with_retry(path).decode("utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return 0
+    seq = data.get("seq") if isinstance(data, dict) else None
+    return seq if isinstance(seq, int) and not isinstance(seq, bool) else 0
+
+
+def _mark_issue_write(owner: str, repo: str, number: int, root: Path | None) -> None:
+    """Record that an in-app write is patching this issue's detail cache.
+
+    The caller holds :func:`issue_write_lock`. The number is above both the stored
+    one and the clock, so two writes in one clock tick still differ and a record
+    that was lost and started again is still newer than any stamp taken before.
+    """
+    path = _issue_writes_path(owner, repo, number, root)
+    seq = max((_read_issue_write_seq(path) or 0) + 1, time.time_ns())
+    atomic_write(path, json.dumps({"seq": seq}))
+
+
+def issue_detail_fetch_stamp(
+    owner: str, repo: str, number: int, root: Path | None = None
+) -> int | None:
+    """The issue's write number, read by a detail fetch BEFORE it starts.
+
+    A plain read: the record is replaced by ``atomic_write``, so no lock is needed.
+    """
+    return _read_issue_write_seq(_issue_writes_path(owner, repo, number, root))
+
+
+def store_fetched_issue_detail(
+    owner: str,
+    repo: str,
+    number: int,
+    detail: dict,
+    timeline: list[dict],
+    *,
+    since: int | None,
+    root: Path | None = None,
+) -> None:
+    """Cache a fetched detail + timeline unless an in-app write came after ``since``.
+
+    A label, close or assignee change made while the detail was being read patched
+    the cache already, and this detail is from before it: writing it would put the
+    old labels or state back on disk. The check and the write run under
+    :func:`issue_write_lock`, the lock every such write patches under, so a write
+    cannot land between them. The lock is never held across the network read: a
+    write does not wait for a slow fetch, and the fetch's write waits at most for
+    a write already in flight.
+    """
+    with issue_write_lock(owner, repo, number, root):
+        if issue_detail_fetch_stamp(owner, repo, number, root) == since:
+            write_issue_detail_cache(owner, repo, number, detail, timeline, root=root)
+
+
+def drop_issue_detail_cache(
+    owner: str, repo: str, number: int, *, root: Path | None = None
+) -> None:
+    """Invalidate one issue's cached detail after an in-app comment lands.
+
+    Takes :func:`issue_write_lock` and marks the write like the label, assignee and
+    state patches, so a detail fetch in flight, whose timeline is from before the
+    comment, does not write it back (see :func:`store_fetched_issue_detail`). The
+    caller must not hold the lock (it is not re-entrant).
+    """
+    with issue_write_lock(owner, repo, number, root):
+        _mark_issue_write(owner, repo, number, root)
+        issue_detail_cache_path(owner, repo, number, root).unlink(missing_ok=True)
 
 
 def read_issue_detail_cache(
@@ -366,9 +450,11 @@ def apply_label_change_to_caches(
     it, and drop its AI cache (the suggestion set is now stale).
 
     ``label_objs`` is the authoritative full label set (``[{name,color,...}]``)
-    returned by the write; the list caches store only names."""
+    returned by the write; the list caches store only names. The caller holds
+    :func:`issue_write_lock`."""
     names = [lab.get("name") for lab in label_objs if lab.get("name")]
 
+    _mark_issue_write(owner, repo, number, root)
     dpath = issue_detail_cache_path(owner, repo, number, root)
     if dpath.is_file():
         try:
@@ -408,17 +494,22 @@ def apply_state_change_to_caches(
 ) -> None:
     """Patch an issue's state in the detail cache and drop it from the list
     cache it does not belong in (the open list on close, the closed list on
-    reopen). The issue reappears in the correct list on the next refresh."""
+    reopen). The issue reappears in the correct list on the next refresh.
+
+    The detail patch takes :func:`issue_write_lock`, which the label and assignee
+    writes hold, so the caller must not hold it (it is not re-entrant)."""
     dpath = issue_detail_cache_path(owner, repo, number, root)
-    if dpath.is_file():
-        try:
-            d = json.loads(read_bytes_with_retry(dpath).decode("utf-8"))
-            if isinstance(d, dict) and isinstance(d.get("detail"), dict):
-                d["detail"]["state"] = state
-                d["detail"]["state_reason"] = state_reason
-                atomic_write(dpath, json.dumps(d, indent=2))
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            pass
+    with issue_write_lock(owner, repo, number, root):
+        _mark_issue_write(owner, repo, number, root)
+        if dpath.is_file():
+            try:
+                d = json.loads(read_bytes_with_retry(dpath).decode("utf-8"))
+                if isinstance(d, dict) and isinstance(d.get("detail"), dict):
+                    d["detail"]["state"] = state
+                    d["detail"]["state_reason"] = state_reason
+                    atomic_write(dpath, json.dumps(d, indent=2))
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                pass
 
     drop_from = "open" if state == "closed" else "closed"
     with issues_cache_lock(owner, repo, root, drop_from):
@@ -439,9 +530,12 @@ def apply_assignees_change_to_caches(
 
     ``assignees`` is the authoritative full set of logins returned by the write.
     Both the detail payload and the list row store assignees as a bare login
-    list, so the same value writes to both."""
+    list, so the same value writes to both.
+
+    The caller holds :func:`issue_write_lock`."""
     logins = [a for a in assignees if a]
 
+    _mark_issue_write(owner, repo, number, root)
     dpath = issue_detail_cache_path(owner, repo, number, root)
     if dpath.is_file():
         try:
