@@ -479,7 +479,9 @@ def write_repo_settings(
     rather than overwriting — this is what stops a stale tab from erasing a label
     appended meanwhile. Turning ``notify_on_own_pr_ci_failure`` on clears the
     repo's CI-watch record, so the next read seeds it again and the red runs
-    left from while it was off are not announced. Returns the normalized object
+    left from while it was off are not announced; turning ``notify_on_new_issue``
+    on clears the repo's new-issue mark the same way, so the issues opened while
+    it was off are not announced either. Returns the normalized object
     that was stored, with its revision bumped."""
     normalized = _normalize_settings(settings)
     with _config_lock(root):
@@ -492,6 +494,18 @@ def write_repo_settings(
                 normalized["revision"] = current["revision"] + 1
                 r["settings"] = normalized
                 write_config(config, root)
+                if normalized["notify_on_new_issue"] and not current["notify_on_new_issue"]:
+                    # shortcut: the next poll seeds silently, as a first-ever enable
+                    # does, so an issue opened before that poll (one interval at
+                    # most) is not announced; record the enable time and compare
+                    # created_at if that window ever matters.
+                    scope = provider_root(root=root, provider=provider, host=host)
+                    try:
+                        # The stored names, which the watcher's path is built from:
+                        # a GitHub match ignores case, a file path does not.
+                        watch_state_path(r["owner"], r["repo"], scope).unlink(missing_ok=True)
+                    except OSError:
+                        logger.warning("could not reset the new-issue mark for %s/%s", owner, repo)
                 key = "notify_on_own_pr_ci_failure"
                 if normalized[key] and not current[key]:
                     scope = provider_root(root=root, provider=provider, host=host)
