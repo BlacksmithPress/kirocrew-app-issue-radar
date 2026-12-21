@@ -111,6 +111,25 @@ describe('CiRunsView', () => {
     expect(await screen.findByText('Not every connected GitHub repository is listed here.')).toBeTruthy()
   })
 
+  it('keeps the Refresh button focused and inert while a read runs', async () => {
+    let finish: (value: CiRunsResponse) => void = () => {}
+    ciRuns.mockResolvedValueOnce({ truncated: false, repos: [] })
+    renderView()
+    await screen.findByText('No GitHub repository is connected.')
+    ciRuns.mockImplementation(() => new Promise((resolve) => { finish = resolve }))
+    const button = screen.getByRole('button', { name: /Refresh/ })
+    button.focus()
+    fireEvent.click(button)
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+    // Not `disabled`: a disabled button leaves the tab order and drops the focus.
+    expect(button).not.toBeDisabled()
+    expect(document.activeElement).toBe(button)
+    fireEvent.click(button)
+    expect(ciRuns).toHaveBeenCalledTimes(2)
+    finish({ truncated: false, repos: [] })
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+  })
+
   it('maps every run state to a label', () => {
     expect(runState({ status: 'queued', conclusion: null }).label).toBe('Queued')
     expect(runState({ status: 'completed', conclusion: 'success' }).label).toBe('Passed')

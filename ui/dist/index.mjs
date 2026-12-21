@@ -25338,9 +25338,11 @@ function CiRunsView() {
 					children: i18nT("apps.issueRadar.views.ciRunsView.recent_github_actions_runs_in_your_connected_repos")
 				}), /* @__PURE__ */ jsxs("button", {
 					type: "button",
-					onClick: () => void query.refetch(),
-					disabled: query.isFetching,
-					className: "inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[13px] text-text hover:bg-bg-hover disabled:opacity-50",
+					onClick: () => {
+						if (!query.isFetching) query.refetch();
+					},
+					"aria-disabled": query.isFetching || void 0,
+					className: "inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[13px] text-text hover:bg-bg-hover aria-disabled:opacity-50 aria-disabled:cursor-default",
 					children: [/* @__PURE__ */ jsx(RefreshCw, {
 						size: 14,
 						"aria-hidden": "true",

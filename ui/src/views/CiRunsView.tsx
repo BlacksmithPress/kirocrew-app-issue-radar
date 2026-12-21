@@ -30,9 +30,11 @@ export default function CiRunsView() {
         </p>
         <button
           type="button"
-          onClick={() => void query.refetch()}
-          disabled={query.isFetching}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[13px] text-text hover:bg-bg-hover disabled:opacity-50"
+          onClick={() => { if (!query.isFetching) void query.refetch() }}
+          // `aria-disabled` plus the guard, NOT `disabled`, which leaves the tab
+          // order and drops a keyboard user's focus to the page while it runs.
+          aria-disabled={query.isFetching || undefined}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[13px] text-text hover:bg-bg-hover aria-disabled:opacity-50 aria-disabled:cursor-default"
         >
           <RefreshCw size={14} aria-hidden="true" className={query.isFetching ? 'animate-spin' : undefined} />
           {i18nT('apps.issueRadar.views.ciRunsView.refresh')}
