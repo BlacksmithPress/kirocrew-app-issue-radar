@@ -17,6 +17,7 @@ from .azure_client_cli import (
     _BATCH_MAX_IDS,
     _GUID_RE,
     _az_invoke,
+    _az_run,
     _identity_id,
     _identity_login,
     _obj,
@@ -205,6 +206,54 @@ def _closing_state_name(
     raise ProviderCliError(f"the {work_item_type} type defines no completed state")
 
 
+def _identity_via_account(org: str, *, host: str, timeout: float) -> dict | None:
+    """Resolve the signed-in identity from ``az account show`` and an IMS search.
+
+    The last resort when neither ``connectionData`` nor ``profile`` answers. Current
+    azure-devops extensions reject both areas through ``az devops invoke`` ("--area
+    is not present in current organization"), so on such a CLI the two candidates
+    in :func:`_current_identity` always miss. The ``ims/identities`` search is served
+    on the organization host and works with the same ``az login`` session: the
+    account's sign-in name comes from ``az account show``, and only an exact match on
+    the identity's ``Account`` property is accepted.
+
+    Returns ``None`` for anything short of one exact match, so the caller reports the
+    original failure rather than a guess.
+    """
+    try:
+        proc = _az_run(
+            ["az", "account", "show", "--query", "user.name", "--output", "tsv"],
+            host=host,
+            timeout=timeout,
+        )
+    except (ProviderSetupError, ProviderCliError):
+        return None
+    account = (proc.stdout or "").strip() if proc.returncode == 0 else ""
+    if not account or "@" not in account:
+        return None
+    data = _obj(
+        _az_invoke(
+            org=org,
+            area="ims",
+            resource="identities",
+            host=host,
+            timeout=timeout,
+            query={"searchFilter": "General", "filterValue": account, "queryMembership": "None"},
+            api_version="7.1",
+        )
+    )
+    for item in _values(data):
+        identity = _identity_id(item)
+        if not identity:
+            continue
+        props = _obj(item.get("properties"))
+        raw = props.get("Account")
+        listed = str(raw.get("$value") if isinstance(raw, dict) else raw or "").strip()
+        if listed.lower() == account.lower():
+            return {"id": identity, "login": listed}
+    return None
+
+
 def _current_identity(org: str, *, host: str, timeout: float, fresh: bool = False) -> dict:
     """``{"id": guid, "login": str}`` for the authenticated ``az`` session.
 
@@ -250,6 +299,14 @@ def _current_identity(org: str, *, host: str, timeout: float, fresh: bool = Fals
             resolved = {"id": identity, "login": login}
             _identity_cache[org] = resolved
             return resolved
+    try:
+        resolved = _identity_via_account(org, host=host, timeout=timeout)
+    except ProviderCliError as exc:
+        last = last or exc
+        resolved = None
+    if resolved:
+        _identity_cache[org] = resolved
+        return resolved
     if last is not None:
         raise last
     raise ProviderCliError(f"could not resolve the authenticated identity on {org}")

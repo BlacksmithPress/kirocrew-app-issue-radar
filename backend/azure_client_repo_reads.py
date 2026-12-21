@@ -486,6 +486,42 @@ def list_contributed_repos(
     del login  # the organization and its projects come from the az session
     del within_days  # no activity timestamp exists to filter on -- see the docstring
     org = _default_organization(host=host, timeout=timeout)
+    # LOCAL PATCH: one organization-wide repositories call (a single request) instead
+    # of one request per project, which took minutes on an org with 150+ projects.
+    # Any failure falls through to the original per-project loop below.
+    try:
+        all_repos = _values(
+            _az_invoke(
+                org=org,
+                area="git",
+                resource="repositories",
+                host=host,
+                timeout=timeout,
+                api_version=_API_GIT,
+            )
+        )
+    except (ProviderCliError, ProviderPermissionError):
+        all_repos = []
+    if all_repos:
+        fast_rows: list[dict] = []
+        for repo in all_repos:
+            project = _obj(repo.get("project"))
+            name = str(project.get("name") or "")
+            repo_name = str(repo.get("name") or "")
+            if _bad_segment(name) or _bad_segment(repo_name) or repo.get("isDisabled"):
+                continue
+            fast_rows.append(
+                {
+                    "owner": f"{org}/{name}",
+                    "repo": repo_name,
+                    "full_name": f"{org}/{name}/{repo_name}",
+                    "pushed_at": None,
+                    "private": str(project.get("visibility") or "private").lower() != "public",
+                    "description": project.get("description"),
+                }
+            )
+        if fast_rows:
+            return fast_rows, False
     projects = _az_invoke_paged(
         org=org,
         area="core",

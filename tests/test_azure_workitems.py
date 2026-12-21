@@ -153,6 +153,14 @@ class AzureReadTestCase(unittest.TestCase):
     def setUp(self) -> None:
         _clear_caches()
         self.addCleanup(_clear_caches)
+        # The identity fallback shells out to `az account show`; no test may spawn a
+        # real `az`, so an unregistered account lookup is a miss unless a test
+        # patches `_az_run` itself.
+        patcher = mock.patch.object(
+            azure_client, "_az_run", side_effect=ProviderSetupError("no az", reason="not_installed")
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
 
 class TestResponseShapeReaders(unittest.TestCase):
@@ -596,6 +604,61 @@ class TestCurrentIdentity(AzureReadTestCase):
             with self.assertRaises(ProviderCliError) as caught:
                 azure_client._current_identity("contoso", host=HOST, timeout=1.0)
         self.assertIn("profile route failed", str(caught.exception))
+
+    def _account(self, name: str, returncode: int = 0):
+        return mock.Mock(return_value=mock.Mock(returncode=returncode, stdout=f"{name}\n"))
+
+    def test_ims_search_resolves_the_identity_when_both_candidates_miss(self):
+        # Current azure-devops extensions reject the connectionData and profile
+        # areas ("--area is not present in current organization"); the identity then
+        # comes from the signed-in account name and an exact IMS match.
+        az = _Az(
+            connectionData=ProviderCliError("--area is not present in current organization"),
+            profiles=ProviderCliError("--area is not present in current organization"),
+            identities={
+                "value": [
+                    {"id": self.GUID, "properties": {"Account": {"$value": "ada@contoso.com"}}},
+                ]
+            },
+        )
+        with mock.patch.object(azure_client, "_az_invoke", az):
+            with mock.patch.object(azure_client, "_az_run", self._account("ada@contoso.com")):
+                identity = azure_client._current_identity("contoso", host=HOST, timeout=1.0)
+        self.assertEqual(identity, {"id": self.GUID, "login": "ada@contoso.com"})
+        self.assertEqual(az.resources, ["connectionData", "profiles", "identities"])
+        query = az.for_resource("identities")[0]["query"]
+        self.assertEqual(query["filterValue"], "ada@contoso.com")
+
+    def test_ims_search_accepts_only_an_exact_account_match(self):
+        az = _Az(
+            connectionData=ProviderCliError("connectionData failed"),
+            profiles=ProviderCliError("profile route failed"),
+            identities={
+                "value": [
+                    {"id": self.GUID, "properties": {"Account": {"$value": "ada.lovelace@contoso.com"}}},
+                ]
+            },
+        )
+        with mock.patch.object(azure_client, "_az_invoke", az):
+            with mock.patch.object(azure_client, "_az_run", self._account("ada@contoso.com")):
+                with self.assertRaises(ProviderCliError) as caught:
+                    azure_client._current_identity("contoso", host=HOST, timeout=1.0)
+        # The original failure is reported, not a guess from a near match.
+        self.assertIn("profile route failed", str(caught.exception))
+
+    def test_ims_search_is_skipped_for_a_non_email_account(self):
+        # A service principal's name is a GUID, which an IMS search cannot resolve.
+        az = _Az(
+            connectionData=ProviderCliError("connectionData failed"),
+            profiles=ProviderCliError("profile route failed"),
+        )
+        with mock.patch.object(azure_client, "_az_invoke", az):
+            with mock.patch.object(
+                azure_client, "_az_run", self._account("11111111-2222-3333-4444-555555555555")
+            ):
+                with self.assertRaises(ProviderCliError):
+                    azure_client._current_identity("contoso", host=HOST, timeout=1.0)
+        self.assertEqual(az.for_resource("identities"), [])
 
     def test_a_guid_without_any_name_resolves_with_a_null_login(self):
         # A service identity may carry no name at all. The GUID is the part callers
@@ -1404,7 +1467,9 @@ class TestListContributedRepos(AzureReadTestCase):
         self.assertEqual([row["repo"] for row in rows], ["widget-service"])
         # The refused projects are never even asked about.
         asked = [
-            dict(call["route"] or {}).get("project") for call in az.for_resource("repositories")
+            dict(call["route"]).get("project")
+            for call in az.for_resource("repositories")
+            if call.get("route")  # the route-less org-wide request is not a per-project ask
         ]
         self.assertEqual(asked, ["Widgets"])
 
@@ -1417,12 +1482,62 @@ class TestListContributedRepos(AzureReadTestCase):
         ceiling = azure_client._MAX_PAGES * azure_client._PAGE_SIZE
         with mock.patch.object(azure_client, "_az_invoke_paged", return_value=[{}] * ceiling):
             with mock.patch.object(azure_client, "_default_organization", return_value="contoso"):
-                with mock.patch.object(azure_client, "_az_invoke", _Az()):
+                with mock.patch.object(
+                    azure_client, "_az_invoke", _Az(repositories={"value": []})
+                ):
                     rows, truncated = azure_client.list_contributed_repos(
                         "ada", host=HOST, timeout=1.0
                     )
         self.assertEqual(rows, [])
         self.assertTrue(truncated)
+
+
+class TestListContributedReposOrgWide(AzureReadTestCase):
+    """One organization-wide request replaces a request per project.
+
+    An organization with 150+ projects made the per-project walk take minutes, and
+    the connect dialog showed a spinner the whole time.
+    """
+
+    def _repo(self, name, project_name, **over):
+        row = {"name": name, "project": {"name": project_name, "visibility": "private"}}
+        row.update(over)
+        return row
+
+    def test_a_single_request_lists_every_project_s_repositories(self):
+        az = _Az(
+            repositories={
+                "value": [
+                    self._repo("api", "Widgets", project={"name": "Widgets", "visibility": "public"}),
+                    self._repo("etl", "Data"),
+                    self._repo("old", "Data", isDisabled=True),
+                    self._repo("bad/name", "Data"),
+                ]
+            }
+        )
+        with mock.patch.object(azure_client, "_az_invoke", az):
+            with mock.patch.object(azure_client, "_default_organization", return_value="contoso"):
+                rows, truncated = azure_client.list_contributed_repos("ada", host=HOST, timeout=1.0)
+        self.assertEqual(
+            [(r["full_name"], r["private"]) for r in rows],
+            [("contoso/Widgets/api", False), ("contoso/Data/etl", True)],
+        )
+        self.assertFalse(truncated)
+        self.assertEqual(len(az.calls), 1)
+        self.assertIsNone(az.calls[0].get("route"))
+
+    def test_a_failed_org_wide_request_falls_back_to_the_per_project_walk(self):
+        def repositories(kwargs):
+            route = kwargs.get("route")
+            if not route:
+                raise ProviderCliError("org-wide listing unavailable")
+            return {"value": [{"name": "widget-service"}]}
+
+        az = _Az(projects={"value": [{"name": "Widgets"}]}, repositories=repositories)
+        with mock.patch.object(azure_client, "_az_invoke", az):
+            with mock.patch.object(azure_client, "_default_organization", return_value="contoso"):
+                rows, _ = azure_client.list_contributed_repos("ada", host=HOST, timeout=1.0)
+        self.assertEqual([r["full_name"] for r in rows], ["contoso/Widgets/widget-service"])
 
 
 class TestWorkItemTimeline(AzureReadTestCase):
