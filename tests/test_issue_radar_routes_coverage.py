@@ -42,6 +42,7 @@ phrase, and the issue-triage prompt) in
 patch helpers in ``issue_radar_routes_coverage_helpers.py``.
 """
 
+import time
 import unittest
 from unittest import mock
 from unittest.mock import AsyncMock
@@ -359,10 +360,11 @@ class TestHasWriteAccess(unittest.TestCase):
 
 class TestRepoCanWrite(unittest.TestCase):
     def test_stored_permissions_answer_without_a_provider_call(self):
+        # Stored a moment ago. An older answer is read again:
+        # tests/test_repo_permissions_refresh.py.
+        entry = {"permissions": {"push": True}, "permissions_checked_at": time.time()}
         with (
-            mock.patch.object(
-                store, "find_connected_repo", return_value={"permissions": {"push": True}}
-            ),
+            mock.patch.object(store, "find_connected_repo", return_value=entry),
             mock.patch.object(gh, "get_repo_permissions") as fetch,
         ):
             self.assertTrue(routes._repo_can_write(_key()))
@@ -843,7 +845,14 @@ class TestReposRoute(unittest.IsolatedAsyncioTestCase):
         return await routes._handle_repos(_get("repos"))
 
     async def test_rows_with_permissions_are_returned_untouched(self):
-        rows = [{"owner": "o", "repo": "r", "permissions": {"push": True}}]
+        rows = [
+            {
+                "owner": "o",
+                "repo": "r",
+                "permissions": {"push": True},
+                "permissions_checked_at": time.time(),
+            }
+        ]
         with (
             mock.patch.object(store, "list_connected_repos", return_value=rows),
             mock.patch.object(gh, "verify_repo_access") as verify,

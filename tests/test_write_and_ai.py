@@ -12,6 +12,7 @@ Three deterministic, subprocess-free surfaces:
   * routes permission gate — ``_has_write_access`` truth table + ``_repo_can_write``
     reading stored perms vs self-healing from a live fetch.
 """
+import time
 import unittest
 from typing import cast
 from unittest import mock
@@ -400,16 +401,23 @@ class TestWritePermissionGate(unittest.TestCase):
             self.assertTrue(routes._has_write_access({role: True}), role)
 
     def test_repo_can_write_reads_stored_permissions(self):
+        # Stored a moment ago, so the provider is not asked (and must not be: it
+        # is not stood in for here).
+        def stored(perms):
+            entry = {"owner": "o", "repo": "r", "permissions": perms}
+            return [{**entry, "permissions_checked_at": time.time()}]
+
         with mock.patch.object(
-            routes.store, "list_connected_repos",
-            return_value=[{"owner": "o", "repo": "r", "permissions": {"triage": True}}],
+            routes.github_client, "get_repo_permissions", side_effect=AssertionError("asked")
         ):
-            self.assertTrue(routes._repo_can_write(provider.key_from_parts("o", "r")))
-        with mock.patch.object(
-            routes.store, "list_connected_repos",
-            return_value=[{"owner": "o", "repo": "r", "permissions": {"pull": True}}],
-        ):
-            self.assertFalse(routes._repo_can_write(provider.key_from_parts("o", "r")))
+            with mock.patch.object(
+                routes.store, "list_connected_repos", return_value=stored({"triage": True})
+            ):
+                self.assertTrue(routes._repo_can_write(provider.key_from_parts("o", "r")))
+            with mock.patch.object(
+                routes.store, "list_connected_repos", return_value=stored({"pull": True})
+            ):
+                self.assertFalse(routes._repo_can_write(provider.key_from_parts("o", "r")))
 
     def test_repo_can_write_self_heals_when_missing(self):
         with mock.patch.object(

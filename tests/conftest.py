@@ -160,3 +160,15 @@ def bound_ctx(_isolated_home: Path):
     _host.bind(ctx)
     yield ctx
     _host.unbind()
+
+
+@pytest.fixture(autouse=True)
+def _forget_failed_permission_reads():
+    """``routes`` remembers, per repo, a permissions read that just failed and does
+    not repeat it for a minute. Tests reuse a few repo names, so one test's failure
+    must not decide whether the next one reads."""
+    from backend import routes
+
+    routes._permissions_read_failed_at.clear()
+    yield
+    routes._permissions_read_failed_at.clear()

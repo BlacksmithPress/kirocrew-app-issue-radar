@@ -186,6 +186,9 @@ choose **Connect** again.
 Writing needs at least triage access on the repository. With read-only access
 the page says **Connected read-only — triage or push access is needed to act**:
 it still shows everything and suggests labels, but does not change anything.
+If your access to the repository changed after you connected it, reload the
+page: Issue Radar checks your access again, at most once a minute, so there is
+no need to disconnect the repository.
 
 **A self-hosted GitLab is not offered.**
 Only gitlab.com and the GitLab addresses your Kiro Crew is set up to allow can

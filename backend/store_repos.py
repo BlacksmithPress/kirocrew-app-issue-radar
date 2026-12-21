@@ -13,6 +13,7 @@ import json
 import logging
 import shutil
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -211,7 +212,9 @@ def add_connected_repo(
 
     Stores the repo's ``permissions`` object (admin/maintain/push/pull/triage) so
     the UI can badge Read/Write access without a live call; updates it on
-    reconnect if a fresh value is supplied.
+    reconnect if a fresh value is supplied. A stored object carries
+    ``permissions_checked_at``, the time it was read from the provider, which is
+    what lets the routes read it again once it is old.
 
     Identity follows the provider's own case semantics (see :func:`_same_repo`).
     GitHub names are case-preserving but not case-sensitive, so ``acme/widget``
@@ -233,18 +236,19 @@ def add_connected_repo(
             (r for r in repos if _same_repo(r, owner, repo, provider=provider, host=host)), None
         )
         if existing is None:
-            repos.append(
-                {
-                    "owner": owner,
-                    "repo": repo,
-                    "provider": provider,
-                    "host": host,
-                    "enabled": True,
-                    "permissions": permissions,
-                }
-            )
+            existing = {
+                "owner": owner,
+                "repo": repo,
+                "provider": provider,
+                "host": host,
+                "enabled": True,
+                "permissions": permissions,
+            }
+            repos.append(existing)
         elif permissions is not None:
             existing["permissions"] = permissions
+        if permissions is not None:
+            existing["permissions_checked_at"] = time.time()
         write_config(config, root)
 
 
@@ -329,13 +333,14 @@ def set_repo_permissions(
     host: str = "github.com",
     root: Path | None = None,
 ) -> None:
-    """Persist a repo's permissions object into its config entry (self-heal path
-    for repos connected before permissions were tracked)."""
+    """Persist the permissions object the provider just answered into the repo's
+    config entry, stamped with the time of this call (``permissions_checked_at``)."""
     with _config_lock(root):
         config = read_config(root)
         for r in config.get("repos", []):
             if _same_repo(r, owner, repo, provider=provider, host=host):
                 r["permissions"] = permissions
+                r["permissions_checked_at"] = time.time()
         write_config(config, root)
 
 

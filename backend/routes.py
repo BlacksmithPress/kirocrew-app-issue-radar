@@ -69,6 +69,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 import time
 from functools import partial, wraps
 from typing import Any
@@ -231,6 +232,7 @@ from .http_routes.recommendations import (  # noqa: F401
 )
 from .http_routes.repositories import (  # noqa: F401
     _REPO_HEAL_CONCURRENCY,
+    _entry_key,
     _handle_add_settings_label,
     _handle_disconnect,
     _handle_get_settings,
@@ -732,35 +734,132 @@ def _has_write_access(perms: dict | None) -> bool:
     )
 
 
+# How long a stored permissions object is used before the provider is asked again.
+# The object is written at connect, and a role granted or removed afterwards has to
+# reach the Read Only badge and the write gate without a disconnect. It is also the
+# rate limit: one provider read per repo per window, however often the repo list is
+# loaded or a write is tried.
+_PERMISSIONS_MAX_AGE_SEC = 60.0
+_PermissionsKey = tuple[str, str, str, str]
+# When the last read of a repo's permissions FAILED, by repo. A failed read stores
+# nothing, so without this every repo list load and every write would ask again
+# (and wait out a timeout) for as long as the provider is unreachable. In memory
+# only: a restart may ask once more.
+_permissions_read_failed_at: dict[_PermissionsKey, float] = {}
+# One lock per repo, held across its provider read. The repo list and the write
+# gate both read through `_current_permissions`, so requests that arrive together
+# share one read, and an answer that comes back late cannot replace a newer one.
+# Per repo, so a slow provider for one repo does not hold up writes to another.
+_permissions_read_locks: dict[_PermissionsKey, threading.Lock] = {}
+
+
+def _within_permissions_window(timestamp: object) -> bool:
+    """True when *timestamp* is a time less than one window ago.
+
+    A missing or malformed one is not, and neither is one from the future (the
+    clock was set back): trusting that would skip the read for as long as the
+    clock had moved."""
+    if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)):
+        return False
+    return 0 <= time.time() - timestamp < _PERMISSIONS_MAX_AGE_SEC
+
+
+def _permissions_key(key: provider.RepoKey) -> _PermissionsKey:
+    return (
+        key.provider,
+        key.host,
+        store.name_compare_key(key.owner, key.provider),
+        store.name_compare_key(key.repo, key.provider),
+    )
+
+
+def _permissions_due(key: provider.RepoKey, entry: dict) -> bool:
+    """True when the provider should be asked for this repo's permissions.
+
+    It should when *entry* has no permissions object, or one whose
+    ``permissions_checked_at`` is a window old. An object stored before that stamp
+    existed has no known age, so it is due at once. Either way a read that failed
+    inside the last window means not yet."""
+    if isinstance(entry.get("permissions"), dict) and _within_permissions_window(
+        entry.get("permissions_checked_at")
+    ):
+        return False
+    return not _within_permissions_window(_permissions_read_failed_at.get(_permissions_key(key)))
+
+
+def _stored_permissions(key: provider.RepoKey) -> tuple[dict | None, bool]:
+    """The repo's stored permissions object, and whether a provider read is due."""
+    entry = store.find_connected_repo(key.owner, key.repo, provider=key.provider, host=key.host)
+    entry = entry if entry is not None else {}
+    perms = entry.get("permissions")
+    return (perms if isinstance(perms, dict) else None), _permissions_due(key, entry)
+
+
+def _current_permissions(key: provider.RepoKey, read: Any) -> dict | None:
+    """The repo's permissions object: the stored one, read again when it is due.
+
+    *read* asks the provider and returns its permissions object. What it returns is
+    stored as it is. When it raises, or returns no object, the stored answer stands
+    (``None`` when there is none) and the provider is not asked again for a window.
+    Blocking (config file, provider CLI): call off the event loop."""
+    stored, due = _stored_permissions(key)
+    if not due:
+        return stored
+    with _permissions_read_locks.setdefault(_permissions_key(key), threading.Lock()):
+        # Read again under the lock: a caller that waited here finds the answer the
+        # one ahead of it stored.
+        stored, due = _stored_permissions(key)
+        if not due:
+            return stored
+        try:
+            perms = read()
+        except Exception as exc:
+            _permissions_read_failed_at[_permissions_key(key)] = time.time()
+            if not isinstance(exc, GhCliError):
+                if stored is None:
+                    raise
+                # Not a provider failure, so it is worth a line; the stored answer
+                # still stands rather than a write gate that used to answer raising.
+                logger.warning(
+                    "issue-radar: reading repo permissions raised %s; keeping the stored answer",
+                    type(exc).__name__,
+                )
+            return stored
+        if not isinstance(perms, dict):
+            _permissions_read_failed_at[_permissions_key(key)] = time.time()
+            return stored
+        store.set_repo_permissions(key.owner, key.repo, perms, provider=key.provider, host=key.host)
+        return perms
+
+
 def _repo_can_write(key: provider.RepoKey) -> bool | None:
     """Best-effort "can the current provider user edit issues on this repo?".
 
-    Prefers the permissions stored at connect time (fast, no network); if the
-    repo entry has none, fetches once and self-heals the store. Returns ``None``
-    when it genuinely cannot tell (gh error) — callers treat ``None`` as DENIED
-    (``is not True`` → 403), so a transient permissions-read failure shows the
-    repo as read-only until the next successful refresh rather than allowing an
-    unauthenticated write. This is deliberately fail-closed: a brief period of
-    degraded write access is preferable to a single unauthorized mutation.
+    Serves the stored permissions while they are fresh (fast, no network). Once
+    they are older than ``_PERMISSIONS_MAX_AGE_SEC``, or the entry has none, asks
+    the provider and stores the answer, so a role granted or removed after the repo
+    was connected takes effect here.
+
+    When that read fails and an earlier answer is stored, the earlier answer stands
+    and the read is not tried again for a window: it is what the provider last
+    said, so nothing is granted that the provider did not grant, and the provider
+    still refuses a write the user may no longer make. Returns ``None`` only when
+    there is no answer at all (a provider error with nothing stored) — callers
+    treat ``None`` as DENIED (``is not True`` → 403). This is deliberately
+    fail-closed: a brief period of degraded write access is preferable to a single
+    unauthorized mutation.
 
     On GitLab the permission object is derived from the caller's effective access
     level (project access or inherited group access, whichever is higher), with
     Reporter mapping to ``triage`` and Developer to ``push`` -- so the same
     ``_has_write_access`` gate applies unchanged."""
-    owner, repo = key.owner, key.repo
-    entry = store.find_connected_repo(owner, repo, provider=key.provider, host=key.host)
-    if entry is not None:
-        perms = entry.get("permissions")
-        if isinstance(perms, dict):
-            return _has_write_access(perms)
-    try:
-        perms = provider.client_for(key).get_repo_permissions(
-            owner, repo, **provider.call_kwargs(key)
-        )
-    except GhCliError:
-        return None
-    store.set_repo_permissions(owner, repo, perms, provider=key.provider, host=key.host)
-    return _has_write_access(perms)
+    perms = _current_permissions(
+        key,
+        lambda: provider.client_for(key).get_repo_permissions(
+            key.owner, key.repo, **provider.call_kwargs(key)
+        ),
+    )
+    return None if perms is None else _has_write_access(perms)
 
 
 def _register_on(app: Any) -> None:

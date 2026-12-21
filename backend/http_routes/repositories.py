@@ -1,6 +1,6 @@
 """Connected repositories, their triage settings, and the account-level reads.
 
-The switcher (``/repos`` with its bounded, concurrent permission self-heal), the
+The switcher (``/repos`` with its bounded, concurrent permission refresh), the
 connect dialog's picker (``/me``, ``/recent-repos``), per-repo settings (the
 revision-checked PUT and the append-only ``/settings/role``), the repo's label set
 and member roster, and disconnect. ``/connect`` itself stays in ``backend.routes``,
@@ -16,11 +16,26 @@ from aiohttp import web
 
 from .. import provider, store
 
-# Max concurrent live permission-verify calls when /repos self-heals rows connected
-# before permissions were tracked. Bounded so a switcher with many un-healed repos
-# fans out a few `gh` calls at once rather than an unbounded burst against the
-# provider, while still beating the old one-at-a-time loop that gated app open.
+# Max concurrent live permission-verify calls when /repos reads permissions again
+# (rows that have none, and rows whose stored answer is old). Bounded so a switcher
+# with many such repos fans out a few `gh` calls at once rather than an unbounded
+# burst against the provider, while still beating the old one-at-a-time loop that
+# gated app open.
 _REPO_HEAL_CONCURRENCY = 6
+
+
+def _entry_key(r: dict) -> provider.RepoKey:
+    """The key of one ``config.json`` repo entry.
+
+    Each entry carries its own provider+host, so a mixed GitHub/GitLab switcher
+    self-heals every row against the right server rather than asking GitHub about
+    a GitLab project."""
+    return provider.key_from_parts(
+        str(r.get("owner") or ""),
+        str(r.get("repo") or ""),
+        r.get("provider"),
+        r.get("host"),
+    )
 
 
 def _load_members(key: provider.RepoKey) -> tuple[list[dict], str]:
@@ -193,7 +208,9 @@ async def _handle_repos(request: web.Request) -> web.Response:
 
     Self-heals: any repo missing a cached ``permissions`` object (connected
     before permissions were tracked) gets one fetched live and written back,
-    so the UI can badge Read/Write access.
+    so the UI can badge Read/Write access. A stored object older than
+    ``routes._PERMISSIONS_MAX_AGE_SEC`` is fetched again the same way, so a role
+    granted or removed after connect changes the badge on the next load.
     """
     from .. import routes  # circular import: backend.routes imports this module
 
@@ -204,51 +221,33 @@ async def _handle_repos(request: web.Request) -> web.Response:
     # handful of legacy repos added seconds to first paint. A bounded gather fans
     # the reads out; the semaphore keeps it from spawning an unbounded burst of `gh`
     # when many repos need healing at once.
-    missing = [r for r in repos if not r.get("permissions")]
+    # The same fan-out reads again the rows whose stored answer is old. The read
+    # goes through routes._current_permissions, as the write gate's does, so the
+    # two share one provider read per repo per window.
+    missing = [r for r in repos if routes._permissions_due(_entry_key(r), r)]
     if missing:
         sem = asyncio.Semaphore(_REPO_HEAL_CONCURRENCY)
 
         async def _heal(r: dict) -> None:
-            # Each entry carries its own provider+host, so a mixed GitHub/GitLab
-            # switcher self-heals every row against the right server rather than
-            # asking GitHub about a GitLab project.
-            entry_key = provider.key_from_parts(
-                str(r.get("owner") or ""),
-                str(r.get("repo") or ""),
-                r.get("provider"),
-                r.get("host"),
-            )
+            entry_key = _entry_key(r)
             entry_client = provider.client_for(entry_key)
+
+            def _read() -> object:
+                return entry_client.verify_repo_access(
+                    entry_key.owner, entry_key.repo, **provider.call_kwargs(entry_key)
+                ).get("permissions")
+
             async with sem:
-                try:
-                    summary = await asyncio.to_thread(
-                        partial(
-                            entry_client.verify_repo_access,
-                            entry_key.owner,
-                            entry_key.repo,
-                            **provider.call_kwargs(entry_key),
-                        )
-                    )
-                except routes.GhCliError:
-                    # A single unreadable repo must not fail the batch — the same
-                    # per-row skip the serial loop had. It stays un-badged and
-                    # re-heals on the next /repos.
-                    return
-            perms = summary.get("permissions")
-            r["permissions"] = perms
-            await asyncio.to_thread(
-                partial(
-                    store.set_repo_permissions,
-                    entry_key.owner,
-                    entry_key.repo,
-                    perms,
-                    provider=entry_key.provider,
-                    host=entry_key.host,
-                )
-            )
+                # A single unreadable repo must not fail the batch — the same
+                # per-row skip the serial loop had. A row with no answer stays
+                # un-badged; a row that has one keeps it. Either is read again
+                # once a window has passed.
+                perms = await asyncio.to_thread(routes._current_permissions, entry_key, _read)
+            if perms is not None:
+                r["permissions"] = perms
 
         # return_exceptions so an unexpected error in one heal cannot abort the rest;
-        # _heal already swallows the expected GhCliError as a per-row skip.
+        # the expected GhCliError is already a per-row skip.
         await asyncio.gather(*(_heal(r) for r in missing), return_exceptions=True)
     return web.json_response({"repos": repos})
 
