@@ -6,6 +6,9 @@ Everything here sits on ``shortcut_transport._open``, the one network seam, whic
 
 from __future__ import annotations
 
+import os
+import stat
+import sys
 import urllib.error
 from pathlib import Path
 
@@ -63,18 +66,31 @@ def test_a_malformed_token_is_refused_without_echoing_it(monkeypatch, fake, bad)
 # ── the token file ────────────────────────────────────────────────────────
 
 
-def test_a_saved_token_is_read_back_owner_only():
-    import os
-    import stat
-
+def test_a_saved_token_is_read_back():
     assert transport.shortcut_token() == ""
     transport.save_token("  tok-123  ")
     assert transport.shortcut_token() == "tok-123"
     assert transport.has_token()
+    assert transport._token_path().parent.name == "secrets"  # app.json credentialMasks covers it
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="asserts POSIX file mode bits, which Windows does not carry",
+)
+def test_a_saved_token_is_owner_only_on_disk():
+    transport.save_token("tok-123")
     path = transport._token_path()
-    assert path.parent.name == "secrets"  # app.json credentialMasks covers it
     assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
     assert stat.S_IMODE(os.stat(path.parent).st_mode) == 0o700
+
+
+def test_a_saved_token_is_written_owner_only(monkeypatch):
+    # Every platform: Windows carries no mode bits, so check the request itself.
+    calls = []
+    monkeypatch.setattr(_host, "atomic_write", lambda *a, **kw: calls.append((a, kw)))
+    transport.save_token("tok-123")
+    assert calls == [((transport._token_path(), "tok-123"), {"restrict_to_owner": True})]
 
 
 def test_saving_again_replaces_and_clearing_forgets():
