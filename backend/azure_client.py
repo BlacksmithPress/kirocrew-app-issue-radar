@@ -86,7 +86,8 @@ from .errors import RepoUrlError as RepoUrlError  # noqa: F401 -- public re-expo
 #   ``azure_client_detail`` -- work-item detail, reference summaries, the issue and PR timelines
 #   ``azure_client_writes`` -- tags, state, assignees and comments on a work item or a PR
 #   ``azure_client_pulls`` -- pull-request lists, detail, checks, enrichment and search
-#   ``azure_client_pr_actions`` -- close or reopen, review, merge, auto-complete, a PR's builds
+#   ``azure_client_pr_actions`` -- close or reopen, review, merge, auto-complete, a PR's builds,
+#     and the CI-runs reads (recent builds, the viewer's own open PR heads)
 
 
 #: Owner modules, lowest layer first: the first holder of a name answers its reads.
@@ -208,9 +209,13 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         cancel_workflow_run,
         disable_auto_merge,
         enable_auto_merge,
+        CI_OWN_PULLS_TOP,
+        CI_RECENT_RUNS_PER_REPO,
         list_pr_workflow_runs,
+        list_recent_workflow_runs,
         merge_pull_request,
         rerun_workflow_run,
+        search_viewer_open_pull_heads,
         set_pr_state,
         submit_pr_review,
     )

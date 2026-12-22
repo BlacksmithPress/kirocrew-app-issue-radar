@@ -6,8 +6,8 @@ import { relativeTimeOrDate } from '../lib/format'
 import { fmtElapsed } from '../host/format'
 import { i18nT } from '../host/i18n'
 
-/** CI runs dashboard — recent GitHub Actions runs across every connected GitHub
- * repo, one block per repo.
+/** CI runs dashboard — recent GitHub Actions runs and Azure Pipelines builds
+ * across every connected GitHub and Azure DevOps repo, one block per repo.
  *
  * Read on demand: the query runs while this tab is mounted and on the Refresh
  * button, never in the background and never on window focus, so an install that

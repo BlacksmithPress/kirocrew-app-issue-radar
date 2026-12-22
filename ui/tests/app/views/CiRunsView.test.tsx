@@ -95,7 +95,7 @@ describe('CiRunsView', () => {
   it('says when no GitHub repo is connected', async () => {
     ciRuns.mockResolvedValue({ truncated: false, repos: [] })
     renderView()
-    expect(await screen.findByText('No GitHub repository is connected.')).toBeTruthy()
+    expect(await screen.findByText('No GitHub or Azure DevOps repository is connected.')).toBeTruthy()
   })
 
   it('shows a load error and reads again only on Refresh', async () => {
@@ -108,14 +108,14 @@ describe('CiRunsView', () => {
     ciRuns.mockResolvedValue({ truncated: true, repos: [] })
     fireEvent.click(screen.getByRole('button', { name: /Refresh/ }))
     await waitFor(() => expect(ciRuns).toHaveBeenCalledTimes(2))
-    expect(await screen.findByText('Not every connected GitHub repository is listed here.')).toBeTruthy()
+    expect(await screen.findByText('Not every connected GitHub or Azure DevOps repository is listed here.')).toBeTruthy()
   })
 
   it('keeps the Refresh button focused and inert while a read runs', async () => {
     let finish: (value: CiRunsResponse) => void = () => {}
     ciRuns.mockResolvedValueOnce({ truncated: false, repos: [] })
     renderView()
-    await screen.findByText('No GitHub repository is connected.')
+    await screen.findByText('No GitHub or Azure DevOps repository is connected.')
     ciRuns.mockImplementation(() => new Promise((resolve) => { finish = resolve }))
     const button = screen.getByRole('button', { name: /Refresh/ })
     button.focus()

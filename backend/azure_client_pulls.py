@@ -347,9 +347,24 @@ def _repo_id(org: str, project: str, repo: str, *, host: str, timeout: float) ->
 
 
 def _builds_for_sha(
-    org: str, project: str, repo: str, sha: str, *, host: str, timeout: float
+    org: str,
+    project: str,
+    repo: str,
+    sha: str,
+    *,
+    host: str,
+    timeout: float,
+    merge_sha: str = "",
 ) -> list[dict]:
-    """Builds whose source commit is ``sha``.
+    """Builds whose source commit is ``sha`` (or, for a PR, its merge commit).
+
+    A build started by a branch policy runs against the PR's MERGE commit
+    (``sourceVersion`` is ``lastMergeCommit``, and ``sourceBranch`` is
+    ``refs/pull/<n>/merge``), never against the commit on the source branch, so a
+    caller that knows the PR's current merge commit passes it as ``merge_sha`` and
+    both spellings match. A PR build of an OLDER push carries an older merge commit
+    and is therefore not matched, which is what keeps a stale failure from being
+    reported against the current head.
 
     Azure's build list has no commit filter, so the newest
     :data:`_BUILD_SCAN_TOP` builds for the repository are read and matched on
@@ -374,7 +389,10 @@ def _builds_for_sha(
             api_version=_API_BUILD,
         )
     )
-    return [row for row in rows if str(row.get("sourceVersion") or "").lower() == sha.lower()]
+    wanted = {sha.lower()}
+    if merge_sha:
+        wanted.add(merge_sha.lower())
+    return [row for row in rows if str(row.get("sourceVersion") or "").lower() in wanted]
 
 
 def _pr_number_for_sha(

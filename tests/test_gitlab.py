@@ -1534,7 +1534,12 @@ class TestClientParity(unittest.TestCase):
     # each client's own timeout budget. EVERY other keyword-only parameter is
     # caller-supplied and must match, because the routes pass the same kwargs to
     # whichever client they hold.
-    PROVIDER_LOCAL_KWARGS = frozenset({"host", "timeout"})
+    #
+    # ``merge_sha`` is the one other exception: Azure runs a PR's validation build
+    # against the PR's merge commit, so ``ci_watch`` passes the merge commit its own
+    # Azure own-PR search row carries to ``list_pr_workflow_runs``. Only that
+    # provider's rows have one, so no route or watch ever passes it to another client.
+    PROVIDER_LOCAL_KWARGS = frozenset({"host", "timeout", "merge_sha"})
 
     def _caller_kwargs(self, module, name: str) -> set[str]:
         return {

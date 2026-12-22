@@ -433,7 +433,7 @@ export default function RepoSettings({ repoRef }: { repoRef: RepoRef }) {
             components={{ cli: <code>{terms.cli}</code> }}
           />
         </StatLine>
-        {providerKeyOf(repoRef) === 'github' && (
+        {(providerKeyOf(repoRef) === 'github' || providerKeyOf(repoRef) === 'azure') && (
           <div className="mt-4 pt-3 border-t border-border">
             <SettingToggle
               on={settings.notify_on_own_pr_ci_failure}

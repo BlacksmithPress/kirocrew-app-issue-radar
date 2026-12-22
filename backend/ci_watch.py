@@ -1,8 +1,9 @@
 """Issue Radar — CI-failure alerts for the signed-in user's own pull requests.
 
 One pass of the in-process watcher (``watch._poll_once``), run only for the
-connected GitHub repos whose per-repo setting ``notify_on_own_pr_ci_failure`` is
-on. With no repo opted in it returns before touching ``gh``, so the watcher's
+connected GitHub and Azure DevOps repos whose per-repo setting
+``notify_on_own_pr_ci_failure`` is on. With no repo opted in it returns before
+touching ``gh`` or ``az``, so the watcher's
 calls and notifications are those of the new-issue pass and the crew sweep alone.
 
 Each cycle:
@@ -27,8 +28,9 @@ is re-read every :data:`SETTLED_RECHECK_SEC` rather than every cycle; that keeps
 a user with many quiet open PRs from spending a request per PR per minute, and
 still catches a re-run within a few minutes.
 
-Read-only and GitHub-only: it uses the user's existing ``gh`` session and never
-writes to the provider. Any ``gh`` error skips the affected repo for the cycle
+Read-only: it uses the user's existing ``gh`` or ``az`` session and never writes
+to the provider. On Azure DevOps a pipeline build stands in for a workflow run,
+and the own-PR list is a ``creatorId``-filtered PR read per repo. Any ``gh`` error skips the affected repo for the cycle
 and leaves its record untouched, so nothing is lost or reported twice. A note
 the rate limiter refuses, or that the notification history fails to persist, is
 left unrecorded, so the next cycle offers it again.
@@ -43,7 +45,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import Any
 
-from . import _host, gateway_rest, github_client, provider, store
+from . import _host, azure_client, gateway_rest, github_client, provider, store
 
 logger = logging.getLogger("kirocrew.app.issue-radar")
 
@@ -86,32 +88,90 @@ _head_failed: dict[str, set[str]] = {}
 
 def opted_in(settings: dict[str, Any], key: provider.RepoKey) -> bool:
     """Whether the CI-failure pass covers this repo."""
-    return key.provider == provider.GITHUB and bool(settings.get("notify_on_own_pr_ci_failure"))
+    return key.provider in _CI_CLIENTS and bool(settings.get("notify_on_own_pr_ci_failure"))
+
+
+#: The providers the watch reads, and the client each one's reads go through.
+_CI_CLIENTS: dict[str, Any] = {
+    provider.GITHUB: github_client,
+    provider.AZURE: azure_client,
+}
 
 
 async def poll_ci_failures(keys: list[provider.RepoKey]) -> None:
-    """Run one CI-failure pass over the opted-in repos in ``keys``."""
-    keys = [k for k in keys if k.provider == provider.GITHUB]
-    if not keys:
-        return
+    """Run one CI-failure pass over the opted-in repos in ``keys``.
+
+    Grouped by provider and host, because the own-PR search is one call per
+    provider session: a GitHub failure cannot skip the Azure repos, or the reverse.
+    """
+    groups: dict[tuple[str, str], list[provider.RepoKey]] = {}
+    for key in keys:
+        if key.provider in _CI_CLIENTS:
+            groups.setdefault((key.provider, key.host), []).append(key)
+    live: set[str] = set()
+    kept_slugs: set[str] = set()
+    for group in groups.values():
+        group_live = await _poll_group(group)
+        if group_live is None:
+            # The group's search failed, so nothing is known about its repos this
+            # cycle: keep everything the watch remembers for them.
+            kept_slugs.update(f"{k.owner}/{k.repo}".lower() for k in group)
+        else:
+            live |= group_live
+    # One cleanup after every group has run, so no group clears another's entries
+    # (each provider's heads are absent from the others' live sets). An entry is
+    # dropped only when no group listed its head and its repo's group did not fail.
+    def _kept(tag: str) -> bool:
+        return tag in live or tag.split("@", 1)[0] in kept_slugs
+
+    for tag in [t for t in _settled if not _kept(t)]:
+        _settled.pop(tag, None)
+    for tag in [t for t in _head_failed if not _kept(t)]:
+        _head_failed.pop(tag, None)
+
+
+async def _poll_group(keys: list[provider.RepoKey]) -> set[str] | None:
+    """One CI-failure pass over opted-in repos that share a provider and host.
+
+    Returns the head tags this group saw live, or ``None`` when its own-PR search
+    failed outright (the caller then keeps all of the group's remembered state).
+    """
+    client = _CI_CLIENTS[keys[0].provider]
+    kwargs = provider.call_kwargs(keys[0])
     try:
         found = await asyncio.to_thread(
-            github_client.search_viewer_open_pull_heads, [(k.owner, k.repo) for k in keys]
+            partial(
+                client.search_viewer_open_pull_heads,
+                [(k.owner, k.repo) for k in keys],
+                **kwargs,
+            )
         )
     except Exception:
         logger.warning("issue-radar CI watch: own-PR search failed", exc_info=True)
-        return
+        return None
     # A repo whose search had more open PRs than it reads is skipped for the
     # cycle: seeding or checking it from a partial list would announce failures
     # that were already there once a hidden PR comes into view.
     truncated = {f"{o}/{r}".lower() for o, r in found["truncated"]}
     if truncated:
         logger.warning(
-            "issue-radar CI watch: skipped %d repo(s) with more than %d open own PRs per search: %s",
+            "issue-radar CI watch: skipped %d repo(s) with more open own PRs than one search"
+            " reads: %s",
             len(truncated),
-            github_client.CI_SEARCH_PAGE_SIZE * github_client.CI_SEARCH_MAX_PAGES,
             ", ".join(sorted(truncated)),
         )
+    # A repo whose own read failed (an unreadable organization or repository) is
+    # skipped the same way, and for the same reason: reading it as "no open PRs"
+    # would clear its saved record, and its old failures would be announced again
+    # once it came back.
+    failed = {f"{o}/{r}".lower() for o, r in found.get("failed", [])}
+    if failed:
+        logger.warning(
+            "issue-radar CI watch: skipped %d repo(s) whose own-PR read failed: %s",
+            len(failed),
+            ", ".join(sorted(failed)),
+        )
+    truncated |= failed
     by_repo: dict[str, list[dict[str, Any]]] = {}
     for pull in found["pulls"]:
         by_repo.setdefault(f"{pull['owner']}/{pull['repo']}".lower(), []).append(pull)
@@ -129,10 +189,7 @@ async def poll_ci_failures(keys: list[provider.RepoKey]) -> None:
             logger.warning(
                 "issue-radar CI watch failed for %s/%s", key.owner, key.repo, exc_info=True
             )
-    for tag in [t for t in _settled if t not in live]:
-        _settled.pop(tag, None)
-    for tag in [t for t in _head_failed if t not in live]:
-        _head_failed.pop(tag, None)
+    return live
 
 
 def _head_tag(key: provider.RepoKey, sha: str) -> str:
@@ -167,8 +224,18 @@ async def _check_repo(key: provider.RepoKey, pulls: list[dict[str, Any]]) -> Non
             and time.monotonic() - last < SETTLED_RECHECK_SEC
         ):
             continue
+        # Azure builds a PR's validation run from the PR's MERGE commit, not from
+        # the head commit, so its row carries the merge commit to match them by.
+        extra = {"merge_sha": pull["merge_sha"]} if pull.get("merge_sha") else {}
         runs = await asyncio.to_thread(
-            partial(github_client.list_pr_workflow_runs, owner, repo, sha)
+            partial(
+                _CI_CLIENTS[key.provider].list_pr_workflow_runs,
+                owner,
+                repo,
+                sha,
+                **provider.call_kwargs(key),
+                **extra,
+            )
         )
         new_failed: list[dict[str, Any]] = []
         failed_ids: set[str] = set()

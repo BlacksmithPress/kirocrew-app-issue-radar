@@ -115,6 +115,7 @@ from .http_routes.ai import (  # noqa: F401
     _ui_language,
 )
 from .http_routes.ci_runs import (  # noqa: F401
+    _CI_CLIENTS,
     _CONCURRENCY,
     CI_RUNS_MAX_REPOS,
     _handle_ci_runs,
