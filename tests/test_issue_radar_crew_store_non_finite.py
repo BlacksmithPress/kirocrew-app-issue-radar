@@ -94,11 +94,15 @@ def test_a_non_finite_ttl_patch_leaves_the_stored_value_alone(tmp_path, literal)
     _assert_strict_json(cs.settings_path(OWNER, REPO, tmp_path))
 
 
+@pytest.mark.parametrize("field", ("max_open", "backstop_wake_secs"))
 @pytest.mark.parametrize("literal", NON_FINITE_LITERALS)
-def test_a_non_finite_max_open_is_ignored_like_any_out_of_range_value(tmp_path, literal):
+def test_a_non_finite_limit_is_ignored_like_any_out_of_range_value(tmp_path, field, literal):
     crew = _crew(tmp_path)
-    updated = cs.update_crew(OWNER, REPO, crew["id"], {"max_open": json.loads(literal)}, tmp_path)
-    assert updated["max_open"] == cs._DEFAULT_CREW["max_open"]
+    updated = cs.update_crew(OWNER, REPO, crew["id"], {field: json.loads(literal)}, tmp_path)
+    assert updated[field] == cs._DEFAULT_CREW[field]
+    _poison(cs.crew_path(OWNER, REPO, crew["id"], tmp_path), field, literal)
+    got = cs.read_crew(OWNER, REPO, crew["id"], tmp_path)
+    assert got is not None and got[field] == cs._DEFAULT_CREW[field]
 
 
 @pytest.mark.parametrize("literal", NON_FINITE_LITERALS)

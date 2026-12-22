@@ -9,7 +9,7 @@
  * open (pause writes `paused_reason`, the roster can flip `enabled`), so the diff
  * is a correctness property, not an optimization.
  *
- * ── Two things about this file that look like omissions and are not ──
+ * ── One thing about this file that looks like an omission and is not ──
  *
  * **The 409 is matched on the message, not a status code.** `issueRadarApi`
  * flattens every failure through `parseErrorBody` into `new Error(body.error)`,
@@ -18,14 +18,6 @@
  * long-term fix and belongs in `api.ts`, which this component does not own. Until
  * then `isNameTakenError` reads the store's own phrase — see its comment for why
  * the match is safe on this route.
- *
- * **Backstop wake is read-only.** The mock shows it as a field, but no
- * `backstop_wake_*` key exists on `Crew`, `CrewSpec`, `CrewPatch` or
- * `crew_store._DEFAULT_CREW` — `_validated_crew_patch` would drop it silently. An
- * editable input would therefore be a control that appears to save and does not,
- * which is worse than an honest read-only one. It is rendered with its real
- * value and a line saying it is fixed, exactly as the editing cap one section
- * below is.
  *
  * ── Closing is guarded, once there is something to lose ──
  *
@@ -63,11 +55,6 @@ import { useIssueRadar } from '../context'
 import { useImeGuard } from '../host/useImeGuard'
 import { RadioChipGroup, radioChip } from '../host/RadioChipGroup'
 
-/** Backstop wake, in seconds. A CONSTANT, not state: see the file header.
- *  Mirrors `crew_runtime_session.DEFAULT_IDLE_SECS`, the `idle_secs` every
- *  crew loop is armed with; `IssueRadarCrewEditor.test.tsx` fails if they drift. */
-const BACKSTOP_WAKE_SECONDS = 300
-
 /** `crew_store._DEFAULT_CREW`, mirrored so a fresh dialog shows what the store
  *  would have stored anyway — a create form that disagrees with the server's
  *  defaults teaches the user the wrong numbers. */
@@ -81,6 +68,7 @@ const DEFAULTS = {
   autoMerge: true,
   unattended: true,
   maxOpen: 3,
+  backstopWakeSecs: 300,
   worktreeRoot: '',
 }
 
@@ -95,6 +83,11 @@ const DEFAULTS = {
  *  it is not a number they can raise. */
 const SLOT_MIN = 1
 const SLOT_MAX = 20
+
+/** `crew_store.MIN/MAX_BACKSTOP_WAKE_SECS`. The store drops, not clamps, an
+ *  out-of-range value, so the editor clamps before saving. */
+const WAKE_MIN = 15
+const WAKE_MAX = 86400
 
 /** Every editable field, in one bag, so create and edit share one reducer-ish
  *  shape and the edit-mode diff has something to compare against. */
@@ -112,6 +105,8 @@ interface Draft {
   autoMerge: boolean
   unattended: boolean
   maxOpen: number
+  /** Text, so typing can pass through out-of-range values; clamped on blur and save. */
+  backstopWake: string
   worktreeRoot: string
 }
 
@@ -129,6 +124,7 @@ function draftFromCrew(crew: Crew | null | undefined): Draft {
       autoMerge: DEFAULTS.autoMerge,
       unattended: DEFAULTS.unattended,
       maxOpen: DEFAULTS.maxOpen,
+      backstopWake: String(DEFAULTS.backstopWakeSecs),
       worktreeRoot: DEFAULTS.worktreeRoot,
     }
   }
@@ -144,6 +140,7 @@ function draftFromCrew(crew: Crew | null | undefined): Draft {
     autoMerge: crew.auto_merge,
     unattended: crew.unattended,
     maxOpen: crew.max_open,
+    backstopWake: String(crew.backstop_wake_secs ?? DEFAULTS.backstopWakeSecs),
     worktreeRoot: crew.worktree_root,
   }
 }
@@ -522,8 +519,17 @@ export default function CrewEditor({ open, onClose, crew }: CrewEditorProps) {
     return Math.min(SLOT_MAX, Math.max(SLOT_MIN, n))
   }
 
+  /** *fallback* for an empty or non-integer entry. */
+  const clampWake = (raw: string, fallback: number) => {
+    const n = Number(raw)
+    if (raw.trim() === '' || !Number.isInteger(n)) return fallback
+    return Math.min(WAKE_MAX, Math.max(WAKE_MIN, n))
+  }
+
   const submit = useMutation({
     mutationFn: async () => {
+      const wake = clampWake(draft.backstopWake, crew?.backstop_wake_secs ?? DEFAULTS.backstopWakeSecs)
+      patch('backstopWake', String(wake))
       if (crew) {
         const p: CrewPatch = {}
         if (trimmedName !== crew.name) p.name = trimmedName
@@ -541,6 +547,9 @@ export default function CrewEditor({ open, onClose, crew }: CrewEditorProps) {
         if (draft.autoMerge !== crew.auto_merge) p.auto_merge = draft.autoMerge
         if (draft.unattended !== crew.unattended) p.unattended = draft.unattended
         if (draft.maxOpen !== crew.max_open) p.max_open = draft.maxOpen
+        if (wake !== (crew.backstop_wake_secs ?? DEFAULTS.backstopWakeSecs)) {
+          p.backstop_wake_secs = wake
+        }
         if (draft.worktreeRoot !== crew.worktree_root) p.worktree_root = draft.worktreeRoot
         return issueRadarApi.updateCrew(active, crew.id, p)
       }
@@ -557,6 +566,7 @@ export default function CrewEditor({ open, onClose, crew }: CrewEditorProps) {
         auto_merge: isGitlab(active) ? false : draft.autoMerge,
         unattended: draft.unattended,
         max_open: draft.maxOpen,
+        backstop_wake_secs: wake,
         worktree_root: draft.worktreeRoot,
       }
       return issueRadarApi.createCrew(active, spec)
@@ -1009,26 +1019,35 @@ export default function CrewEditor({ open, onClose, crew }: CrewEditorProps) {
                 onChange={e => patch('maxOpen', clampSlot(e.target.value, draft.maxOpen))}
               />
             </Field>
-            {/* No `hint`: the read-only note below already carries the one thing
-                there is to say about this field, and two muted lines under one
-                control read as two different facts. */}
             <Field
               id="crew-editor-backstop"
               label={t('apps.issueRadar.views.crews.editor.backstop_label')}
+              hint={t('apps.issueRadar.views.crews.editor.backstop_hint', {
+                min: WAKE_MIN,
+                max: WAKE_MAX,
+              })}
             >
               <Input
                 id="crew-editor-backstop"
                 data-testid="crew-editor-backstop"
                 className="w-full tabular-nums"
-                readOnly
-                value={BACKSTOP_WAKE_SECONDS}
-                aria-describedby="crew-editor-backstop-fixed"
+                type="number"
+                min={WAKE_MIN}
+                max={WAKE_MAX}
+                value={draft.backstopWake}
+                onChange={e => /^\d*$/.test(e.target.value) && patch('backstopWake', e.target.value)}
+                onBlur={() =>
+                  patch(
+                    'backstopWake',
+                    String(
+                      clampWake(
+                        draft.backstopWake,
+                        crew?.backstop_wake_secs ?? DEFAULTS.backstopWakeSecs,
+                      ),
+                    ),
+                  )
+                }
               />
-              <p id="crew-editor-backstop-fixed" className="mt-1.5 text-[12px] text-muted">
-                {t('apps.issueRadar.views.crews.editor.backstop_fixed', {
-                  seconds: BACKSTOP_WAKE_SECONDS,
-                })}
-              </p>
             </Field>
           </div>
 

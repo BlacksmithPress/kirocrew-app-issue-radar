@@ -859,7 +859,7 @@
             "automerge_gitlab_hint": "Disattivato su GitLab: il merge di ogni merge request lo esegue una persona.",
             "automerge_hint": "Esegue il merge quando le revisioni e verifiche obbligatorie passano.",
             "automerge_label": "Attiva il merge automatico quando è verde",
-            "backstop_fixed": "Fisso: ogni {{seconds}}s se nient’altro la sveglia.",
+            "backstop_hint": "Secondi tra un turno e l’altro quando nient’altro sveglia la squadra, da {{min}} a {{max}}.",
             "backstop_label": "Risveglio da inattività",
             "cancel": "Annulla",
             "conflicts_hint": "Solo file a chiavi o in sola aggiunta. Un conflitto in un hunk .py o .tsx passa invece in escalation.",

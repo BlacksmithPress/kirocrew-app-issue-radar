@@ -191,6 +191,12 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 #: The on/off settings above: stored only when the value is a JSON bool.
 _BOOL_SETTINGS = ("crew_answer_mentions", "crew_wake_on_new_work")
 
+#: A crew's idle wake in seconds (the editor's "Idle wake"), bounded to AutoNudge's
+#: loop interval range.
+DEFAULT_BACKSTOP_WAKE_SECS = 300
+MIN_BACKSTOP_WAKE_SECS = 15
+MAX_BACKSTOP_WAKE_SECS = 86400
+
 _DEFAULT_CREW: dict[str, Any] = {
     "labels": [],
     "auto_resolve_conflicts": True,
@@ -211,6 +217,7 @@ _DEFAULT_CREW: dict[str, Any] = {
     "worktree_root": "",
     "enabled": True,
     "paused_reason": "",
+    "backstop_wake_secs": DEFAULT_BACKSTOP_WAKE_SECS,
 }
 
 
@@ -288,6 +295,14 @@ def _validated_max_open(value: Any) -> int | None:
     """
     number = _finite_int(value)
     if number is None or not (MIN_MAX_OPEN <= number <= MAX_MAX_OPEN):
+        return None
+    return number
+
+
+def _validated_backstop_wake(value: Any) -> int | None:
+    """A crew's idle wake in seconds, or ``None`` to mean "keep the default"."""
+    number = _finite_int(value)
+    if number is None or not (MIN_BACKSTOP_WAKE_SECS <= number <= MAX_BACKSTOP_WAKE_SECS):
         return None
     return number
 
@@ -614,7 +629,7 @@ def _coerce_crew(rec: dict[str, Any]) -> dict[str, Any]:
     out["schema"] = CREW_SCHEMA
     if not isinstance(out.get("labels"), list):
         out["labels"] = []
-    # The two numbers on this record are coerced on READ as well as on write, for
+    # The numbers on this record are coerced on READ as well as on write, for
     # the reason `read_settings` gives about its own file: this is an ordinary JSON
     # file in the data home, so it can be hand-edited or restored from a backup
     # written by another version. Letting a bad one through is not cosmetic here.
@@ -627,6 +642,8 @@ def _coerce_crew(rec: dict[str, Any]) -> dict[str, Any]:
     # crew in one payload, so one poisoned record blanks the page for all of them.
     max_open = _validated_max_open(out.get("max_open"))
     out["max_open"] = max_open if max_open is not None else _DEFAULT_CREW["max_open"]
+    wake = _validated_backstop_wake(out.get("backstop_wake_secs"))
+    out["backstop_wake_secs"] = wake if wake is not None else _DEFAULT_CREW["backstop_wake_secs"]
     out["avatar_variant"] = _finite_int(out.get("avatar_variant"))
     # Same read-side discipline for the triage model: a hand-edited id the write
     # path would have refused reads as unset, so the crew runs on its work model.
@@ -812,6 +829,10 @@ def _validated_crew_patch(patch: dict[str, Any]) -> dict[str, Any]:
         val = _validated_max_open(patch["max_open"])
         if val is not None:
             out["max_open"] = val
+    if "backstop_wake_secs" in patch:
+        wake = _validated_backstop_wake(patch["backstop_wake_secs"])
+        if wake is not None:
+            out["backstop_wake_secs"] = wake
     if "labels" in patch and isinstance(patch["labels"], list):
         out["labels"] = [str(x) for x in patch["labels"] if isinstance(x, str) and x.strip()]
     if "avatar_variant" in patch:

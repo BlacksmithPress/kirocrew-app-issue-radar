@@ -132,6 +132,8 @@ export interface Crew {
   auto_merge: boolean
   unattended: boolean
   max_open: number
+  /** Optional: a gateway that predates it omits the field. */
+  backstop_wake_secs?: number
   worktree_root: string
   slot_key: string
   enabled: boolean
@@ -234,6 +236,7 @@ export interface CrewPatch {
   auto_merge?: boolean
   unattended?: boolean
   max_open?: number
+  backstop_wake_secs?: number
   enabled?: boolean
 }
 

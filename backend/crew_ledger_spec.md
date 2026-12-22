@@ -365,6 +365,7 @@ pre-projection state.
 | `auto_merge` | bool | default true. Decides the nudge's merge rule: true lets the crew arm the forge's own auto-merge on a green, mergeable PR; false tells it never to merge or arm, leaving the PR for a person. Governs only what the crew arms from then on: turning it off does not cancel an auto-merge already armed on a PR. Ignored on GitLab, where a crew never arms it (`merge_when_pipeline_succeeds` is a merge); see `crew_runtime_prompt.may_arm_auto_merge` |
 | `unattended` | bool | default true → per-slot trust, re-established each cycle |
 | `max_open` | int | default 3 |
+| `backstop_wake_secs` | int | default 300: the loop's idle wake in seconds, 15–86400. An out-of-range value is dropped, not clamped |
 | `worktree_root` | str | one worktree per issue lives under here |
 | `slot_key` | str | `issue-radar-<id>` for a crew created now; a crew the built-in created keeps `crew-<id>`. The key the record was born with, never rewritten. ASCII, no colon, already normalization-safe |
 | `enabled` / `paused_reason` | bool / str | a self-pause records why |

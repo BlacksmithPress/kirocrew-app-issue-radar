@@ -278,6 +278,7 @@ describe('CrewEditor — create mode', () => {
       within(screen.getByTestId('crew-editor-auto-merge')).getByRole('switch'),
     )
     fireEvent.change(screen.getByTestId('crew-editor-max-open'), { target: { value: '5' } })
+    fireEvent.change(screen.getByTestId('crew-editor-backstop'), { target: { value: '3600' } })
     fireEvent.change(screen.getByTestId('crew-editor-worktree'), {
       target: { value: '~/workplace/oss' },
     })
@@ -297,6 +298,7 @@ describe('CrewEditor — create mode', () => {
       auto_merge: false,
       unattended: true,
       max_open: 5,
+      backstop_wake_secs: 3600,
       worktree_root: '~/workplace/oss',
     })
     // A create that closes before the write lands would hide a 409.
@@ -794,25 +796,37 @@ describe('CrewEditor — the close guard', () => {
 })
 
 describe('CrewEditor — the idle wake shows the interval crews really use', () => {
-  it('matches the idle_secs the backend arms every crew loop with', async () => {
-    // REGRESSION (#25467): the field showed 120 while every crew loop is armed
-    // with `DEFAULT_IDLE_SECS = 300`. The number is read from the backend source,
-    // so a change on either side without the other fails here.
+  it('starts a new crew at the default the backend stores', async () => {
+    // REGRESSION (#25467): the field showed 120 while every crew loop was armed
+    // with 300. The number is read from the backend source, so a change on either
+    // side without the other fails here.
     const src = readFileSync(
       join(
-        __dirname, '..', '..', '..', 'backend', 'crew_runtime_session.py',
+        __dirname, '..', '..', '..', 'backend', 'crew_store_records.py',
       ),
       'utf8',
     )
-    const match = /^DEFAULT_IDLE_SECS = (\d+)$/m.exec(src)
+    const match = /^DEFAULT_BACKSTOP_WAKE_SECS = (\d+)$/m.exec(src)
     expect(match).not.toBeNull()
     const idleSecs = Number(match![1])
 
     await openCreate()
-    expect(screen.getByTestId('crew-editor-backstop')).toHaveValue(String(idleSecs))
-    expect(
-      screen.getByText(i18nT(`${K}.backstop_fixed`, { seconds: idleSecs })),
-    ).toBeInTheDocument()
+    expect(screen.getByTestId('crew-editor-backstop')).toHaveValue(idleSecs)
+  })
+
+  it('saves an edited idle wake clamped into the range the store keeps', async () => {
+    // The store DROPS an out-of-range value, so an unclamped 5 would save nothing.
+    renderEditor({ ...CREW, backstop_wake_secs: 600 })
+    await screen.findByTestId('crew-editor')
+    const field = screen.getByTestId('crew-editor-backstop')
+    expect(field).toHaveValue(600)
+    fireEvent.change(field, { target: { value: '5' } })
+    fireEvent.blur(field)
+    expect(field).toHaveValue(15)
+
+    fireEvent.click(submitBtn())
+    await waitFor(() => expect(mockApi.updateCrew).toHaveBeenCalledTimes(1))
+    expect(mockApi.updateCrew.mock.calls[0][2]).toEqual({ backstop_wake_secs: 15 })
   })
 })
 

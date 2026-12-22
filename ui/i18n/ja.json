@@ -801,7 +801,7 @@
             "automerge_gitlab_hint": "GitLab ではオフ: 各マージリクエストは人がマージします。",
             "automerge_hint": "必要なレビューとチェックが完了したらマージします。",
             "automerge_label": "グリーンになったら自動マージを有効化",
-            "backstop_fixed": "固定値: 他に起こすものがなければ {{seconds}} 秒ごと。",
+            "backstop_hint": "他にクルーを起こすものがないときのターン間隔（秒）。{{min}}〜{{max}}。",
             "backstop_label": "アイドル起動",
             "cancel": "キャンセル",
             "conflicts_hint": "キー付き / 追記のみのファイルに限ります。.py や .tsx のハンクでの競合はエスカレーションされます。",

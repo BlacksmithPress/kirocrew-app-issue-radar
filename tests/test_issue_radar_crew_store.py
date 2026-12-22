@@ -74,6 +74,7 @@ def test_create_assigns_id_slot_key_and_seed(tmp_path):
     assert crew["avatar_seed"] == "Andromeda"
     assert crew["schema"] == cs.CREW_SCHEMA
     assert crew["max_open"] == 3
+    assert crew["backstop_wake_secs"] == 300
     assert "max_escalated" not in crew, "a crew never holds work for a human"
     assert crew["auto_merge"] is True and crew["unattended"] is True
 
@@ -248,6 +249,12 @@ def test_out_of_range_limits_are_ignored(tmp_path):
     crew = _crew(tmp_path)
     updated = cs.update_crew(OWNER, REPO, crew["id"], {"max_open": 0}, tmp_path)
     assert updated["max_open"] == 3
+    for wake in (14, 86401):
+        updated = cs.update_crew(OWNER, REPO, crew["id"], {"backstop_wake_secs": wake}, tmp_path)
+        assert updated["backstop_wake_secs"] == 300
+    for wake in (15, 86400):
+        updated = cs.update_crew(OWNER, REPO, crew["id"], {"backstop_wake_secs": wake}, tmp_path)
+        assert updated["backstop_wake_secs"] == wake
 
 
 def test_suggest_names_skips_taken_and_degrades_when_pool_is_spent(tmp_path):

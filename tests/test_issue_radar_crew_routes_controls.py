@@ -293,6 +293,22 @@ class TestUpdateRevokesWhenAutoApprovalIsWithdrawn(_ArmedCrew, _CrewRouteCase):
         self.assertEqual(self._rearmed(svc), 2)
         self.assertTrue(self._loop(svc, crew).active)
 
+    async def test_editing_the_idle_wake_rearms_the_loop_at_the_new_interval(self):
+        """The editor's Idle wake is stored on the crew and reaches the running loop,
+        which keeps its interval until it is armed again."""
+        crew = self.crew("Andromeda")
+        _slot, app, svc = self._armed(crew)
+        res = await self._patch(
+            app, svc, owner=OWNER, repo=REPO, id=crew["id"], backstop_wake_secs=3600
+        )
+        self.assertEqual(res.status, 200)
+        self.assertEqual(_payload(res)["crew"]["backstop_wake_secs"], 3600)
+        self.assertEqual(self._rearmed(svc), 1)
+        self.assertEqual(self._loop(svc, crew).idle_secs, 3600)
+        await self._patch(app, svc, owner=OWNER, repo=REPO, id=crew["id"], backstop_wake_secs=5)
+        self.assertEqual(self._rearmed(svc), 1)
+        self.assertEqual(self._loop(svc, crew).idle_secs, 3600)
+
     async def test_turning_auto_merge_off_refreshes_the_armed_loops_merge_rule(self):
         """Idle-timer turns resend the cached prompt, so a GitHub crew switched off
         would keep being told to arm auto-merge until a signal wake."""

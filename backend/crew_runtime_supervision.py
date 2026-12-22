@@ -629,10 +629,10 @@ async def refresh_crew_loop_message(
 
     An idle-timer fire sends the loop's stored message, composed when it was armed. A
     record edit that changes what a turn is told (the operator's ``extra_prompt``, or
-    ``auto_merge`` and with it the merge rule) reaches neither, so the crew update
-    route calls this and the next timer turn carries the edit. ``ctx.chat_slots``
-    offers no update of a loop's message, so a running loop is armed again with the
-    new prompt, replacing it; a stopped loop is left for the watchdog. Returns whether
+    ``auto_merge`` and with it the merge rule) or how often (``backstop_wake_secs``)
+    reaches neither, so the crew update route calls this and the next timer turn
+    carries the edit. ``ctx.chat_slots`` offers no update of a loop's message or
+    interval, so a running loop is armed again with the new prompt, replacing it; a stopped loop is left for the watchdog. Returns whether
     a loop was re-armed.
     """
     slot = crew_slots.live_slot(state, _slot_key(crew))

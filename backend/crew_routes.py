@@ -899,11 +899,11 @@ async def _handle_crew_update(request: web.Request) -> web.Response:
     crew_model.note_triage_change(
         slot, before, crew, released=body.get("model_held") is False, state=state
     )
-    prompt_fields = ("extra_prompt", "auto_merge")
+    prompt_fields = ("extra_prompt", "auto_merge", "backstop_wake_secs")
     if state is not None and any(before.get(f) != crew.get(f) for f in prompt_fields):
-        # The armed loop caches its prompt; without this an idle-timer turn keeps
-        # sending the old Additional prompt or merge rule until a signal wake
-        # recomposes it.
+        # The armed loop caches its prompt and interval; without this an idle-timer
+        # turn keeps the old Additional prompt, merge rule or idle wake until a
+        # signal wake recomposes it.
         await crew_runtime.refresh_crew_loop_message(
             state, key.owner, key.repo, crew, routes._scope(key), key
         )

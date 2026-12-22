@@ -31,8 +31,9 @@ APP_NAME = "issue-radar"
 #: Crews get a turn on this idle gap when the sweep has nothing to report. The
 #: watcher is the real scheduler (it fires on an actual signal, new work included);
 #: this is the fallback clock for whatever the watcher cannot see, so it is
-#: deliberately slow. ``autonudge`` clamps it to [15s, 24h].
-DEFAULT_IDLE_SECS = 300
+#: deliberately slow. ``autonudge`` clamps it to [15s, 24h]. Each crew can override
+#: it with ``backstop_wake_secs``.
+DEFAULT_IDLE_SECS = crew_store.DEFAULT_BACKSTOP_WAKE_SECS
 
 #: The last title this process set on each crew slot: ``slot key -> (slot object id,
 #: title)``. ``ctx.chat_slots.set_title`` stores the title redacted and pushes it to
@@ -352,7 +353,7 @@ async def arm_crew_loop(
         state,
         slot,
         message=message,
-        idle_secs=DEFAULT_IDLE_SECS,
+        idle_secs=crew.get("backstop_wake_secs") or DEFAULT_IDLE_SECS,
         max_cycles=0,
         stop_sentinel_path=str(sentinel),
     )

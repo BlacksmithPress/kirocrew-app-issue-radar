@@ -830,7 +830,7 @@
             "automerge_gitlab_hint": "Off on GitLab: a person merges each merge request.",
             "automerge_hint": "Merges once its required reviews and checks pass.",
             "automerge_label": "Arm auto-merge when green",
-            "backstop_fixed": "Fixed: every {{seconds}}s if nothing else wakes it.",
+            "backstop_hint": "Seconds between turns when nothing else wakes the crew, from {{min}} to {{max}}.",
             "backstop_label": "Idle wake",
             "cancel": "Cancel",
             "conflicts_hint": "Only keyed / append-only files.",

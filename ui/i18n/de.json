@@ -830,7 +830,7 @@
             "automerge_gitlab_hint": "Auf GitLab aus: Jeden Merge Request mergt ein Mensch.",
             "automerge_hint": "Mergt, sobald die erforderlichen Reviews und Checks bestanden sind.",
             "automerge_label": "Auto-Merge bei grün aktivieren",
-            "backstop_fixed": "Fest: alle {{seconds}} s, wenn nichts anderes sie weckt.",
+            "backstop_hint": "Sekunden zwischen zwei Durchläufen, wenn nichts anderes die Crew weckt, von {{min}} bis {{max}}.",
             "backstop_label": "Leerlauf-Weckruf",
             "cancel": "Abbrechen",
             "conflicts_hint": "Nur bei schlüsselbasierten Dateien und solchen, an die nur angefügt wird. Ein Konflikt in einem .py- oder .tsx-Hunk eskaliert stattdessen.",
