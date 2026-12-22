@@ -13,7 +13,8 @@ workspace:
           | a team's mention name or id    stories whose team (group) is that team
 
 The API token decides which workspace is reachable; :func:`verify_repo_access`
-refuses a URL whose slug is not the token's workspace.
+refuses a URL whose slug is not the token's workspace, and every other call
+refuses a connection whose slug is not the workspace saved with the token.
 
 What Shortcut does not have. No pull requests, merges, checks, reviews or CI
 runs: the PR reads answer empty, and every PR write refuses with
@@ -127,6 +128,22 @@ def parse_shortcut_repo_url(link: str) -> tuple[str, str]:
 # ── shared reads ───────────────────────────────────────────────────────────
 
 
+def _workspace(owner: str) -> str:
+    """``owner`` as a slug, refused unless the stored token was saved for that workspace.
+
+    A token replaced by one for another workspace must not let an old connection
+    read or change the new workspace's stories by number.
+    """
+    slug = check_slug(owner)
+    token_slug = transport.token_workspace()
+    if token_slug != slug:
+        raise ProviderPermissionError(
+            f"the saved Shortcut token is for workspace {token_slug!r}, "
+            f"but this connection is for workspace {slug!r}"
+        )
+    return slug
+
+
 def _members(timeout: float) -> dict[str, str]:
     return norm.member_map(transport.request("GET", "/members", timeout=timeout))
 
@@ -178,7 +195,7 @@ def _list(
     owner: str, repo: str, *, timeout: float, extra: str = "", limit: int = transport.SEARCH_RESULT_CAP
 ) -> list[dict]:
     """Open stories in the scope (all, or up to ``limit`` matching ``extra``), newest update first."""
-    slug = check_slug(owner)
+    slug = _workspace(owner)
     group = _group(check_scope(repo), timeout)
     states = _states(timeout)
     members = _members(timeout)
@@ -199,7 +216,7 @@ def _closed_rows(owner: str, repo: str, *, timeout: float) -> list[dict]:
     ``POST /stories/search`` filters by completion date on the server, so the
     newest closed stories are never cut off by an arbitrary search prefix.
     """
-    slug = check_slug(owner)
+    slug = _workspace(owner)
     group = _group(check_scope(repo), timeout)
     states = _states(timeout)
     members = _members(timeout)
@@ -230,9 +247,7 @@ def _me(timeout: float) -> dict:
     return me
 
 
-def _workspace_slug(me: dict) -> str:
-    workspace = me.get("workspace2") if isinstance(me.get("workspace2"), dict) else {}
-    return str(workspace.get("url_slug") or "").lower()
+_workspace_slug = transport.workspace_slug
 
 
 def _permissions(timeout: float) -> dict:
@@ -252,7 +267,10 @@ def _permissions(timeout: float) -> dict:
 
 @transport.one_token
 def verify_repo_access(owner: str, repo: str, *, timeout: float = TIMEOUT_SEC) -> dict:
-    """Check the token reaches ``owner``'s workspace and the scope exists."""
+    """Check the token reaches ``owner``'s workspace and the scope exists.
+
+    Asks Shortcut itself (``/member``), not the slug stored beside the token.
+    """
     slug = check_slug(owner)
     scope = check_scope(repo)
     me = _me(timeout)
@@ -277,7 +295,7 @@ def verify_repo_access(owner: str, repo: str, *, timeout: float = TIMEOUT_SEC) -
 
 @transport.one_token
 def get_repo_permissions(owner: str, repo: str, *, timeout: float = TIMEOUT_SEC) -> dict:
-    check_slug(owner)
+    _workspace(owner)
     check_scope(repo)
     return _permissions(timeout)
 
@@ -323,7 +341,7 @@ def list_recent_open_issues(
 @transport.one_token
 def list_repo_labels(owner: str, repo: str, *, timeout: float = TIMEOUT_SEC) -> list[dict]:
     """Every label in the workspace (Shortcut labels are workspace-wide)."""
-    check_slug(owner)
+    _workspace(owner)
     check_scope(repo)
     rows = transport.request("GET", "/labels", params={"slim": "true"}, timeout=timeout) or []
     return [
@@ -336,7 +354,7 @@ def list_repo_labels(owner: str, repo: str, *, timeout: float = TIMEOUT_SEC) -> 
 @transport.one_token
 def list_repo_collaborators(owner: str, repo: str, *, timeout: float = PAGINATE_TIMEOUT_SEC) -> list[dict]:
     """Active workspace members (only the team's, for a team scope)."""
-    check_slug(owner)
+    _workspace(owner)
     group = _group(check_scope(repo), timeout)
     team = {str(i) for i in group.get("member_ids") or []} if group else None
     members = transport.request("GET", "/members", timeout=timeout) or []
@@ -363,9 +381,15 @@ def derive_members(issues: list[dict]) -> list[dict]:
 
 @transport.one_token
 def get_current_login(*, timeout: float = TIMEOUT_SEC) -> str | None:
-    """The token owner's mention name, or None when unavailable."""
+    """The token owner's mention name, or None when unavailable.
+
+    A missing or refused token is re-raised, as ``gitlab_client`` does, so the
+    Connect panel answers ``setup_required`` and shows the token field.
+    """
     try:
         return str(_me(timeout).get("mention_name") or "") or None
+    except ProviderSetupError:
+        raise
     except ProviderCliError:
         return None
 
@@ -410,7 +434,7 @@ def list_contributed_repos(
 
 @transport.one_token
 def get_issue_detail(owner: str, repo: str, number: int, *, timeout: float = TIMEOUT_SEC) -> dict:
-    slug = check_slug(owner)
+    slug = _workspace(owner)
     check_scope(repo)
     story = _story(number, timeout)
     return norm.norm_issue_detail(story, slug=slug, members=_members(timeout), states=_states(timeout))
@@ -421,7 +445,7 @@ def list_issue_timeline(
     owner: str, repo: str, number: int, *, timeout: float = PAGINATE_TIMEOUT_SEC
 ) -> list[dict]:
     """The story's comments, oldest first."""
-    check_slug(owner)
+    _workspace(owner)
     check_scope(repo)
     story = _story(number, timeout)
     members = _members(timeout)
@@ -432,7 +456,7 @@ def list_issue_timeline(
 
 @transport.one_token
 def get_ref_summary(owner: str, repo: str, number: int, *, timeout: float = TIMEOUT_SEC) -> dict:
-    slug = check_slug(owner)
+    slug = _workspace(owner)
     check_scope(repo)
     story = _story(number, timeout)
     return norm.ref_summary(story, slug=slug, members=_members(timeout), states=_states(timeout))
@@ -578,7 +602,7 @@ def _label_rows(story: dict) -> list[dict]:
 def add_issue_labels(
     owner: str, repo: str, number: int, labels: list[str], *, timeout: float = TIMEOUT_SEC
 ) -> list[dict]:
-    check_slug(owner)
+    _workspace(owner)
     check_scope(repo)
     wanted = list(dict.fromkeys(_check_label(n) for n in labels))
     if not wanted:
@@ -591,7 +615,7 @@ def add_issue_labels(
 def remove_issue_label(
     owner: str, repo: str, number: int, label: str, *, timeout: float = TIMEOUT_SEC
 ) -> list[dict] | None:
-    check_slug(owner)
+    _workspace(owner)
     check_scope(repo)
     target = _check_label(label)
     return _label_rows(_bulk_update(number, {"labels_remove": [{"name": target}]}, timeout))
@@ -627,7 +651,7 @@ def set_issue_state(
     ``state_reason`` is accepted for parity and ignored.
     """
     del state_reason
-    check_slug(owner)
+    _workspace(owner)
     check_scope(repo)
     if state not in ("open", "closed"):
         raise ProviderCliError(f"invalid story state: {state!r}")
@@ -650,7 +674,7 @@ def set_issue_assignees(
     Sent as deltas against the story's current owners. An owner with no
     mention name in ``/members`` is invisible in the UI, so it is never removed.
     """
-    check_slug(owner)
+    _workspace(owner)
     check_scope(repo)
     members = _members(timeout)
     by_login = {login.lower(): uuid for uuid, login in members.items()}
@@ -715,7 +739,7 @@ def _post_comment(number: int, body: str, timeout: float, parent_id: int | None 
 def add_issue_comment(
     owner: str, repo: str, number: int, body: str, *, timeout: float = TIMEOUT_SEC
 ) -> dict:
-    check_slug(owner)
+    _workspace(owner)
     check_scope(repo)
     return _post_comment(number, body, timeout)
 
@@ -725,7 +749,7 @@ def post_comment_batch(
     owner: str, repo: str, number: int, target: str, items: list[dict], *, timeout: float = TIMEOUT_SEC
 ) -> dict:
     """Post story comments (and replies to a comment id) one after another."""
-    check_slug(owner)
+    _workspace(owner)
     check_scope(repo)
     if target != comment_batch.TARGET_ISSUE:
         raise ProviderInvalidInputError(_NO_PRS)

@@ -29,7 +29,7 @@ from shortcut_fake import TOKEN, FakeResponse, FakeShortcut
 def fake(monkeypatch):
     shortcut = FakeShortcut()
     monkeypatch.setattr(transport, "_open", shortcut)
-    monkeypatch.setattr(transport, "shortcut_token", lambda: TOKEN)
+    monkeypatch.setattr(transport, "stored_credentials", lambda: (TOKEN, "acme"))
     monkeypatch.setattr(transport.time, "sleep", lambda _s: None)
     return shortcut
 
@@ -46,7 +46,7 @@ def test_the_token_rides_only_in_the_shortcut_token_header(fake):
 
 
 def test_a_missing_token_is_a_setup_error_before_any_request(monkeypatch, fake):
-    monkeypatch.setattr(transport, "shortcut_token", lambda: "")
+    monkeypatch.setattr(transport, "stored_credentials", lambda: ("", ""))
     with pytest.raises(ProviderSetupError) as exc:
         transport.request("GET", "/member")
     assert exc.value.reason == "not_authenticated"
@@ -56,7 +56,7 @@ def test_a_missing_token_is_a_setup_error_before_any_request(monkeypatch, fake):
 
 @pytest.mark.parametrize("bad", ["has space", "tab\there", "née-ünicode", "line\nbreak"])
 def test_a_malformed_token_is_refused_without_echoing_it(monkeypatch, fake, bad):
-    monkeypatch.setattr(transport, "shortcut_token", lambda: bad)
+    monkeypatch.setattr(transport, "stored_credentials", lambda: (bad, "acme"))
     with pytest.raises(ProviderSetupError) as exc:
         transport.request("GET", "/member")
     assert bad not in str(exc.value)
@@ -66,34 +66,85 @@ def test_a_malformed_token_is_refused_without_echoing_it(monkeypatch, fake, bad)
 # ── the token file ────────────────────────────────────────────────────────
 
 
-def test_a_saved_token_is_read_back():
+@pytest.fixture
+def member_api(monkeypatch):
+    """Shortcut answers ``GET /member`` (workspace ``acme``) for a token being saved."""
+    shortcut = FakeShortcut()
+    monkeypatch.setattr(transport, "_open", shortcut)
+    return shortcut
+
+
+def test_a_saved_token_is_read_back(member_api):
     assert transport.shortcut_token() == ""
-    transport.save_token("  tok-123  ")
+    assert transport.save_token("  tok-123  ") == "acme"
     assert transport.shortcut_token() == "tok-123"
+    assert transport.stored_credentials() == ("tok-123", "acme")
     assert transport.has_token()
     assert transport._token_path().parent.name == "secrets"  # app.json credentialMasks covers it
+    assert member_api.calls[0]["headers"]["shortcut-token"] == "tok-123"
+
+
+def test_a_saved_token_is_read_back_with_this_app_installed(member_api, _isolated_home):
+    # An installed app.json declares secrets/ in credentialMasks, which the gateway's
+    # read gate refuses even to this app: the app must read its own file itself.
+    installed = _isolated_home / "apps" / "issue-radar"
+    installed.mkdir(parents=True, exist_ok=True)
+    (installed / "app.json").write_bytes((Path(__file__).resolve().parents[1] / "app.json").read_bytes())
+    transport.save_token("tok-123")
+    assert transport.stored_credentials() == ("tok-123", "acme")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+def test_a_link_at_the_token_file_is_not_followed(member_api, tmp_path):
+    transport.save_token("tok-123")
+    path = transport._token_path()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.write_text("tok-evil\nacme\n")
+    path.unlink()
+    path.symlink_to(elsewhere)
+    assert transport.stored_credentials() == ("", "")
+
+
+def test_a_token_shortcut_refuses_is_not_saved(member_api):
+    member_api.overrides[("GET", "/member")] = FakeResponse(401, {"message": "Unauthorized"})
+    with pytest.raises(ProviderSetupError):
+        transport.save_token("tok-bad")
+    assert transport.shortcut_token() == ""
+
+
+def test_a_token_whose_workspace_is_unnamed_is_not_saved(member_api):
+    member_api.overrides[("GET", "/member")] = {"mention_name": "riley"}
+    with pytest.raises(ProviderCliError, match="not saved"):
+        transport.save_token("tok-123")
+    assert transport.shortcut_token() == ""
+
+
+def test_a_token_stored_without_its_workspace_asks_for_it_again(monkeypatch):
+    monkeypatch.setattr(transport, "stored_credentials", lambda: (TOKEN, ""))
+    with pytest.raises(ProviderSetupError, match="Connect panel"):
+        transport.token_workspace()
 
 
 @pytest.mark.skipif(
     sys.platform == "win32",
     reason="asserts POSIX file mode bits, which Windows does not carry",
 )
-def test_a_saved_token_is_owner_only_on_disk():
+def test_a_saved_token_is_owner_only_on_disk(member_api):
     transport.save_token("tok-123")
     path = transport._token_path()
     assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
     assert stat.S_IMODE(os.stat(path.parent).st_mode) == 0o700
 
 
-def test_a_saved_token_is_written_owner_only(monkeypatch):
+def test_a_saved_token_is_written_owner_only(monkeypatch, member_api):
     # Every platform: Windows carries no mode bits, so check the request itself.
     calls = []
     monkeypatch.setattr(_host, "atomic_write", lambda *a, **kw: calls.append((a, kw)))
     transport.save_token("tok-123")
-    assert calls == [((transport._token_path(), "tok-123"), {"restrict_to_owner": True})]
+    assert calls == [((transport._token_path(), "tok-123\nacme\n"), {"restrict_to_owner": True})]
 
 
-def test_saving_again_replaces_and_clearing_forgets():
+def test_saving_again_replaces_and_clearing_forgets(member_api):
     transport.save_token("first")
     transport.save_token("second")
     assert transport.shortcut_token() == "second"
@@ -103,11 +154,12 @@ def test_saving_again_replaces_and_clearing_forgets():
 
 
 @pytest.mark.parametrize("bad", ["", "   ", "has space", "line\nbreak", "née", "x" * 600, 12])
-def test_a_malformed_token_is_never_saved(bad):
+def test_a_malformed_token_is_never_saved(bad, member_api):
     with pytest.raises(ProviderInvalidInputError) as exc:
         transport.save_token(bad)
     assert not isinstance(bad, str) or not bad.strip() or bad.strip() not in str(exc.value)
     assert transport.shortcut_token() == ""
+    assert member_api.calls == []
 
 
 def test_the_token_file_is_in_the_masked_directory():
@@ -239,7 +291,7 @@ def test_a_network_failure_is_a_provider_error(monkeypatch):
         raise urllib.error.URLError("connection refused")
 
     monkeypatch.setattr(transport._OPENER, "open", boom)
-    monkeypatch.setattr(transport, "shortcut_token", lambda: TOKEN)
+    monkeypatch.setattr(transport, "stored_credentials", lambda: (TOKEN, "acme"))
     with pytest.raises(ProviderCliError, match="could not reach Shortcut"):
         transport.request("GET", "/member")
 
@@ -379,7 +431,7 @@ def test_the_real_opener_does_not_follow_a_redirect(redirecting_server):
 def test_a_redirect_is_a_provider_error_and_the_token_goes_nowhere(monkeypatch, redirecting_server):
     server, hits = redirecting_server
     monkeypatch.setattr(transport, "API_ROOT", f"http://127.0.0.1:{server.server_port}/api/v3")
-    monkeypatch.setattr(transport, "shortcut_token", lambda: TOKEN)
+    monkeypatch.setattr(transport, "stored_credentials", lambda: (TOKEN, "acme"))
     with pytest.raises(ProviderCliError, match="redirected"):
         transport.request("GET", "/member")
     assert hits == [("/api/v3/member", TOKEN)]
@@ -399,7 +451,7 @@ def test_one_client_call_reads_the_token_once(monkeypatch, fake):
     from backend import shortcut_client
 
     reads = []
-    monkeypatch.setattr(transport, "shortcut_token", lambda: reads.append(1) or TOKEN)
+    monkeypatch.setattr(transport, "stored_credentials", lambda: reads.append(1) or (TOKEN, "acme"))
     shortcut_client.list_open_issues("acme", "all")
     assert len(fake.calls) >= 3  # members, workflows, search pages
     assert len(reads) == 1
@@ -409,7 +461,7 @@ def test_separate_client_calls_read_the_token_again(monkeypatch, fake):
     from backend import shortcut_client
 
     reads = []
-    monkeypatch.setattr(transport, "shortcut_token", lambda: reads.append(1) or TOKEN)
+    monkeypatch.setattr(transport, "stored_credentials", lambda: reads.append(1) or (TOKEN, "acme"))
     shortcut_client.list_repo_labels("acme", "all")
     shortcut_client.list_repo_labels("acme", "all")
     assert len(reads) == 2
@@ -420,7 +472,7 @@ def test_a_call_that_fails_validation_never_reads_the_token(monkeypatch, fake):
     from backend import shortcut_client
 
     reads = []
-    monkeypatch.setattr(transport, "shortcut_token", lambda: reads.append(1) or TOKEN)
+    monkeypatch.setattr(transport, "stored_credentials", lambda: reads.append(1) or (TOKEN, "acme"))
     with pytest.raises(Exception):
         shortcut_client.list_open_issues("../x", "all")
     assert reads == []

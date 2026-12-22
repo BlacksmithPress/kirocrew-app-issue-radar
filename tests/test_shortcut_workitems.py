@@ -6,7 +6,7 @@ import pytest
 
 from backend import shortcut_client as client
 from backend import shortcut_normalization as norm
-from backend.errors import ProviderCliError, ProviderPermissionError
+from backend.errors import ProviderCliError, ProviderPermissionError, ProviderSetupError
 from shortcut_fake import install, load
 
 M1 = "11111111-1111-4111-8111-111111111111"
@@ -328,10 +328,21 @@ def test_current_login(fake):
     assert client.get_current_login() == "riley"
 
 
-def test_current_login_is_none_without_a_token(monkeypatch, fake):
+def test_current_login_without_a_token_is_a_setup_error(monkeypatch, fake):
+    # Re-raised so the Connect panel answers setup_required and shows the token field.
     from backend import shortcut_transport
 
-    monkeypatch.setattr(shortcut_transport, "shortcut_token", lambda: "")
+    monkeypatch.setattr(shortcut_transport, "stored_credentials", lambda: ("", ""))
+    with pytest.raises(ProviderSetupError) as exc:
+        client.get_current_login()
+    assert exc.value.reason == "not_authenticated"
+    assert fake.calls == []
+
+
+def test_current_login_is_none_when_shortcut_fails_otherwise(fake):
+    from shortcut_fake import FakeResponse
+
+    fake.overrides[("GET", "/member")] = FakeResponse(500, {"message": "boom"})
     assert client.get_current_login() is None
 
 

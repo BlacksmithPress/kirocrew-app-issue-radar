@@ -146,6 +146,6 @@ def install(monkeypatch) -> FakeShortcut:
 
     shortcut = FakeShortcut()
     monkeypatch.setattr(shortcut_transport, "_open", shortcut)
-    monkeypatch.setattr(shortcut_transport, "shortcut_token", lambda: TOKEN)
+    monkeypatch.setattr(shortcut_transport, "stored_credentials", lambda: (TOKEN, "acme"))
     monkeypatch.setattr(shortcut_transport.time, "sleep", lambda _s: None)
     return shortcut

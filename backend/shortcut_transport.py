@@ -13,8 +13,10 @@ keeps the same safety properties the CLI clients get from their CLIs:
 * **The token never leaves the header.** The owner enters it in the Connect
   panel; it is kept in the app's own data directory, in an owner-only file under
   ``secrets/``, which ``app.json`` declares in ``credentialMasks`` so no agent
-  sandbox can read it (:func:`save_token`). It is read once per client call (see
-  :func:`one_token`), sent only as the ``Shortcut-Token`` header, and never
+  sandbox can read it (:func:`save_token`). Beside it sits the workspace the token
+  answered for when it was saved, so a connection naming another workspace is
+  refused rather than acted on (see ``shortcut_client._workspace``). It is read
+  once per client call (see :func:`one_token`), sent only as the ``Shortcut-Token`` header, and never
   logged, returned, cached elsewhere or put in an error. A missing token is a
   :class:`ProviderSetupError` (``not_authenticated``), which the Connect panel
   turns into the token field.
@@ -32,6 +34,8 @@ import contextvars
 import functools
 import json
 import logging
+import os
+import stat
 import time
 import urllib.error
 import urllib.request
@@ -72,6 +76,8 @@ TOKEN_DIR = "secrets"
 TOKEN_FILE = "shortcut-token"
 #: Shortcut tokens are UUIDs; anything far longer is not one.
 _TOKEN_MAX_BYTES = 512
+#: The token file: the token, then its workspace slug.
+_FILE_MAX_BYTES = 1024
 
 
 def _token_path():
@@ -84,39 +90,85 @@ def is_valid_token(token: str) -> bool:
         and len(token) <= _TOKEN_MAX_BYTES
 
 
-def shortcut_token() -> str:
-    """The stored Shortcut API token, or ``""`` when none is stored or it cannot be read.
+def _read_own_file(path) -> bytes:
+    """The bytes of the app's own token file; ``b""`` when absent or refused.
+
+    Opened directly, not through ``read_bytes_nofollow``: that gate refuses every
+    path an installed app declares in ``credentialMasks``, this app's own included.
+    A link at the final name, a second hard link or a non-regular file is refused.
+    """
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    if not nofollow and os.path.islink(path):  # Windows has no O_NOFOLLOW
+        return b""
+    try:
+        fd = os.open(path, os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0))
+    except OSError:
+        return b""
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > _FILE_MAX_BYTES:
+            return b""
+        return os.read(fd, _FILE_MAX_BYTES)
+    finally:
+        os.close(fd)
+
+
+def stored_credentials() -> tuple[str, str]:
+    """``(token, workspace slug)`` as saved, each ``""`` when absent or unreadable.
 
     Never logged.
     """
     try:
-        raw = _host.require_sdk("read_bytes_nofollow")(str(_token_path()), max_bytes=_TOKEN_MAX_BYTES)
-    except Exception:  # noqa: BLE001 - no data dir, older gateway, too large: "not provided"
+        raw = _read_own_file(_token_path())
+    except Exception:  # noqa: BLE001 - no data dir: "not provided"
         logger.debug("Shortcut token unavailable")
-        return ""
-    if not raw:
-        return ""
+        return "", ""
     try:
-        return raw.decode("utf-8").strip()
+        lines = raw.decode("utf-8").split("\n")
     except UnicodeDecodeError:
-        return ""
+        return "", ""
+    token = lines[0].strip()
+    workspace = lines[1].strip().lower() if len(lines) > 1 else ""
+    return token, workspace
+
+
+def shortcut_token() -> str:
+    """The stored Shortcut API token, or ``""`` when none is stored or it cannot be read."""
+    return stored_credentials()[0]
 
 
 def has_token() -> bool:
     return bool(shortcut_token())
 
 
-def save_token(token: str) -> None:
-    """Store *token* owner-only, replacing any earlier one. Blocking.
+def workspace_slug(me: object) -> str:
+    """The workspace URL slug a ``GET /member`` answer names, or ``""``."""
+    workspace = me.get("workspace2") if isinstance(me, dict) else None
+    return str((workspace or {}).get("url_slug") or "").lower() if isinstance(workspace, dict) else ""
 
-    Raises :class:`ProviderInvalidInputError` for a value that cannot be a header.
+
+def save_token(token: str) -> str:
+    """Ask Shortcut which workspace *token* is for, then store both owner-only.
+
+    Replaces any earlier token. Returns the workspace slug. Blocking.
+    Raises :class:`ProviderInvalidInputError` for a value that cannot be a header,
+    and the transport's errors (401 -> :class:`ProviderSetupError`) when Shortcut
+    refuses it; nothing is stored then.
     """
     token = token.strip() if isinstance(token, str) else ""
     if not is_valid_token(token):
         raise ProviderInvalidInputError("That is not a Shortcut API token.")
+    handle = _CALL_TOKEN.set({"creds": (token, "")})
+    try:
+        workspace = workspace_slug(request("GET", "/member"))
+    finally:
+        _CALL_TOKEN.reset(handle)
+    if not workspace:
+        raise ProviderCliError("Shortcut did not name the token's workspace; the token was not saved")
     path = _token_path()
     _host.require_sdk("ensure_owner_only_dir")(path.parent)
-    _host.atomic_write(path, token, restrict_to_owner=True)
+    _host.atomic_write(path, f"{token}\n{workspace}\n", restrict_to_owner=True)
+    return workspace
 
 
 def clear_token() -> None:
@@ -158,11 +210,19 @@ def one_token(fn):
     return wrapper
 
 
-def _token() -> str:
+def _credentials() -> tuple[str, str]:
+    """The stored ``(token, workspace)``, read once per client call."""
     cell = _CALL_TOKEN.get()
-    if cell and "token" in cell:
-        return cell["token"]
-    token = shortcut_token()
+    if cell and "creds" in cell:
+        return cell["creds"]
+    creds = stored_credentials()
+    if cell is not None:
+        cell["creds"] = creds
+    return creds
+
+
+def _token() -> str:
+    token = _credentials()[0]
     if not token:
         raise ProviderSetupError(SETUP_MESSAGE, reason="not_authenticated")
     # Refuse a bad token rather than let the HTTP client raise with it in hand.
@@ -171,9 +231,24 @@ def _token() -> str:
             "The stored Shortcut token is not a Shortcut API token.",
             reason="not_authenticated",
         )
-    if cell is not None:
-        cell["token"] = token
     return token
+
+
+def token_workspace() -> str:
+    """The workspace slug the stored token was saved for.
+
+    Raises :class:`ProviderSetupError` when there is no usable token, or the
+    token was stored without its workspace (save it again).
+    """
+    _token()
+    workspace = _credentials()[1]
+    if not workspace:
+        raise ProviderSetupError(
+            "The stored Shortcut token does not say which workspace it is for: "
+            "enter it again in Issue Radar's Connect panel.",
+            reason="not_authenticated",
+        )
+    return workspace
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

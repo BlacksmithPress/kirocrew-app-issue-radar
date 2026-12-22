@@ -41,7 +41,7 @@ class TestConnectAShortcutScope(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(res.text)["open_issues_count"], 1)
 
     async def test_connect_without_a_token_is_a_502_naming_the_connect_panel(self):
-        with mock.patch("backend.shortcut_transport.shortcut_token", return_value=""), \
+        with mock.patch("backend.shortcut_transport.stored_credentials", return_value=("", "")), \
                 mock.patch.object(store, "add_connected_repo") as add:
             res = await self._call("https://app.shortcut.com/acme")
         self.assertEqual(res.status, 502)
@@ -52,6 +52,15 @@ class TestConnectAShortcutScope(unittest.IsolatedAsyncioTestCase):
 class TestTheShortcutToken(unittest.IsolatedAsyncioTestCase):
     """The Connect panel stores the token; no route ever answers it."""
 
+    def setUp(self):
+        from backend import shortcut_transport
+        from shortcut_fake import FakeShortcut
+
+        self.shortcut = FakeShortcut()  # answers GET /member: workspace "acme"
+        patcher = mock.patch.object(shortcut_transport, "_open", self.shortcut)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     async def test_put_stores_get_reports_delete_forgets(self):
         from backend import shortcut_transport
 
@@ -60,7 +69,7 @@ class TestTheShortcutToken(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(put.status, 200, put.text)
         self.assertEqual(json.loads(put.text), {"configured": True})
-        self.assertEqual(shortcut_transport.shortcut_token(), "tok-abc")
+        self.assertEqual(shortcut_transport.stored_credentials(), ("tok-abc", "acme"))
         got = await routes._handle_get_shortcut_token(_json_request("GET", "shortcut/token", {}))
         self.assertEqual(json.loads(got.text), {"configured": True})
         self.assertNotIn("tok-abc", got.text)
@@ -77,6 +86,19 @@ class TestTheShortcutToken(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res.status, 400)
             self.assertEqual(_payload(res)["code"], code)
             self.assertNotIn("a b", res.text)
+
+    async def test_a_token_shortcut_refuses_is_400_and_not_stored(self):
+        from backend import shortcut_transport
+        from shortcut_fake import FakeResponse
+
+        self.shortcut.overrides[("GET", "/member")] = FakeResponse(401, {"message": "Unauthorized"})
+        res = await routes._handle_put_shortcut_token(
+            _json_request("PUT", "shortcut/token", {"token": "tok-bad"})
+        )
+        self.assertEqual(res.status, 400)
+        self.assertEqual(_payload(res)["code"], "token_rejected")
+        self.assertNotIn("tok-bad", res.text)
+        self.assertEqual(shortcut_transport.shortcut_token(), "")
 
     async def test_a_change_that_cannot_be_audited_is_refused(self):
         from backend import _host, shortcut_transport

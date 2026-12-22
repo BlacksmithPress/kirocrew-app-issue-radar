@@ -404,7 +404,7 @@ export function providerTerms(ref?: Pick<RepoRef, 'provider'>): ProviderTerms {
       trackedItemCountKey: 'apps.issueRadar.components.issueList.story',
       trackedItemPluralTitleKey: 'apps.issueRadar.lib.links.tracked_items_stories',
       providerName: 'Shortcut',
-      // No vendor CLI: the API token lives in the Kiro Crew secrets vault.
+      // No vendor CLI: the API token lives in this app's own data folder (secrets/).
       cli: '',
       loginCommand: '',
       hasChangeRequests: false,

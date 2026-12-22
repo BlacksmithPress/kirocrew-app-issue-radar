@@ -10,6 +10,7 @@ from backend import shortcut_client as client
 from backend.errors import (
     ProviderCliError,
     ProviderInvalidInputError,
+    ProviderPermissionError,
     PrSearchError,
 )
 from shortcut_fake import install
@@ -21,6 +22,25 @@ M2 = "22222222-2222-4222-8222-222222222222"
 @pytest.fixture
 def fake(monkeypatch):
     return install(monkeypatch)
+
+
+def test_a_token_swapped_to_another_workspace_refuses_an_old_connection(monkeypatch, fake):
+    """The owner saves a token for workspace 'globex'; the 'acme' connection must not
+    comment, by story number, on whatever story 101 is in globex."""
+    from backend import shortcut_transport
+
+    monkeypatch.setattr(shortcut_transport, "stored_credentials", lambda: ("other-token", "globex"))
+    for write in (
+        lambda: client.add_issue_comment("acme", "all", 101, "hello"),
+        lambda: client.set_issue_state("acme", "all", 101, "closed"),
+        lambda: client.add_issue_labels("acme", "all", 101, ["bug"]),
+    ):
+        with pytest.raises(ProviderPermissionError) as exc:
+            write()
+        assert "'globex'" in str(exc.value) and "'acme'" in str(exc.value)
+    with pytest.raises(ProviderPermissionError):
+        client.list_open_issues("acme", "all")
+    assert fake.calls == []
 
 
 def _puts(fake):

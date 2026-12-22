@@ -3,7 +3,8 @@
 Shortcut has no vendor CLI to own the credential, and App Kit has no seam to read
 a vault secret, so the owner enters the token in the Connect panel and the app
 keeps it (``shortcut_transport.save_token``: owner-only, under a directory
-``app.json`` declares in ``credentialMasks``). Every route is owner only. The
+``app.json`` declares in ``credentialMasks``), with the workspace Shortcut says it
+is for. A token Shortcut refuses is not stored. Every route is owner only. The
 token is never answered, logged or audited; a change is audit-or-deny, its row
 written before the file changes.
 """
@@ -15,6 +16,7 @@ import asyncio
 from aiohttp import web
 
 from .. import _host, shortcut_transport
+from ..errors import ProviderCliError
 
 
 def _token_state(configured: bool) -> web.Response:
@@ -61,7 +63,11 @@ async def _handle_put_shortcut_token(request: web.Request) -> web.Response:
         )
     if (refused := await asyncio.to_thread(_token_change_audited, "saved")) is not None:
         return refused
-    await asyncio.to_thread(shortcut_transport.save_token, token)
+    try:
+        await asyncio.to_thread(shortcut_transport.save_token, token)
+    except ProviderCliError as exc:
+        # Shortcut refused it or did not answer; nothing was stored.
+        return web.json_response({"error": str(exc), "code": "token_rejected"}, status=400)
     return _token_state(True)
 
 
