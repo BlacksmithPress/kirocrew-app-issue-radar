@@ -313,6 +313,8 @@
           "refreshing_issues": "इश्यू रीफ़्रेश हो रहे हैं…",
           "search": "{{label}} खोजो…",
           "search_2": "{{label}} खोजो",
+          "story_one": "{{count}} स्टोरी",
+          "story_other": "{{count}} स्टोरी",
           "time_since_issue_list_last_fetched_from": "{{provider}} से इश्यू सूची पिछली बार लाए जाने के बाद बीता समय",
           "tracked_items_are_project_scoped": "वर्क आइटम पूरे {{project}} प्रोजेक्ट के होते हैं, इसलिए उसमें मौजूद हर रिपॉज़िटरी यही सूची दिखाती है।",
           "updated": "अपडेट किया गया",
@@ -663,6 +665,7 @@
         }
       },
       "connectPanel": {
+        "add_your_shortcut_api_token": "अपना Shortcut API टोकन जोड़ो",
         "azure_also_needs_the_devops_extension": "Azure DevOps को अपना CLI एक्सटेंशन भी चाहिए, जिसे नीचे दिए गए कमांड से एक बार इंस्टॉल करो।",
         "check_again": "फिर जाँचें",
         "cli": "CLI",
@@ -672,6 +675,7 @@
         "details": "विवरण",
         "gitlab_instance": "GitLab इंस्टेंस",
         "gitlab_instances_unavailable_dashboard_settings_didn_t_load": "तुम्हारी डैशबोर्ड सेटिंग लोड नहीं हुईं, इसलिए GitLab इंस्टेंस सूचीबद्ध नहीं किए जा सकते।",
+        "https_app_shortcut_com_workspace_team": "https://app.shortcut.com/<workspace>/team/<team>",
         "https_dev_azure_com_org_project_git_repo": "https://dev.azure.com/<org>/<project>/_git/<repo>",
         "https_github_com_owner_repo": "https://github.com/<owner>/<repo>",
         "https_gitlab_com_group_project": "https://gitlab.com/<group>/<project>",
@@ -693,9 +697,14 @@
         "select": "{{name}} चुनो",
         "selection_cleared_those_projects_are_on_the_previous_instance": "चयन साफ़ किया गया: वे प्रोजेक्ट पिछले GitLab इंस्टेंस पर हैं।",
         "selection_cleared_those_repos_belong_to_the_previous_provider": "चयन साफ़ किया गया: वे रिपॉज़िटरी पिछले प्रदाता से संबंधित हैं।",
+        "shortcut_reads_with_a_token": "Issue Radar एक API टोकन से Shortcut पढ़ता है। Shortcut में Settings → API Tokens में एक टोकन बनाओ और उसे नीचे पेस्ट करो। यह इसी कंप्यूटर पर रहता है, सिर्फ़ तुम पढ़ सकते हो और एजेंट इसे नहीं देख सकते।",
+        "shortcut_api_token": "Shortcut API टोकन",
+        "save_token": "टोकन सहेजें",
+        "token_not_saved": "टोकन सहेजा नहीं गया।",
         "try_again": "फिर से कोशिश करो",
         "you_contributed_to": "आपने योगदान दिया",
-        "reads_through_cli_session": "Issue Radar तुम्हारे अपने <cli/> सेशन के ज़रिए {{provider}} पढ़ता है। <cli/> इंस्टॉल करो और उसमें साइन इन करो, इसके बाद <retry/>।"
+        "reads_through_cli_session": "Issue Radar तुम्हारे अपने <cli/> सेशन के ज़रिए {{provider}} पढ़ता है। <cli/> इंस्टॉल करो और उसमें साइन इन करो, इसके बाद <retry/>।",
+        "your_workspace_and_its_teams": "तुम्हारा वर्कस्पेस और उसकी टीमें"
       },
       "connectRepoModal": {
         "close": "बंद करें",
@@ -744,12 +753,13 @@
           "pull_requests_title": "पुल रिक्वेस्ट",
           "read_only_here_apply_in_provider": "यहाँ केवल-पढ़ने योग्य — {{provider}} रिपॉज़िटरी को {{productName}} से नहीं बदला जा सकता; परिवर्तन {{provider}} में करो",
           "tracked_items_issues": "इश्यू",
+          "tracked_items_stories": "स्टोरी",
           "tracked_items_work_items": "वर्क आइटम"
         }
       },
       "manifest": {
         "configuration_1": "रिपॉज़िटरी कनेक्ट करो और गेटवे होस्ट पर provider CLI प्रमाणित करो: GitHub के लिए gh, GitLab के लिए glab, या Azure DevOps extension सहित az।",
-        "description": "याद रखने वाला इशू ट्रायाज सहायक। GitHub इशू, GitLab इशू और Azure DevOps वर्क आइटम को AI-सुझाए लेबल और हर आइटम के जाँच नोट्स के साथ ब्राउज़ करो, फ़िल्टर करो और ट्रायाज करो — नतीजे लोकल लेजर में रखे जाते हैं ताकि किसी की दोबारा जाँच न हो।",
+        "description": "याद रखने वाला इशू ट्रायाज सहायक। GitHub इशू, GitLab इशू, Azure DevOps वर्क आइटम और Shortcut स्टोरी को AI-सुझाए लेबल और हर आइटम के जाँच नोट्स के साथ ब्राउज़ करो, फ़िल्टर करो और ट्रायाज करो — नतीजे लोकल लेजर में रखे जाते हैं ताकि किसी की दोबारा जाँच न हो।",
         "display_name": "Issue Radar",
         "highlight_1": "इशू और पुल रिक्वेस्ट के लिए AI सारांश और सुझाए लेबल, हर एक के साथ उसकी वजह",
         "highlight_2": "हर इशू के जाँच नोट्स लोकल लेजर में रखे जाते हैं ताकि किसी की दोबारा जाँच न हो",
@@ -759,7 +769,7 @@
         "highlight_6": "हर राइट के लिए रिपो पर ट्रायाज या पुश ऐक्सेस चाहिए; रीड-ओनली कनेक्शन सिर्फ़ सुझाव तक सीमित रहता है",
         "highlight_7": "जिन रिपॉज़िटरी में तुमने हाल में योगदान दिया है उन्हें सामने रखता है, ताकि जोड़ना एक क्लिक भर हो",
         "highlight_8": "इशू, लेबल और मेंबर लोकल में कैश करता है, ज़रूरत पर ताज़ा हो जाते हैं",
-        "highlight_9": "GitHub, GitLab और Azure DevOps के साथ काम करता है; गेटवे होस्ट पर उस प्रोवाइडर के लिए प्रमाणित CLI (`gh`, `glab` या `az`) चाहिए जिसे तुम जोड़ते हो — इंस्टॉल करने के लिए किसी एक प्रोवाइडर की CLI ज़रूरी नहीं है",
+        "highlight_9": "GitHub, GitLab, Azure DevOps और Shortcut के साथ काम करता है; गेटवे होस्ट पर उस प्रोवाइडर के लिए प्रमाणित CLI (`gh`, `glab` या `az`) चाहिए जिसे तुम जोड़ते हो, Shortcut के लिए Issue Radar में डाला गया एक API टोकन — इंस्टॉल करने के लिए किसी एक प्रोवाइडर की CLI ज़रूरी नहीं है",
         "page_label": "Issue Radar",
         "use_case_1": "कनेक्ट किए गए provider के issue और pull request का ट्रायाज करें और सारांश, सुझाए गए label व जाँच का इतिहास बनाए रखें।"
       },
@@ -1290,6 +1300,7 @@
         "clear_filters": "फ़िल्टर साफ़ करें",
         "resize_list": "सूची का आकार बदलें",
         "resize_sidebar": "साइडबार का आकार बदलें",
+        "select_a_story_to_see_its_details": "विवरण देखने के लिए एक स्टोरी चुनो।",
         "select_a_work_item_to_see_its_details": "विवरण देखने के लिए कोई वर्क आइटम चुनो।",
         "select_an_issue_to_see_its_details": "विवरण देखने के लिए एक इश्यू चुनें।",
         "selected_change_hidden_by_filters": "चयनित {{subject}} सक्रिय फ़िल्टर द्वारा छिपा हुआ है।",

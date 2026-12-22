@@ -115,6 +115,18 @@ export const issueRadarApi = {
     return r.json()
   },
 
+  /** Store the Shortcut API token (owner only). The gateway never answers it back. */
+  putShortcutToken: async (token: string): Promise<{ configured: boolean }> => {
+    const r = await appFetch(`${API}/shortcut/token`, {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+    })
+    if (!r.ok) throw new Error(await parseErrorBody(r))
+    return r.json()
+  },
+
   issues: async (ref: RepoRef, opts?: { refresh?: boolean; poll?: boolean; state?: 'open' | 'closed' }): Promise<IssuesResponse> => {
     const q = new URLSearchParams(repoQuery(ref))
     if (opts?.state) q.set('state', opts.state)

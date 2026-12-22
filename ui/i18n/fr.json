@@ -318,6 +318,9 @@
           "refreshing_issues": "Actualisation des tickets…",
           "search": "Rechercher dans {{label}}…",
           "search_2": "Rechercher dans {{label}}",
+          "story_many": "{{count}} stories",
+          "story_one": "{{count}} story",
+          "story_other": "{{count}} stories",
           "time_since_issue_list_last_fetched_from": "Temps écoulé depuis la dernière récupération de la liste des tickets depuis {{provider}}",
           "tracked_items_are_project_scoped": "Les éléments de travail appartiennent à l'ensemble du projet {{project}} ; chaque dépôt affiche donc cette même liste.",
           "updated": "Mis à jour",
@@ -687,6 +690,7 @@
         }
       },
       "connectPanel": {
+        "add_your_shortcut_api_token": "Ajoute ton jeton d’API Shortcut",
         "azure_also_needs_the_devops_extension": "Azure DevOps nécessite aussi sa propre extension de CLI, à installer une fois avec la commande ci-dessous.",
         "check_again": "vérifier à nouveau",
         "cli": "CLI",
@@ -696,6 +700,7 @@
         "details": "Détails",
         "gitlab_instance": "Instance GitLab",
         "gitlab_instances_unavailable_dashboard_settings_didn_t_load": "Les paramètres du tableau de bord n'ont pas été chargés ; impossible de lister les instances GitLab.",
+        "https_app_shortcut_com_workspace_team": "https://app.shortcut.com/<workspace>/team/<team>",
         "https_dev_azure_com_org_project_git_repo": "https://dev.azure.com/<org>/<project>/_git/<repo>",
         "https_github_com_owner_repo": "https://github.com/<owner>/<repo>",
         "https_gitlab_com_group_project": "https://gitlab.com/<group>/<project>",
@@ -719,9 +724,14 @@
         "select": "Sélectionner {{name}}",
         "selection_cleared_those_projects_are_on_the_previous_instance": "Sélection effacée : ces projets se trouvent sur l'instance GitLab précédente.",
         "selection_cleared_those_repos_belong_to_the_previous_provider": "Sélection effacée : ces dépôts appartiennent au fournisseur précédent.",
+        "shortcut_reads_with_a_token": "Issue Radar lit Shortcut avec un jeton d’API. Crée-en un dans Shortcut sous Settings → API Tokens et colle-le ci-dessous. Il reste sur cet ordinateur, lisible par toi seul et caché aux agents.",
+        "shortcut_api_token": "Jeton d’API Shortcut",
+        "save_token": "Enregistrer le jeton",
+        "token_not_saved": "Le jeton n’a pas été enregistré.",
         "try_again": "Réessayer",
         "you_contributed_to": "Vous avez contribué à",
-        "reads_through_cli_session": "Issue Radar lit {{provider}} via ta propre session <cli/>. Installe <cli/> et connecte-toi, puis <retry/>."
+        "reads_through_cli_session": "Issue Radar lit {{provider}} via ta propre session <cli/>. Installe <cli/> et connecte-toi, puis <retry/>.",
+        "your_workspace_and_its_teams": "Ton espace de travail et ses équipes"
       },
       "connectRepoModal": {
         "close": "Fermer",
@@ -771,12 +781,13 @@
           "pull_requests_title": "Pull requests",
           "read_only_here_apply_in_provider": "Lecture seule ici — les dépôts {{provider}} ne peuvent pas être modifiés depuis {{productName}} ; appliquez la modification dans {{provider}}",
           "tracked_items_issues": "Issues",
+          "tracked_items_stories": "Stories",
           "tracked_items_work_items": "Éléments de travail"
         }
       },
       "manifest": {
         "configuration_1": "Connecte un dépôt et authentifie la CLI de son fournisseur sur l'hôte de la passerelle : gh pour GitHub, glab pour GitLab, ou az avec l'extension Azure DevOps.",
-        "description": "Un assistant de tri des tickets qui a de la mémoire. Parcours, filtre et trie les tickets GitHub, les tickets GitLab et les éléments de travail Azure DevOps avec des étiquettes suggérées par l’IA et des notes d’investigation par élément — les conclusions restant dans un registre local pour que rien ne soit examiné deux fois.",
+        "description": "Un assistant de tri des tickets qui a de la mémoire. Parcours, filtre et trie les tickets GitHub, les tickets GitLab, les éléments de travail Azure DevOps et les stories Shortcut avec des étiquettes suggérées par l’IA et des notes d’investigation par élément — les conclusions restant dans un registre local pour que rien ne soit examiné deux fois.",
         "display_name": "Issue Radar",
         "highlight_1": "Résumés et étiquettes suggérés par l’IA pour les tickets et les pull requests, chacun avec son raisonnement",
         "highlight_2": "Des notes d’investigation par ticket conservées dans un registre local, pour que rien ne soit examiné deux fois",
@@ -786,7 +797,7 @@
         "highlight_6": "Chaque écriture exige un accès triage ou push sur le dépôt ; une connexion en lecture seule se limite aux suggestions",
         "highlight_7": "Fait remonter les dépôts auxquels tu as contribué récemment, pour en connecter un en un clic",
         "highlight_8": "Met en cache localement les tickets, les étiquettes et les membres, actualisés à la demande",
-        "highlight_9": "Fonctionne avec GitHub, GitLab et Azure DevOps; nécessite sur l’hôte du gateway une CLI authentifiée pour le fournisseur que tu connectes (`gh`, `glab` ou `az`) — aucune CLI particulière n’est requise pour l’installation",
+        "highlight_9": "Fonctionne avec GitHub, GitLab, Azure DevOps et Shortcut; nécessite sur l’hôte du gateway une CLI authentifiée pour le fournisseur que tu connectes (`gh`, `glab` ou `az`), ou pour Shortcut un jeton d’API saisi dans Issue Radar — aucune CLI particulière n’est requise pour l’installation",
         "page_label": "Issue Radar",
         "use_case_1": "Trie les issues et les pull requests de plusieurs fournisseurs connectés tout en conservant les résumés, les labels suggérés et l'historique des enquêtes."
       },
@@ -1332,6 +1343,7 @@
         "clear_filters": "Effacer les filtres",
         "resize_list": "Redimensionner la liste",
         "resize_sidebar": "Redimensionner la barre latérale",
+        "select_a_story_to_see_its_details": "Sélectionne une story pour voir ses détails.",
         "select_a_work_item_to_see_its_details": "Sélectionnez un élément de travail pour voir ses détails.",
         "select_an_issue_to_see_its_details": "Sélectionnez un ticket pour voir ses détails.",
         "selected_change_hidden_by_filters": "L’élément {{subject}} sélectionné est masqué par les filtres actifs.",
