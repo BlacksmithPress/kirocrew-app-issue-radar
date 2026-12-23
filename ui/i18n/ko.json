@@ -1044,7 +1044,8 @@
         },
         "pipelineDashboard": {
           "github_only": "분류 파이프라인은 GitHub 저장소만 지원합니다",
-          "github_only_hint": "예약 작업이 GitHub만 읽고 쓰므로 이 보드에는 이 저장소의 파이프라인 데이터가 없습니다."
+          "github_only_hint": "예약 작업이 GitHub만 읽고 쓰므로 이 보드에는 이 저장소의 파이프라인 데이터가 없습니다. 크루는 Azure DevOps와 GitLab에서도 같은 파이프라인을 실행하며, 해당 작업은 '항목 레인'에 표시됩니다.",
+          "show_lanes": "항목 레인 표시"
         },
         "registry": {
           "ci_runs": "CI 실행",
@@ -1052,7 +1053,8 @@
           "overview": "개요",
           "pipeline": "파이프라인",
           "reviews": "리뷰 요청",
-          "tagging": "태그 지정"
+          "tagging": "태그 지정",
+          "work_items": "작업 항목"
         },
         "settings": {
           "generalSettings": {
@@ -1232,6 +1234,37 @@
           "couldn_t_load_repo_labels": "{{repo}}의 레이블을 불러오지 못했습니다",
           "every_open_issue_in_repo_is_labeled": "{{repo}}의 모든 열린 이슈에 레이블이 하나 이상 있습니다. 태그를 지정할 항목이 없습니다.",
           "repo_defines_no_labels_yet": "{{repo}}에는 아직 레이블이 정의되지 않아 지정할 것이 없습니다. 위에서 몇 가지를 제안받고 원하는 것을 만든 다음, 여기로 돌아와 레이블을 제안하세요."
+        },
+        "workItemsView": {
+          "all_projects": "모든 프로젝트",
+          "all_types": "모든 유형",
+          "couldn_t_load": "작업 항목을 불러오지 못했습니다",
+          "count": "작업 항목 {{total}}개 중 {{shown}}개",
+          "intro": "선택한 저장소의 프로젝트뿐 아니라, 저장소를 연결한 모든 Azure DevOps 조직의 작업 항목입니다.",
+          "loading": "작업 항목 불러오는 중…",
+          "no_azure_repo": "연결된 Azure DevOps 저장소가 없습니다.",
+          "none_match": "이 필터와 일치하는 작업 항목이 없습니다.",
+          "open_here": "Issue Radar에서 열기",
+          "open_in_azure": "Azure DevOps에서 열기",
+          "org_failed": "{{orgs}}의 작업 항목을 읽지 못했습니다.",
+          "project_label": "프로젝트",
+          "refresh": "새로 고침",
+          "scope_assigned": "나에게 할당됨",
+          "scope_created": "내가 생성함",
+          "scope_label": "표시할 작업 항목",
+          "scope_projects": "연결된 프로젝트의 모든 항목",
+          "search_placeholder": "ID, 제목, 유형, 상태, 사람, 태그 검색",
+          "sort_created": "최근 생성순",
+          "sort_label": "정렬",
+          "sort_number": "ID 높은 순",
+          "sort_updated": "최근 변경순",
+          "state_all": "열림 및 닫힘",
+          "state_closed": "닫힘",
+          "state_label": "상태",
+          "state_open": "열림",
+          "truncated": "가장 최근에 변경된 500개를 표시합니다. 나머지를 보려면 필터를 좁히거나 Azure DevOps를 여세요.",
+          "type_label": "작업 항목 유형",
+          "unassigned": "할당 안 됨"
         }
       },
       "welcomeCarousel": {

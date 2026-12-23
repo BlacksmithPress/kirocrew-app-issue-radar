@@ -1044,7 +1044,8 @@
         },
         "pipelineDashboard": {
           "github_only": "トリアージパイプラインは GitHub リポジトリのみ対応しています",
-          "github_only_hint": "スケジュールジョブは GitHub のみを読み書きするため、このボードにこのリポジトリのパイプラインデータはありません。"
+          "github_only_hint": "スケジュールジョブは GitHub のみを読み書きするため、このボードにこのリポジトリのパイプラインデータはありません。クルーは Azure DevOps と GitLab でも同じパイプラインを実行し、その作業は「項目レーン」に表示されます。",
+          "show_lanes": "項目レーンを表示"
         },
         "registry": {
           "ci_runs": "CI 実行",
@@ -1052,7 +1053,8 @@
           "overview": "概要",
           "pipeline": "パイプライン",
           "reviews": "レビューリクエスト",
-          "tagging": "タグ付け"
+          "tagging": "タグ付け",
+          "work_items": "作業項目"
         },
         "settings": {
           "generalSettings": {
@@ -1232,6 +1234,37 @@
           "couldn_t_load_repo_labels": "{{repo}} のラベルを読み込めませんでした",
           "every_open_issue_in_repo_is_labeled": "{{repo}} 内のすべてのオープン Issue に少なくとも 1 つのラベルがあります。タグ付けするものがありません。",
           "repo_defines_no_labels_yet": "{{repo}} にはまだラベルが定義されていないため、割り当てるものがありません。上記でいくつかを提案し、必要なものを作成してから、ここに戻ってラベルを提案してください。"
+        },
+        "workItemsView": {
+          "all_projects": "すべてのプロジェクト",
+          "all_types": "すべての種類",
+          "couldn_t_load": "作業項目を読み込めませんでした",
+          "count": "{{total}} 件中 {{shown}} 件の作業項目",
+          "intro": "選択中のリポジトリのプロジェクトだけでなく、リポジトリを接続したすべての Azure DevOps 組織の作業項目です。",
+          "loading": "作業項目を読み込み中…",
+          "no_azure_repo": "Azure DevOps リポジトリが接続されていません。",
+          "none_match": "これらのフィルターに一致する作業項目はありません。",
+          "open_here": "Issue Radar で開く",
+          "open_in_azure": "Azure DevOps で開く",
+          "org_failed": "{{orgs}} の作業項目を読み取れませんでした。",
+          "project_label": "プロジェクト",
+          "refresh": "更新",
+          "scope_assigned": "自分に割り当て",
+          "scope_created": "自分が作成",
+          "scope_label": "表示する作業項目",
+          "scope_projects": "接続済みプロジェクトのすべて",
+          "search_placeholder": "ID、タイトル、種類、状態、担当者、タグを検索",
+          "sort_created": "作成日が新しい順",
+          "sort_label": "並び替え",
+          "sort_number": "ID が大きい順",
+          "sort_updated": "最近の変更順",
+          "state_all": "未完了と完了",
+          "state_closed": "完了",
+          "state_label": "状態",
+          "state_open": "未完了",
+          "truncated": "最近変更された 500 件を表示しています。残りを見るには、フィルターを絞り込むか Azure DevOps を開いてください。",
+          "type_label": "作業項目の種類",
+          "unassigned": "未割り当て"
         }
       },
       "welcomeCarousel": {

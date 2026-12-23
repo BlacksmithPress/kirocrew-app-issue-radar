@@ -1077,7 +1077,8 @@
         },
         "pipelineDashboard": {
           "github_only": "ट्राइएज पाइपलाइन केवल GitHub रिपॉज़िटरी पर चलती है",
-          "github_only_hint": "इसके शेड्यूल किए गए जॉब केवल GitHub पढ़ते और लिखते हैं, इसलिए इस बोर्ड पर इस रिपॉज़िटरी का पाइपलाइन डेटा नहीं है।"
+          "github_only_hint": "इसके शेड्यूल किए गए जॉब केवल GitHub पढ़ते और लिखते हैं, इसलिए इस बोर्ड पर इस रिपॉज़िटरी का पाइपलाइन डेटा नहीं है। क्रू यही पाइपलाइन Azure DevOps और GitLab पर भी चलाते हैं: उनका काम 'आइटम लेन' में दिखता है।",
+          "show_lanes": "आइटम लेन दिखाएँ"
         },
         "registry": {
           "ci_runs": "CI रन",
@@ -1085,7 +1086,8 @@
           "overview": "अवलोकन",
           "pipeline": "पाइपलाइन",
           "reviews": "समीक्षा अनुरोध",
-          "tagging": "टैगिंग"
+          "tagging": "टैगिंग",
+          "work_items": "वर्क आइटम"
         },
         "settings": {
           "generalSettings": {
@@ -1274,6 +1276,37 @@
           "couldn_t_load_repo_labels": "{{repo}} के लेबल लोड नहीं हो सके",
           "every_open_issue_in_repo_is_labeled": "{{repo}} के हर खुले इश्यू में कम से कम एक लेबल है। टैग करने के लिए कुछ नहीं।",
           "repo_defines_no_labels_yet": "{{repo}} अभी कोई लेबल परिभाषित नहीं करता, इसलिए असाइन करने के लिए कुछ नहीं है। ऊपर कुछ सुझाओ, जो चाहो उन्हें बनाओ, फिर वापस आकर यहाँ लेबल सुझाओ।"
+        },
+        "workItemsView": {
+          "all_projects": "सभी प्रोजेक्ट",
+          "all_types": "सभी प्रकार",
+          "couldn_t_load": "वर्क आइटम लोड नहीं हो सके",
+          "count": "{{total}} में से {{shown}} वर्क आइटम",
+          "intro": "Azure DevOps के वर्क आइटम, हर उस संगठन से जिसकी कोई रिपॉज़िटरी आपने कनेक्ट की है, न कि केवल चुनी गई रिपॉज़िटरी के प्रोजेक्ट से।",
+          "loading": "वर्क आइटम लोड हो रहे हैं…",
+          "no_azure_repo": "कोई Azure DevOps रिपॉज़िटरी जुड़ी नहीं है।",
+          "none_match": "कोई वर्क आइटम इन फ़िल्टर से मेल नहीं खाता।",
+          "open_here": "Issue Radar में खोलें",
+          "open_in_azure": "Azure DevOps में खोलें",
+          "org_failed": "{{orgs}} के वर्क आइटम पढ़े नहीं जा सके।",
+          "project_label": "प्रोजेक्ट",
+          "refresh": "रीफ़्रेश करें",
+          "scope_assigned": "मुझे असाइन किए गए",
+          "scope_created": "मेरे द्वारा बनाए गए",
+          "scope_label": "कौन से वर्क आइटम",
+          "scope_projects": "जुड़े हुए प्रोजेक्ट के सभी",
+          "search_placeholder": "आईडी, शीर्षक, प्रकार, स्थिति, लोग, टैग खोजें",
+          "sort_created": "सबसे नए बनाए गए",
+          "sort_label": "क्रमबद्ध करें",
+          "sort_number": "सबसे बड़ी आईडी",
+          "sort_updated": "हाल ही में बदले गए",
+          "state_all": "खुले और बंद",
+          "state_closed": "बंद",
+          "state_label": "स्थिति",
+          "state_open": "खुले",
+          "truncated": "सबसे हाल में बदले गए 500 दिखाए जा रहे हैं। बाकी के लिए फ़िल्टर सीमित करें या Azure DevOps खोलें।",
+          "type_label": "वर्क आइटम का प्रकार",
+          "unassigned": "बिना असाइनी"
         }
       },
       "welcomeCarousel": {

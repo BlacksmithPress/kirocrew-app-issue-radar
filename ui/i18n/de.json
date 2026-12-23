@@ -1077,7 +1077,8 @@
         },
         "pipelineDashboard": {
           "github_only": "Die Triage-Pipeline läuft nur mit GitHub-Repositorys",
-          "github_only_hint": "Ihre geplanten Jobs lesen und schreiben ausschließlich GitHub, daher hat dieses Board keine Pipeline-Daten für dieses Repository."
+          "github_only_hint": "Ihre geplanten Jobs lesen und schreiben ausschließlich GitHub, daher hat dieses Board keine Pipeline-Daten für dieses Repository. Crews führen dieselbe Pipeline auf Azure DevOps und GitLab aus: Ihre Arbeit erscheint unter „Vorgangsbahnen“.",
+          "show_lanes": "Vorgangsbahnen anzeigen"
         },
         "registry": {
           "ci_runs": "CI-Läufe",
@@ -1085,7 +1086,8 @@
           "overview": "Übersicht",
           "pipeline": "Pipeline",
           "reviews": "Review-Anfragen",
-          "tagging": "Verschlagwortung"
+          "tagging": "Verschlagwortung",
+          "work_items": "Arbeitselemente"
         },
         "settings": {
           "generalSettings": {
@@ -1274,6 +1276,37 @@
           "couldn_t_load_repo_labels": "Labels von {{repo}} konnten nicht geladen werden",
           "every_open_issue_in_repo_is_labeled": "Jedes offene Issue in {{repo}} trägt mindestens ein Label. Nichts zu taggen.",
           "repo_defines_no_labels_yet": "{{repo}} definiert noch keine Labels, daher gibt es nichts zuzuweisen. Schlag oben ein paar vor, leg die gewünschten an und komm dann zurück, um hier Labels vorzuschlagen."
+        },
+        "workItemsView": {
+          "all_projects": "Alle Projekte",
+          "all_types": "Alle Typen",
+          "couldn_t_load": "Arbeitselemente konnten nicht geladen werden",
+          "count": "{{shown}} von {{total}} Arbeitselementen",
+          "intro": "Azure DevOps-Arbeitselemente aus allen Organisationen, aus denen du ein Repository verbunden hast, nicht nur aus dem Projekt des ausgewählten Repositorys.",
+          "loading": "Arbeitselemente werden geladen…",
+          "no_azure_repo": "Kein Azure DevOps-Repository ist verbunden.",
+          "none_match": "Keine Arbeitselemente entsprechen diesen Filtern.",
+          "open_here": "In Issue Radar öffnen",
+          "open_in_azure": "In Azure DevOps öffnen",
+          "org_failed": "Arbeitselemente aus {{orgs}} konnten nicht gelesen werden.",
+          "project_label": "Projekt",
+          "refresh": "Aktualisieren",
+          "scope_assigned": "Mir zugewiesen",
+          "scope_created": "Von mir erstellt",
+          "scope_label": "Welche Arbeitselemente",
+          "scope_projects": "Alle in verbundenen Projekten",
+          "search_placeholder": "ID, Titel, Typ, Status, Personen, Tags suchen",
+          "sort_created": "Zuletzt erstellt",
+          "sort_label": "Sortieren",
+          "sort_number": "Höchste ID",
+          "sort_updated": "Zuletzt geändert",
+          "state_all": "Offen und geschlossen",
+          "state_closed": "Geschlossen",
+          "state_label": "Status",
+          "state_open": "Offen",
+          "truncated": "Die 500 zuletzt geänderten werden angezeigt. Grenze die Filter ein oder öffne Azure DevOps für den Rest.",
+          "type_label": "Typ des Arbeitselements",
+          "unassigned": "Nicht zugewiesen"
         }
       },
       "welcomeCarousel": {

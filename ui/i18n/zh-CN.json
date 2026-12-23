@@ -1044,7 +1044,8 @@
         },
         "pipelineDashboard": {
           "github_only": "分流流水线仅支持 GitHub 仓库",
-          "github_only_hint": "其定时任务只读写 GitHub，因此此看板没有该仓库的流水线数据。"
+          "github_only_hint": "其定时任务只读写 GitHub，因此此看板没有该仓库的流水线数据。团队可在 Azure DevOps 和 GitLab 上运行同样的流水线：其工作显示在“条目泳道”中。",
+          "show_lanes": "显示条目泳道"
         },
         "registry": {
           "ci_runs": "CI 运行",
@@ -1052,7 +1053,8 @@
           "overview": "概览",
           "pipeline": "流水线",
           "reviews": "审查请求",
-          "tagging": "打标签"
+          "tagging": "打标签",
+          "work_items": "工作项"
         },
         "settings": {
           "generalSettings": {
@@ -1232,6 +1234,37 @@
           "couldn_t_load_repo_labels": "无法加载 {{repo}} 的标签",
           "every_open_issue_in_repo_is_labeled": "{{repo}} 中的每个待处理 issue 都至少有一个标签。无需标记。",
           "repo_defines_no_labels_yet": "{{repo}} 尚未定义任何标签，因此无可分配项。请先在上方提出几个建议，创建你需要的标签，然后回到这里推荐标签。"
+        },
+        "workItemsView": {
+          "all_projects": "所有项目",
+          "all_types": "所有类型",
+          "couldn_t_load": "无法加载工作项",
+          "count": "{{shown}} / {{total}} 个工作项",
+          "intro": "来自你已连接仓库的所有 Azure DevOps 组织的工作项，而不仅限于所选仓库的项目。",
+          "loading": "正在加载工作项…",
+          "no_azure_repo": "尚未连接任何 Azure DevOps 仓库。",
+          "none_match": "没有符合这些筛选条件的工作项。",
+          "open_here": "在 Issue Radar 中打开",
+          "open_in_azure": "在 Azure DevOps 中打开",
+          "org_failed": "无法读取 {{orgs}} 的工作项。",
+          "project_label": "项目",
+          "refresh": "刷新",
+          "scope_assigned": "分配给我",
+          "scope_created": "由我创建",
+          "scope_label": "显示哪些工作项",
+          "scope_projects": "已连接项目中的全部",
+          "search_placeholder": "搜索 ID、标题、类型、状态、人员、标签",
+          "sort_created": "最新创建",
+          "sort_label": "排序",
+          "sort_number": "ID 从大到小",
+          "sort_updated": "最近更改",
+          "state_all": "待处理和已关闭",
+          "state_closed": "已关闭",
+          "state_label": "状态",
+          "state_open": "待处理",
+          "truncated": "仅显示最近更改的 500 个。请缩小筛选范围，或打开 Azure DevOps 查看其余工作项。",
+          "type_label": "工作项类型",
+          "unassigned": "未分配"
         }
       },
       "welcomeCarousel": {

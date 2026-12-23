@@ -1110,7 +1110,8 @@
         },
         "pipelineDashboard": {
           "github_only": "La pipeline di triage funziona solo con repository GitHub",
-          "github_only_hint": "I suoi processi pianificati leggono e scrivono solo su GitHub, quindi questa bacheca non ha dati di pipeline per questo repository."
+          "github_only_hint": "I suoi processi pianificati leggono e scrivono solo su GitHub, quindi questa bacheca non ha dati di pipeline per questo repository. Le squadre eseguono la stessa pipeline su Azure DevOps e GitLab: il loro lavoro compare in \"Corsie degli elementi\".",
+          "show_lanes": "Mostra le corsie degli elementi"
         },
         "registry": {
           "ci_runs": "Esecuzioni CI",
@@ -1118,7 +1119,8 @@
           "overview": "Panoramica",
           "pipeline": "Pipeline",
           "reviews": "Richieste di revisione",
-          "tagging": "Etichettatura"
+          "tagging": "Etichettatura",
+          "work_items": "Elementi di lavoro"
         },
         "settings": {
           "generalSettings": {
@@ -1316,6 +1318,37 @@
           "couldn_t_load_repo_labels": "Impossibile caricare le etichette di {{repo}}",
           "every_open_issue_in_repo_is_labeled": "Ogni issue aperta in {{repo}} ha almeno un'etichetta. Nulla da etichettare.",
           "repo_defines_no_labels_yet": "{{repo}} non definisce ancora alcuna etichetta, quindi non c'è nulla da assegnare. Proponine alcune sopra, crea quelle che vuoi, poi torna qui a suggerire le etichette."
+        },
+        "workItemsView": {
+          "all_projects": "Tutti i progetti",
+          "all_types": "Tutti i tipi",
+          "couldn_t_load": "Impossibile caricare gli elementi di lavoro",
+          "count": "{{shown}} di {{total}} elementi di lavoro",
+          "intro": "Elementi di lavoro di Azure DevOps di tutte le organizzazioni da cui hai collegato un repository, non solo del progetto del repository selezionato.",
+          "loading": "Caricamento elementi di lavoro…",
+          "no_azure_repo": "Nessun repository Azure DevOps collegato.",
+          "none_match": "Nessun elemento di lavoro corrisponde a questi filtri.",
+          "open_here": "Apri in Issue Radar",
+          "open_in_azure": "Apri in Azure DevOps",
+          "org_failed": "Impossibile leggere gli elementi di lavoro di {{orgs}}.",
+          "project_label": "Progetto",
+          "refresh": "Aggiorna",
+          "scope_assigned": "Assegnati a me",
+          "scope_created": "Creati da me",
+          "scope_label": "Quali elementi di lavoro",
+          "scope_projects": "Tutti quelli nei progetti collegati",
+          "search_placeholder": "Cerca id, titolo, tipo, stato, persone, tag",
+          "sort_created": "Creati più di recente",
+          "sort_label": "Ordina",
+          "sort_number": "Id più alto",
+          "sort_updated": "Modificati di recente",
+          "state_all": "Aperti e chiusi",
+          "state_closed": "Chiusi",
+          "state_label": "Stato",
+          "state_open": "Aperti",
+          "truncated": "Sono mostrati i 500 modificati più di recente. Restringi i filtri o apri Azure DevOps per vedere gli altri.",
+          "type_label": "Tipo di elemento di lavoro",
+          "unassigned": "Non assegnato"
         }
       },
       "welcomeCarousel": {

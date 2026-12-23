@@ -1110,7 +1110,8 @@
         },
         "pipelineDashboard": {
           "github_only": "O pipeline de triagem funciona apenas com repositórios do GitHub",
-          "github_only_hint": "Suas tarefas agendadas leem e escrevem somente no GitHub, portanto este painel não tem dados de pipeline para este repositório."
+          "github_only_hint": "Suas tarefas agendadas leem e escrevem somente no GitHub, portanto este painel não tem dados de pipeline para este repositório. As equipes executam o mesmo pipeline no Azure DevOps e no GitLab: o trabalho delas aparece em \"Faixas de itens\".",
+          "show_lanes": "Mostrar faixas de itens"
         },
         "registry": {
           "ci_runs": "Execuções de CI",
@@ -1118,7 +1119,8 @@
           "overview": "Visão geral",
           "pipeline": "Pipeline",
           "reviews": "Solicitações de revisão",
-          "tagging": "Etiquetagem"
+          "tagging": "Etiquetagem",
+          "work_items": "Itens de trabalho"
         },
         "settings": {
           "generalSettings": {
@@ -1316,6 +1318,37 @@
           "couldn_t_load_repo_labels": "Não foi possível carregar as etiquetas de {{repo}}",
           "every_open_issue_in_repo_is_labeled": "Todas as issues abertas em {{repo}} têm pelo menos uma etiqueta. Nada para etiquetar.",
           "repo_defines_no_labels_yet": "{{repo}} ainda não define etiquetas, então não há nada para atribuir. Sugira algumas acima, crie as que quiser e depois volte para sugerir etiquetas aqui."
+        },
+        "workItemsView": {
+          "all_projects": "Todos os projetos",
+          "all_types": "Todos os tipos",
+          "couldn_t_load": "Não foi possível carregar os itens de trabalho",
+          "count": "{{shown}} de {{total}} itens de trabalho",
+          "intro": "Itens de trabalho do Azure DevOps de todas as organizações das quais você conectou um repositório, não apenas do projeto do repositório selecionado.",
+          "loading": "Carregando itens de trabalho…",
+          "no_azure_repo": "Nenhum repositório do Azure DevOps está conectado.",
+          "none_match": "Nenhum item de trabalho corresponde a estes filtros.",
+          "open_here": "Abrir no Issue Radar",
+          "open_in_azure": "Abrir no Azure DevOps",
+          "org_failed": "Não foi possível ler os itens de trabalho de {{orgs}}.",
+          "project_label": "Projeto",
+          "refresh": "Atualizar",
+          "scope_assigned": "Atribuídos a mim",
+          "scope_created": "Criados por mim",
+          "scope_label": "Quais itens de trabalho",
+          "scope_projects": "Todos nos projetos conectados",
+          "search_placeholder": "Buscar id, título, tipo, estado, pessoas, tags",
+          "sort_created": "Criados mais recentemente",
+          "sort_label": "Ordenar",
+          "sort_number": "Maior id",
+          "sort_updated": "Alterados recentemente",
+          "state_all": "Abertos e fechados",
+          "state_closed": "Fechados",
+          "state_label": "Estado",
+          "state_open": "Abertos",
+          "truncated": "Mostrando os 500 alterados mais recentemente. Restrinja os filtros ou abra o Azure DevOps para ver o restante.",
+          "type_label": "Tipo de item de trabalho",
+          "unassigned": "Não atribuído"
         }
       },
       "welcomeCarousel": {
