@@ -25308,9 +25308,9 @@ function EmptyState() {
 			className: "flex flex-col gap-1.5 text-[12px] text-muted mx-auto max-w-md",
 			children: [rows.map((r, i) => /* @__PURE__ */ jsxs("div", {
 				className: "flex items-start gap-2",
-				children: [/* @__PURE__ */ jsx("span", {
-					className: "text-accent flex-shrink-0 mt-0.5",
-					children: "▸"
+				children: [/* @__PURE__ */ jsx(ChevronRight, {
+					size: 12,
+					className: "lucide-inline text-accent flex-shrink-0 mt-0.5"
 				}), /* @__PURE__ */ jsx("span", { children: r })]
 			}, i)), /* @__PURE__ */ jsx("div", {
 				className: "text-[11px] text-muted opacity-60 mt-1 text-center",
