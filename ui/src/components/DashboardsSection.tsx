@@ -11,7 +11,7 @@ import { i18nT } from '../host/i18n'
 /** `onNavigate` fires after any navigation so a narrow viewport can collapse the
  * full-width rail — otherwise the tap navigates behind a rail still covering it. */
 export default function DashboardsSection({ onNavigate }: { onNavigate?: () => void }) {
-  const { mainView, dashboardTab, openDashboard } = useIssueRadar()
+  const { mainView, dashboardTab, openDashboard, repos } = useIssueRadar()
   // "Review requests" lists followed GitLab groups, so it is offered only once
   // one is followed, or while it is the page on screen. The read is local and
   // never calls GitLab. A failed read is not "no groups": the entry stays
@@ -20,7 +20,15 @@ export default function DashboardsSection({ onNavigate }: { onNavigate?: () => v
   const groups = useGitlabGroups()
   const followsAGroup = groups.isError || (groups.data?.length ?? 0) > 0
   const onReviews = mainView === 'dashboard' && dashboardTab === 'reviews'
-  const dashboards = DASHBOARDS.filter((d) => d.key !== 'reviews' || followsAGroup || onReviews)
+  // "Work items" reads Azure DevOps organizations, so it is offered only while an
+  // Azure repo is connected, or while it is the page on screen.
+  const hasAzure = (repos ?? []).some((r) => r.provider === 'azure')
+  const onWorkItems = mainView === 'dashboard' && dashboardTab === 'work-items'
+  const dashboards = DASHBOARDS.filter(
+    (d) =>
+      (d.key !== 'reviews' || followsAGroup || onReviews) &&
+      (d.key !== 'work-items' || hasAzure || onWorkItems),
+  )
 
   return (
     <div className="px-3 pt-1">

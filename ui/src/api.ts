@@ -9,6 +9,7 @@ import {
 } from './apiTypes'
 import type {
   AccountScope, ApplyLabelsResponse, BulkApplyResponse, BulkPrAction, BulkPrResponse,
+  AzureWorkItemScope, AzureWorkItemState, AzureWorkItemsResponse,
   CiRunsResponse, CommentBatchItem, CommentBatchResponse, ConnectResponse, CreateLabelResponse,
   DepsResponse, GenerateTaggingResponse,
   GitLabGroup, GitLabGroupReviewsResponse, GitLabGroupsResponse, InvestigationPatch,
@@ -81,6 +82,7 @@ export type {
   BulkPrAction, PrMergeResponse, PrStateResponse, PrReviewResponse, CommentBatchItem,
   CommentBatchResponse, PrCommentResponse,
   PrAutoMergeResponse, PrWorkflowRun, PrRunsResponse, CiRun, CiRepoRuns, CiRunsResponse,
+  AzureWorkItem, AzureWorkItemScope, AzureWorkItemState, AzureWorkItemsResponse,
   PrRunActionResponse, BulkPrResponse, RepoLabel, LabelsResponse, RepoMember, MembersResponse,
   RepoPermissions, RepoSettings, SettingsResponse, RecommendationCategory, LabelRecommendation,
   RecommendationsResponse, CreateLabelResponse, TaggingSuggestions, UntaggedIssue, TaggingResponse,
@@ -475,6 +477,17 @@ export const issueRadarApi = {
    * runs dashboard. Read on demand only. */
   ciRuns: async (): Promise<CiRunsResponse> => {
     const r = await appFetch(`${API}/ci-runs`, { credentials: 'same-origin' })
+    if (!r.ok) throw new Error(await parseErrorBody(r))
+    return r.json()
+  },
+
+  /** Azure DevOps work items across every connected organization, for the Work
+   * items dashboard. Read on demand only. */
+  azureWorkItems: async (
+    scope: AzureWorkItemScope, state: AzureWorkItemState,
+  ): Promise<AzureWorkItemsResponse> => {
+    const q = new URLSearchParams({ scope, state })
+    const r = await appFetch(`${API}/azure/work-items?${q.toString()}`, { credentials: 'same-origin' })
     if (!r.ok) throw new Error(await parseErrorBody(r))
     return r.json()
   },

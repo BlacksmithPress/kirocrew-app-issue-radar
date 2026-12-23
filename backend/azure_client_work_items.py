@@ -370,7 +370,11 @@ def _wiql_ids(
     timeout: float,
     top: int,
 ) -> list[int]:
-    """Run a WIQL query and return the work item ids it selected, in query order."""
+    """Run a WIQL query and return the work item ids it selected, in query order.
+
+    An empty ``project`` runs the query at ORGANIZATION scope, across every project
+    the session can read; the query itself must then name any project filter.
+    """
     data = _obj(
         _az_invoke(
             org=org,
@@ -378,7 +382,7 @@ def _wiql_ids(
             resource="wiql",
             host=host,
             timeout=timeout,
-            route={"project": project},
+            route={"project": project} if project else None,
             query={"$top": max(1, int(top))},
             method="POST",
             body={"query": query},
@@ -417,14 +421,21 @@ _WORK_ITEM_FIELDS = (
 
 
 def _hydrate_work_items(
-    org: str, project: str, ids: list[int], *, host: str, timeout: float
+    org: str,
+    project: str,
+    ids: list[int],
+    *,
+    host: str,
+    timeout: float,
+    fields: tuple[str, ...] = _WORK_ITEM_FIELDS,
 ) -> list[dict]:
     """Fetch the fields of ``ids`` in id ORDER, chunked at the batch endpoint's cap.
 
     The batch endpoint takes at most :data:`_BATCH_MAX_IDS` ids per call and
     answers 400 above it, so the ids are chunked and the results stitched back
     into the order they were given -- which is the WIQL query's order, and
-    therefore the order the list view expects.
+    therefore the order the list view expects. An empty ``project`` hydrates at
+    organization scope, for ids drawn from several projects.
     """
     if not ids:
         return []
@@ -438,9 +449,9 @@ def _hydrate_work_items(
                 resource="workitemsbatch",
                 host=host,
                 timeout=timeout,
-                route={"project": project},
+                route={"project": project} if project else None,
                 method="POST",
-                body={"ids": chunk, "fields": list(_WORK_ITEM_FIELDS)},
+                body={"ids": chunk, "fields": list(fields)},
                 api_version=_API_WIT,
             )
         )

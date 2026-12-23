@@ -176,7 +176,19 @@ describe('PipelineDashboardView — the identity handed down names the forge', (
     active = { owner: 'group', repo: 'thing' }
     repos = [{ owner: 'group', repo: 'thing', provider: 'gitlab', host: 'gitlab.example.com' }]
     render(<PipelineDashboardView />)
-    expect(screen.getByTestId('fold-identity').textContent).toBe('gitlab|gitlab.example.com')
+    // A non-GitHub repository opens on the lanes (see the test below), which take
+    // the same identity the fold does.
+    expect(screen.getByTestId('lanes-identity').textContent).toBe('gitlab|gitlab.example.com')
+  })
+
+  it('opens a non-GitHub repository on the lanes, which run on every forge', () => {
+    // The step board reads a trail only GitHub-side jobs write, so on Azure DevOps
+    // or GitLab it can only refuse; the crew lanes are provider-neutral.
+    active = { owner: 'contoso/Widgets', repo: 'api', provider: 'azure', host: 'dev.azure.com' }
+    repos = [{ owner: 'contoso/Widgets', repo: 'api', provider: 'azure', host: 'dev.azure.com' }]
+    render(<PipelineDashboardView />)
+    expect(screen.getByTestId('lanes-repo').textContent).toBe('contoso/Widgets/api')
+    expect(screen.queryByTestId('fold-repo')).toBeNull()
   })
 
   it('leaves a GitHub repository with no forge fields to state', () => {
@@ -193,7 +205,7 @@ describe('PipelineDashboardView — the identity handed down names the forge', (
     active = { owner: 'group', repo: 'thing', provider: 'azure' }
     repos = [{ owner: 'group', repo: 'thing', provider: 'gitlab' }]
     render(<PipelineDashboardView />)
-    expect(screen.getByTestId('fold-identity').textContent).toBe('azure|-')
+    expect(screen.getByTestId('lanes-identity').textContent).toBe('azure|-')
   })
 
   it('does not invent a forge when the active repo is in no record', () => {

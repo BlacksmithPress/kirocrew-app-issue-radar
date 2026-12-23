@@ -114,6 +114,11 @@ from .http_routes.ai import (  # noqa: F401
     _run_oneshot_model,
     _ui_language,
 )
+from .http_routes.azure_work_items import (  # noqa: F401
+    _WORK_ITEM_STATES,
+    _connected_azure,
+    _handle_azure_work_items,
+)
 from .http_routes.ci_runs import (  # noqa: F401
     _CI_CLIENTS,
     _CONCURRENCY,
@@ -919,6 +924,9 @@ def _register_on(app: Any) -> None:
     )
     app.router.add_get("/api/apps/issue-radar/pull/runs", _require_enabled(_handle_pull_runs))
     app.router.add_get("/api/apps/issue-radar/ci-runs", _require_enabled(_handle_ci_runs))
+    app.router.add_get(
+        "/api/apps/issue-radar/azure/work-items", _require_enabled(_handle_azure_work_items)
+    )
     app.router.add_post("/api/apps/issue-radar/pull/run", _require_enabled(_handle_pull_run_action))
     app.router.add_post("/api/apps/issue-radar/pulls/bulk", _require_enabled(_handle_pulls_bulk))
     # Timeline comments and replies, posted singly or as a pending batch (see

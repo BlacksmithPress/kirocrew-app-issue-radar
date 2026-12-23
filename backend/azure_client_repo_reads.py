@@ -8,6 +8,8 @@ reach every name here through :mod:`backend.azure_client`.
 
 from __future__ import annotations
 
+import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import unquote, urlparse
 
 from .azure_client_cli import (
@@ -37,6 +39,8 @@ from .azure_client_cli import (
     _values,
 )
 from .azure_client_work_items import (
+    _FALLBACK_CLOSED_STATES,
+    _WORK_ITEM_FIELDS,
     _current_identity,
     _hydrate_work_items,
     _open_work_items_wiql,
@@ -634,3 +638,161 @@ def probe_open_list(
             changed = _obj(rows[0].get("fields")).get("System.ChangedDate")
             top_updated = str(changed) if changed else None
     return {"total_count": len(ids), "top_updated_at": top_updated}
+
+
+# ── organization-wide work items (the Work items dashboard) ──────────────────
+#
+# Every other list here is scoped to ONE connected repository, and on Azure that
+# means one project's work items. This read answers across the organization:
+# the items assigned to or created by the signed-in user in any project, or every
+# item in the projects the user has connected. One WIQL query at organization
+# scope, then one batched hydrate at organization scope, so the cost is two
+# requests per page regardless of how many projects the items span.
+#
+# WHAT "CLOSED" MEANS is each PROJECT's own definition (its state categories), the
+# same one the per-project lists use, so an item is open or closed here exactly
+# when it is in the project's own list. Stock closing names ("Closed", "Done",
+# "Completed", "Removed") shape the query; "Resolved" is deliberately NOT among them,
+# because on the Agile and CMMI templates it is still open work. The exact call is
+# made per row against its project's definitions after the hydrate.
+
+#: Scopes the organization read accepts. A closed set: each maps to a fixed
+#: WIQL clause below, never to caller text.
+ORG_WORK_ITEM_SCOPES = ("assigned", "created", "projects")
+
+#: Rows read per organization. More are reported as ``truncated``.
+ORG_WORK_ITEMS_TOP = 500
+
+_ORG_WORK_ITEM_FIELDS = (*_WORK_ITEM_FIELDS, "System.TeamProject")
+
+#: State names that close an item on every stock process template. Used only to
+#: narrow the query; the per-project definitions decide each row.
+_STOCK_CLOSED_STATES = frozenset({"Closed", "Done", "Completed", "Removed"})
+
+#: How long a project's closing-state definition is reused, and how many projects'
+#: definitions are read at once. A definition changes only when an administrator
+#: edits the process, so a few minutes of reuse costs nothing in accuracy.
+_ORG_CLOSED_TTL_SEC = 600.0
+_ORG_CLOSED_WORKERS = 6
+_org_closed_cache: dict[tuple[str, str], tuple[float, frozenset[str]]] = {}
+
+
+def _closed_states_by_project(
+    org: str, projects: list[str], *, host: str, timeout: float
+) -> dict[str, frozenset[str]]:
+    """``{project: closing state names}`` from each project's own definitions.
+
+    Cached for :data:`_ORG_CLOSED_TTL_SEC`, read :data:`_ORG_CLOSED_WORKERS` at a
+    time. A project whose definitions cannot be read gets the fallback set (which
+    :func:`_project_closed_states` returns), and that answer is not cached, so a
+    transient failure does not stick.
+    """
+    now = time.monotonic()
+    out: dict[str, frozenset[str]] = {}
+    missing: list[str] = []
+    for name in dict.fromkeys(projects):
+        cached = _org_closed_cache.get((org, name))
+        if cached is not None and now - cached[0] < _ORG_CLOSED_TTL_SEC:
+            out[name] = cached[1]
+        else:
+            missing.append(name)
+    if missing:
+        def read(name: str) -> tuple[str, frozenset[str]]:
+            return name, _project_closed_states(org, name, host=host, timeout=timeout)
+
+        with ThreadPoolExecutor(max_workers=min(_ORG_CLOSED_WORKERS, len(missing))) as pool:
+            for name, states in pool.map(read, missing):
+                out[name] = states
+                if states is not _FALLBACK_CLOSED_STATES:
+                    _org_closed_cache[(org, name)] = (time.monotonic(), states)
+    return out
+
+
+def _org_work_items_wiql(scope: str, state: str, projects: list[str], closed: frozenset[str]) -> str:
+    """WIQL for one organization-wide listing. ``scope`` and ``state`` are from closed
+    sets; project and state names are WIQL-escaped literals.
+
+    ``closed`` narrows the query only: the open listing excludes the stock closing
+    names (a custom closing state passes through and is dropped per row afterwards),
+    and the closed listing selects the stock names plus the connected projects'.
+    """
+    clauses: list[str] = []
+    if scope == "assigned":
+        clauses.append("[System.AssignedTo] = @Me")
+    elif scope == "created":
+        clauses.append("[System.CreatedBy] = @Me")
+    elif scope == "projects":
+        if not projects:
+            raise ProviderCliError("no connected project to list work items from")
+        listed = ", ".join(_wiql_literal(name) for name in sorted(set(projects)))
+        clauses.append(f"[System.TeamProject] IN ({listed})")
+    else:
+        raise ProviderCliError(f"unsupported work item scope: {scope!r}")
+    if state == "open":
+        names = ", ".join(_wiql_literal(n) for n in sorted(_STOCK_CLOSED_STATES))
+        clauses.append(f"[System.State] NOT IN ({names})")
+    elif state == "closed":
+        names = ", ".join(_wiql_literal(n) for n in sorted(closed))
+        clauses.append(f"[System.State] IN ({names})")
+    elif state != "all":
+        raise ProviderCliError(f"unsupported work item state: {state!r}")
+    return (
+        "SELECT [System.Id] FROM WorkItems WHERE "
+        + " AND ".join(clauses)
+        + " ORDER BY [System.ChangedDate] DESC"
+    )
+
+
+def list_org_work_items(
+    org: str,
+    *,
+    scope: str = "assigned",
+    state: str = "open",
+    projects: list[str] | None = None,
+    host: str = "",
+    timeout: float = AZ_PAGINATE_TIMEOUT_SEC,
+    top: int = ORG_WORK_ITEMS_TOP,
+) -> dict:
+    """Work items across one organization, newest change first.
+
+    Returns ``{"items": [...], "truncated": bool}``. Each item is the shared list
+    row (:func:`_norm_issue`, classified by its own project's closing states) plus
+    ``project`` and ``type``. ``projects`` is required for ``scope="projects"``.
+    ``truncated`` is true when the query matched more than ``top`` items.
+    """
+    if _bad_segment(org):
+        raise ProviderCliError(f"invalid organization name: {org!r}")
+    wanted = [p for p in (projects or []) if not _bad_segment(p)]
+    connected = _closed_states_by_project(org, wanted, host=host, timeout=timeout) if wanted else {}
+    closed_for_query = frozenset(_STOCK_CLOSED_STATES.union(*connected.values()))
+    query = _org_work_items_wiql(scope, state, wanted, closed_for_query)
+    ids = _wiql_ids(org, "", query, host=host, timeout=timeout, top=top + 1)
+    truncated = len(ids) > top
+    ids = ids[:top]
+    rows = _hydrate_work_items(
+        org, "", ids, host=host, timeout=timeout, fields=_ORG_WORK_ITEM_FIELDS
+    )
+    seen = [
+        str(_obj(row.get("fields")).get("System.TeamProject") or "")
+        for row in rows
+    ]
+    extra = [p for p in dict.fromkeys(seen) if p and not _bad_segment(p) and p not in connected]
+    definitions = {**connected, **_closed_states_by_project(org, extra, host=host, timeout=timeout)}
+    items: list[dict] = []
+    for row in rows:
+        fields = _obj(row.get("fields"))
+        project = str(fields.get("System.TeamProject") or "")
+        if not project or _bad_segment(project):
+            continue
+        item = _norm_issue(
+            row,
+            org=org,
+            project=project,
+            closed_states=definitions.get(project, _FALLBACK_CLOSED_STATES),
+        )
+        if state != "all" and item["state"] != state:
+            continue
+        item["project"] = project
+        item["type"] = str(fields.get("System.WorkItemType") or "")
+        items.append(item)
+    return {"items": items, "truncated": truncated}

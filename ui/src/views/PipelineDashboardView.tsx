@@ -43,7 +43,14 @@ type Tab = 'pipeline' | 'lanes'
 
 export default function PipelineDashboardView() {
   const { active, repos } = useIssueRadar()
-  const [tab, setTab] = useState<Tab>('pipeline')
+  const connectedFirst = repos.find((r) => r.owner === active.owner && r.repo === active.repo)
+  // The step board reads a trail only GitHub-side scheduled jobs write, so on any
+  // other forge it can only say so. The item lanes read the crew ledger, which is
+  // provider-neutral and works on Azure DevOps and GitLab, so those repos open on
+  // the lanes instead of on a refusal.
+  const [tab, setTab] = useState<Tab>(() =>
+    (active.provider ?? connectedFirst?.provider ?? 'github') === 'github' ? 'pipeline' : 'lanes',
+  )
 
   const tabs: Array<TabItem<Tab>> = [
     { key: 'pipeline', label: i18nT('apps.autoTriagePipeline.global.tab_pipeline') },
@@ -108,7 +115,7 @@ export default function PipelineDashboardView() {
       {/* Only the selected board mounts, so a reader looking at one is not paying
           for the other's polling — Radix unmounts the inactive panel. */}
       <TabsContent value="pipeline" className="min-h-0 flex-1 overflow-hidden">
-        <GlobalPipelineView key={`fold:${scopeKey}`} repo={repo} />
+        <GlobalPipelineView key={`fold:${scopeKey}`} repo={repo} onShowLanes={() => setTab('lanes')} />
       </TabsContent>
       <TabsContent value="lanes" className="min-h-0 flex-1 overflow-hidden">
         <PipelineView key={`lanes:${scopeKey}`} repo={repo} />

@@ -1077,7 +1077,8 @@
         },
         "pipelineDashboard": {
           "github_only": "The triage pipeline runs on GitHub repositories",
-          "github_only_hint": "Its scheduled jobs read and write GitHub only, so this board has no pipeline data for this repository."
+          "github_only_hint": "Its scheduled jobs read and write GitHub only, so this board has no pipeline data for this repository. Crews run the same pipeline on Azure DevOps and GitLab: their work shows in Item lanes.",
+          "show_lanes": "Show item lanes"
         },
         "registry": {
           "ci_runs": "CI runs",
@@ -1085,7 +1086,8 @@
           "overview": "Overview",
           "pipeline": "Pipeline",
           "reviews": "Review requests",
-          "tagging": "Tagging"
+          "tagging": "Tagging",
+          "work_items": "Work items"
         },
         "settings": {
           "generalSettings": {
@@ -1274,6 +1276,37 @@
           "couldn_t_load_repo_labels": "Couldn't load {{repo}}'s labels",
           "every_open_issue_in_repo_is_labeled": "Every open issue in {{repo}} carries at least one label. Nothing to tag.",
           "repo_defines_no_labels_yet": "{{repo}} defines no labels yet, so there is nothing to assign. Suggest a few above, create the ones you want, then come back and suggest labels here."
+        },
+        "workItemsView": {
+          "all_projects": "All projects",
+          "all_types": "All types",
+          "couldn_t_load": "Couldn't load work items",
+          "count": "{{shown}} of {{total}} work items",
+          "intro": "Azure DevOps work items across every organization you have connected a repository from, not just the selected repository's project.",
+          "loading": "Loading work items…",
+          "no_azure_repo": "No Azure DevOps repository is connected.",
+          "none_match": "No work items match these filters.",
+          "open_here": "Open in Issue Radar",
+          "open_in_azure": "Open in Azure DevOps",
+          "org_failed": "Couldn't read work items from {{orgs}}.",
+          "project_label": "Project",
+          "refresh": "Refresh",
+          "scope_assigned": "Assigned to me",
+          "scope_created": "Created by me",
+          "scope_label": "Which work items",
+          "scope_projects": "All in connected projects",
+          "search_placeholder": "Search id, title, type, state, people, tags",
+          "sort_created": "Newest created",
+          "sort_label": "Sort",
+          "sort_number": "Highest id",
+          "sort_updated": "Recently changed",
+          "state_all": "Open and closed",
+          "state_closed": "Closed",
+          "state_label": "State",
+          "state_open": "Open",
+          "truncated": "Showing the 500 most recently changed. Narrow the filters or open Azure DevOps for the rest.",
+          "type_label": "Work item type",
+          "unassigned": "Unassigned"
         }
       },
       "welcomeCarousel": {

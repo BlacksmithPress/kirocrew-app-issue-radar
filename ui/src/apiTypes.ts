@@ -643,6 +643,35 @@ export interface CiRepoRuns {
   error: string | null
 }
 
+/** One Azure DevOps work item from the organization-wide read. */
+export interface AzureWorkItem {
+  number: number
+  title: string
+  url: string
+  labels: string[]
+  state: 'open' | 'closed'
+  work_item_state: string
+  type: string
+  org: string
+  project: string
+  /** The first connected repository of the item's project, or null. */
+  repo: string | null
+  author: string | null
+  assignees: string[]
+  created_at: string | null
+  updated_at: string | null
+}
+
+export type AzureWorkItemScope = 'assigned' | 'created' | 'projects'
+export type AzureWorkItemState = 'open' | 'closed' | 'all'
+
+export interface AzureWorkItemsResponse {
+  orgs: Array<{ org: string; error: string | null; truncated: boolean }>
+  items: AzureWorkItem[]
+  scope: AzureWorkItemScope
+  state: AzureWorkItemState
+}
+
 export interface CiRunsResponse {
   repos: CiRepoRuns[]
   /** More GitHub repos are connected than one response lists. */

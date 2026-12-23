@@ -135,7 +135,14 @@ function hasPipelineActivity(data: OverviewResponse): boolean {
   return stepsHaveActivity(data.steps)
 }
 
-export default function GlobalPipelineView({ repo }: { repo: RepoRef }) {
+export default function GlobalPipelineView({
+  repo,
+  onShowLanes,
+}: {
+  repo: RepoRef
+  /** Switches the host to the item lanes, offered on a forge this board refuses. */
+  onShowLanes?: () => void
+}) {
   const [step, setStep] = useState<string | null>(null)
   const [item, setItem] = useState<number | null>(null)
   // The clock has to ADVANCE, not be captured at mount. The queries below refetch
@@ -255,6 +262,16 @@ export default function GlobalPipelineView({ repo }: { repo: RepoRef }) {
               <div className="text-[11.5px] text-muted opacity-70 max-w-md">
                 {i18nT('apps.issueRadar.views.pipelineDashboard.github_only_hint')}
               </div>
+              {onShowLanes && (
+                <button
+                  type="button"
+                  onClick={onShowLanes}
+                  data-testid="atp-show-lanes"
+                  className="mt-1 rounded-lg border border-border px-3 py-1.5 text-[13px] text-text hover:bg-bg-hover"
+                >
+                  {i18nT('apps.issueRadar.views.pipelineDashboard.show_lanes')}
+                </button>
+              )}
             </div>
           ) : (
             // No `error` prop here, deliberately. The migration refusal cannot reach

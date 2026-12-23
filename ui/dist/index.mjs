@@ -1,6 +1,6 @@
 import { activeLocale, useAppApi, useChatLauncher, useImeGuard, useLanguageGeneration, useNavigate } from "@kirocrew/app-sdk";
-import * as React from "react";
-import H, { Children, Component, Fragment, cloneElement, createContext, createElement, forwardRef, isValidElement, useCallback, useContext, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import * as React$1 from "react";
+import React, { Children, Component, Fragment, cloneElement, createContext, createElement, forwardRef, isValidElement, useCallback, useContext, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment as Fragment$1, jsx, jsxs } from "react/jsx-runtime";
 import { Activity, AlertCircle, AlertTriangle, ArrowDown, ArrowDownAZ, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Bell, BookOpen, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck, CircleDot, CirclePlus, CircleSlash, Clock, Copy, CornerDownRight, ExternalLink, Eye, FileDiff, FileSearch, FilterX, FolderGit2, FolderOpen, FolderTree, Frown, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, Handshake, Hash, Heart, Inbox, Info, Laugh, Layers, LayoutDashboard, Library, Link2, ListChecks, ListFilter, Loader2, Lock, MessageSquare, MessageSquarePlus, Milestone, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PartyPopper, Pause, Pencil, Play, PlayCircle, Plus, Radar, Radio, RefreshCw, Reply, Rocket, RotateCcw, RotateCw, ScrollText, Search, SearchX, Send, Settings, ShieldCheck, Sparkles, Tag, Tags, Telescope, ThumbsDown, ThumbsUp, Trash2, TriangleAlert, Undo2, Unlock, User, UserCheck, UserMinus, UserPlus, Users, Wand2, Waypoints, X, XCircle } from "lucide-react";
@@ -114,7 +114,7 @@ var CATALOGS = {
 	},
 	en: {
 		app: { "collapse_sidebar": "Collapse sidebar" },
-		apps: /* @__PURE__ */ JSON.parse("{\"autoTriagePipeline\":{\"global\":{\"assignees\":\"Assignees\",\"author\":\"Author\",\"close_step\":\"Close step\",\"col_cacheCreate\":\"Cache write\",\"col_cacheRead\":\"Cache read\",\"col_contextUsed\":\"Context\",\"col_cost\":\"Cost\",\"col_credits\":\"Credits\",\"col_durationMs\":\"Duration\",\"col_input\":\"Input\",\"col_model\":\"Model\",\"col_output\":\"Output\",\"col_slot\":\"Session\",\"col_turns\":\"Turns\",\"comments\":\"Comments\",\"dispatched\":\"Dispatched\",\"first_started\":\"First started\",\"flow_hint\":\"Connector thickness tracks recent flow between steps\",\"in_step\":\"In step ({{unit}})\",\"labels\":\"Labels\",\"last_event\":\"Last event\",\"liveness_checking\":\"Checking session\",\"liveness_unknown\":\"Session status unavailable\",\"load_failed\":\"Could not load this data\",\"loading\":\"Loading…\",\"needs_human\":\"Needs human\",\"never\":\"never\",\"no_pipeline_subtitle\":\"Once the triage pipeline runs, its steps and the items moving through them appear here\",\"no_pipeline_title\":\"No pipeline activity yet\",\"no_step_activity_label\":\"EVENTS OUTSIDE THESE STEPS\",\"no_step_activity_note\":\"Events were recorded for this pipeline — the events figure counts everything ever recorded, other repositories included — but none of them belong to this view's steps, so the columns and last-activity read zero.\",\"not_cached\":\"Not cached\",\"pr_not_recorded\":\"No pull request recorded\",\"queue_migration_pending\":\"The dispatch queue hasn't been migrated to one file per repository on this install. Re-run the pipeline installer to migrate it — retrying alone won't clear this.\",\"queue_migration_retry\":\"Retry after running the installer\",\"queued\":\"Queued\",\"recent\":\"Recent\",\"refresh\":\"Refresh\",\"repos_label\":\"REPOSITORIES\",\"repos_note\":\"The trail also holds events from the others. This board shows only the repository selected above.\",\"resumed_times_one\":\"Resumed {{count}} time\",\"resumed_times_other\":\"Resumed {{count}} times\",\"retry\":\"Retry\",\"session_current\":\"Current session\",\"session_retired\":\"This session has been retired -- it can no longer be opened\",\"sessions_empty_subtitle\":\"This item never opened an agent session, so there is nothing to show\",\"sessions_empty_title\":\"No sessions for this item\",\"stat_events\":\"Events\",\"stat_in_flight\":\"In flight\",\"stat_last_activity\":\"Last activity\",\"stat_window\":\"Moved in {{hours}}h\",\"step\":{\"cleanup\":\"Cleanup\",\"dispatch\":\"Dispatch\",\"implement\":\"Implement\",\"scan\":\"Scan\",\"triage\":\"Triage\",\"verify\":\"Verify\"},\"step_empty_subtitle\":\"Nothing is sitting in this step right now\",\"step_empty_title\":\"No items in this step\",\"step_heading_one\":\"{{step}} · {{count}} item\",\"step_heading_other\":\"{{step}} · {{count}} items\",\"subtitle\":\"Every step of the triage pipeline, what is sitting in each, and what it has moved\",\"tab_lanes\":\"Item lanes\",\"tab_pipeline\":\"Pipeline\",\"tablist_label\":\"Auto triage pipeline views\",\"title\":\"Pipeline\",\"toggle_detail\":\"Show details for item #{{number}}\",\"total\":\"Total\",\"total_sessions\":\"Sessions\",\"turns_n_one\":\"{{count}} turn\",\"turns_n_other\":\"{{count}} turns\",\"unattributed_label\":\"EVENTS WITHOUT A REPOSITORY\",\"unattributed_note\":\"Recorded before events named their repository, so they cannot be attributed to one — and are not counted in the steps below.\",\"unit_issues\":\"issues\",\"unit_sessions\":\"sessions\",\"unparseable_one\":\"{{count}} event could not be parsed\",\"unparseable_other\":\"{{count}} events could not be parsed\"},\"pipeline\":{\"and_counting\":\"{{dwell}} and counting\",\"aria_diagram\":\"Crew pipeline: one horizontal lane per work item across the phase columns\",\"caption_addressing_review\":\"EDITING AGAIN\",\"caption_awaiting_ci\":\"CHECKS RUNNING\",\"caption_awaiting_merge\":\"GREEN, NEEDS A HUMAN\",\"caption_claimed\":\"LABEL + ASSIGNEE\",\"caption_implementing\":\"THE EDITING PHASE\",\"caption_investigating\":\"READING, NOT EDITING\",\"caption_resolved\":\"TERMINAL\",\"caption_selected\":\"LOCAL, PRE-CLAIM\",\"card_next\":\"NEXT\",\"card_reopen\":\"REOPEN ×{{count}}\",\"card_table_at\":\"WHEN\",\"card_table_dwell\":\"DWELL\",\"card_table_phase\":\"PHASE\",\"card_tag_done\":\"TERMINAL\",\"card_tag_editing\":\"A CREW IS EDITING\",\"card_tag_exit\":\"CLAIM RELEASED\",\"card_tag_reply\":\"WAITING ON A HUMAN\",\"card_tag_waiting\":\"WAITING ON A CHECK\",\"dashboard_editing_cap\":\"1 editing slot at a time\",\"dashboard_per_phase\":\"PER PHASE\",\"dwell_open\":\"+{{dwell}}\",\"empty_body\":\"This pipeline draws one lane per crew work item as it moves through the phases. Nothing has run yet — connect a crew and give it work, and its lanes will appear here.\",\"empty_footer\":\"Set up crews in Issue Radar to start the pipeline.\",\"empty_row_1\":\"Each lane runs left to right across the phase columns, from selected to resolved.\",\"empty_row_2\":\"Colour tells you the state at a glance: a crew editing, waiting on a check, or done.\",\"empty_row_3\":\"Dwell labels show how long an item has sat in each phase, so a stuck item stands out.\",\"empty_title\":\"No crew activity yet\",\"exit_await_reply\":\"AWAIT REPLY\",\"exit_handed_back\":\"HANDED BACK\",\"exit_preempted\":\"PREEMPTED\",\"exit_skipped\":\"SKIPPED\",\"exit_yielded\":\"YIELDED\",\"fence_label\":\"EDITING PHASES — AT MOST ONE ITEM\",\"head_await_reply\":\"AWAIT REPLY\",\"head_done\":\"DONE\",\"head_editing\":\"EDITING\",\"head_released\":\"RELEASED\",\"head_waiting\":\"WAITING\",\"header_addressing_review\":\"ADDR REV\",\"header_awaiting_ci\":\"AWAIT CI\",\"header_awaiting_merge\":\"AWAIT MRG\",\"header_claimed\":\"CLAIMED\",\"header_implementing\":\"IMPLEMENT\",\"header_investigating\":\"INVESTIG.\",\"header_resolved\":\"RESOLVED\",\"header_selected\":\"SELECTED\",\"lane_issue\":\"IS-{{number}}\",\"legend_done\":\"Done\",\"legend_editing\":\"Editing\",\"legend_heading\":\"Legend\",\"legend_hint\":\"Hover a lane for its full title and dwell.\",\"legend_released\":\"Released\",\"legend_waiting\":\"Waiting\",\"load_failed\":\"Could not load the pipeline\",\"load_failed_unknown\":\"The read failed without a reason.\",\"note_1\":\"A lane runs left to right across the phase columns; the head marks the item's live phase.\",\"note_2\":\"A {{sigil}}N pill is the item's {{changeRequest}}; a lane with no {{changeRequest}} shows no {{sigil}}N pill.\",\"note_3\":\"A dot-dash span means the item skipped a phase; an under-lane arc is a re-entered phase.\",\"note_4\":\"A stub off the lane is an exit — skipped, yielded, handed back, preempted, or awaiting a reply.\",\"note_5\":\"A dwell over an hour is flagged; the open dwell counts from the most recent entry into the current phase.\",\"notes_heading\":\"NOTES\",\"page_label\":\"Auto Triage Pipeline\",\"refresh\":\"Refresh the pipeline\",\"refreshing\":\"Refreshing the pipeline…\",\"retry\":\"Retry\",\"subtitle\":\"One lane per crew work item, across every phase — see which phase each item is in and where items are piling up.\",\"summary_editing\":\"Editing\",\"summary_in_flight\":\"In flight\",\"summary_longest_wait\":\"Longest wait\",\"summary_longest_wait_in\":\"Waiting in {{phase}}\",\"summary_longest_wait_none\":\"nothing waiting\",\"summary_reopens\":\"Escalations\",\"titleblock_generated\":\"FOLDED\",\"titleblock_items\":\"WORK ITEMS\",\"titleblock_live\":\"IN FLIGHT\",\"titleblock_repo\":\"REPO\"}},\"issueRadar\":{\"api\":{\"assignees_changed_elsewhere\":\"The assignees changed elsewhere since you loaded this issue.\",\"these_settings_changed_elsewhere\":\"These settings changed elsewhere.\"},\"components\":{\"agentSessionButton\":{\"already_finished_its_session_was_closed\":\"Already finished — transcript under Older Sessions.\",\"couldn_t_start\":\"couldn't start\",\"open_older_sessions\":\"Open Older Sessions\",\"resume\":\"Resume\",\"start_over\":\"Start over\"},\"aiSummaryCard\":{\"ai_summary\":\"AI summary\",\"couldn_t_generate_a_summary\":\"Couldn't generate a summary.\",\"couldn_t_regenerate_showing_the_previous_summary\":\"Couldn't regenerate — showing the previous summary.\",\"generated\":\"Generated {{generated}}\",\"generated_stale\":\"Generated {{generated}} — there has been activity since ({{since}}). Refresh to regenerate.\",\"generating_ai_summary\":\"Generating AI summary\",\"no_summary_available_for_this\":\"No summary available for this\",\"outdated\":\"outdated\",\"reading_summarizing\":\"Reading & summarizing…\",\"regenerate_ai_summary\":\"Regenerate AI summary\",\"regenerate_summary\":\"Regenerate summary\",\"retry\":\"Retry\"},\"assigneePicker\":{\"assigned_but_not_a_member\":\"These assignees are not repo members.\",\"choose_assignees\":\"Choose assignees\",\"filter_members\":\"Filter members…\",\"no_members\":\"No members to assign — this repo has no readable roster.\",\"not_a_member\":\"{{login}} is not a member of this repo\",\"this_is_you\":\"{{login}} (you)\"},\"depsSection\":{\"blocked_by\":\"Blocked by\",\"blocking\":\"Blocking\",\"open_here\":\"Open {{sigil}}{{number}} here\",\"source_inferred\":\"inferred\",\"source_native\":\"native\",\"state_closed\":\"closed\",\"state_merged\":\"merged\",\"state_open\":\"open\",\"title\":\"Dependencies\"},\"detailOverflowMenu\":{\"more_actions\":\"More actions\"},\"filterRow\":{\"sign_in_with_the_gh_cli_to_use_this_filter\":\"Sign in with the gh CLI to use this filter\"},\"filtersSection\":{\"area_path\":\"Area path\",\"assigned_to_me\":\"Assigned to me\",\"clear\":\"clear\",\"closed\":\"Closed\",\"created_by_member\":\"Created by member\",\"filters\":\"Filters\",\"no_repo_members_found_among_these_issues\":\"No repo members found among these issues\",\"open\":\"Open\",\"requested_by_me\":\"Requested by me\",\"sort\":\"Sort\",\"value_with_count\":\"{{value}} ({{n}})\",\"work_item_state\":\"Work item state\"},\"investigateButton\":{\"could_not_check_for_an_existing_investigation_re\":\"Could not check for an existing investigation — retrying on refresh\",\"investigate\":\"Investigate\",\"investigated\":\"Investigated\",\"investigating\":\"Investigating\",\"open_an_ai_investigation_chat_session_for_this_i\":\"Open an AI investigation chat session for this issue\",\"resume_the_ai_investigation_chat_session_for_thi\":\"Resume the AI investigation chat session for this issue\"},\"issueDetail\":{\"add\":\"Add “{{name}}”\",\"add_with_reason\":\"Add “{{name}}” — {{reason}}\",\"as_completed\":\"as completed\",\"as_not_planned\":\"as not planned\",\"assign_me\":\"Assign to me\",\"assigned\":\"assigned\",\"assignees\":\"Assignees\",\"by_actor\":\"· by {{actor}}\",\"close_as_completed\":\"Close as completed\",\"close_as_not_planned\":\"Close as not planned\",\"closed\":\"Closed\",\"closed_as_not_planned\":\"Closed as not planned\",\"closed_this\":\"closed this\",\"commented\":\"commented\",\"copy_failed\":\"Copy failed\",\"copy_link_to_this_issue\":\"Copy link to this issue\",\"couldn_t_load_activity\":\"Couldn't load activity:\",\"dates\":\"Dates\",\"done\":\"Done\",\"done_editing_assignees\":\"Done editing assignees\",\"done_editing_labels\":\"Done editing labels\",\"edit\":\"Edit\",\"edit_assignees\":\"Edit assignees\",\"edit_labels\":\"Edit labels\",\"finding_suggestions\":\"Finding suggestions…\",\"in\":\"in\",\"issue\":\"Issue\",\"labels\":\"Labels\",\"link_copied\":\"Link copied\",\"locked\":\"locked\",\"milestone_2\":\"Milestone\",\"newest_first\":\"· newest first\",\"no_activity_yet\":\"No activity yet.\",\"no_description_provided\":\"No description provided.\",\"no_milestone\":\"No milestone\",\"no_one_assigned\":\"No one assigned\",\"none_yet\":\"None yet\",\"open\":\"Open\",\"opened\":\"opened\",\"opened_2\":\"Opened\",\"opened_this_issue\":\"opened this issue\",\"read_only_connect_with_triage_push_access_to_app\":\"Read-only — connect with triage/push access to apply.\",\"read_only_connect_with_triage_push_access_to_app_2\":\"Read-only — connect with triage/push access to apply\",\"referenced_this_in\":\"referenced this in\",\"referenced_this_in_commit\":\"referenced this in commit\",\"refresh_issue_details\":\"Refresh issue details\",\"reopen\":\"Reopen\",\"reopened_this\":\"reopened this\",\"self_assigned_this\":\"self-assigned this\",\"suggested\":\"Suggested\",\"timeline\":\"Timeline\",\"unassign_me\":\"Unassign me\",\"unassigned\":\"unassigned\",\"updated\":\"Updated\",\"added_the_label_chip\":\"<who/> added the <label/> label\",\"added_this_to_the_milestone_name\":\"<who/> added this to the <milestone/> milestone\",\"changed_the_title_from_to\":\"<who/> changed the title <from/> → <to/>\",\"linked_change_requests_and_issues\":\"Linked {{changeRequests}} & issues\",\"removed_the_label_chip\":\"<who/> removed the <label/> label\",\"removed_this_from_the_milestone_name\":\"<who/> removed this from the <milestone/> milestone\"},\"issueList\":{\"clear_search\":\"Clear search\",\"closed_issues_are_capped_at_the_100_most_recentl\":\"Closed issues are capped at the 100 most recently updated\",\"issue_one\":\"{{count}} issue\",\"issue_other\":\"{{count}} issues\",\"loading_the_rest\":\"Loading the rest…\",\"re_fetch_issues_and_labels_from\":\"Re-fetch issues + labels from {{provider}}\",\"refresh_issues\":\"Refresh issues\",\"refreshing_issues\":\"Refreshing issues…\",\"search\":\"Search {{label}}…\",\"search_2\":\"Search {{label}}\",\"story_one\":\"{{count}} story\",\"story_other\":\"{{count}} stories\",\"time_since_issue_list_last_fetched_from\":\"Time since the issue list was last fetched from {{provider}}\",\"tracked_items_are_project_scoped\":\"Work items belong to the whole {{project}} project, so every repository in it shows this same list.\",\"updated\":\"Updated\",\"work_item_one\":\"{{count}} work item\",\"work_item_other\":\"{{count}} work items\"},\"labelPalette\":{\"close_label_search\":\"Close label search\",\"labels\":\"Labels\",\"loading_labels\":\"Loading labels…\",\"no_labels_match_query\":\"No labels match “{{query}}”.\",\"no_labels_on_this_repo\":\"No labels on this repo.\",\"search_labels\":\"Search labels\",\"search_labels_2\":\"Search labels…\"},\"labelPicker\":{\"add_suggested_one\":\"Add {{count}} suggested\",\"add_suggested_other\":\"Add {{count}} suggested\",\"filter_labels\":\"Filter labels…\",\"filter_labels_2\":\"Filter labels\",\"loading_labels\":\"Loading labels…\",\"remove_this_label_no_longer_exists_on_the_repo\":\"Remove — this label no longer exists on the repo\",\"saved_but_no_longer_on_this_repo\":\"Saved but no longer on this repo:\",\"this_repo_has_no_labels\":\"This repo has no labels.\"},\"leftRail\":{\"click_to_expand_the_sidebar\":\"{{name}} — click to expand the sidebar\",\"dashboards\":\"Dashboards\",\"expand_sidebar\":\"Expand sidebar\",\"issue_radar\":\"Issue Radar\",\"issue_radar_version\":\"Issue Radar v{{version}}\",\"issues\":\"Issues\",\"settings\":\"Settings\",\"v\":\"v\"},\"listEmptyState\":{\"no_match_your_search\":\"No {{label}} match your search.\",\"no_matching\":\"No matching {{label}}.\",\"try_clearing_a_filter_in_the_sidebar\":\"Try clearing a filter in the sidebar.\"},\"listSkeleton\":{\"loading\":\"Loading…\"},\"memberBadge\":{\"admin\":\"Admin\",\"collaborator\":\"Collaborator\",\"contributor\":\"Contributor\",\"first_time_contributor\":\"First-time contributor\",\"first_timer\":\"First-timer\",\"maintainer\":\"Maintainer\",\"member\":\"Member\",\"owner\":\"Owner\",\"read\":\"Read\",\"triage\":\"Triage\",\"write\":\"Write\"},\"prActionsBar\":{\"action_failed\":\"Action failed\",\"already_merged\":\"Merged — no actions left\",\"approve\":\"Approve\",\"approve_hint\":\"Approve this {{subject}}\",\"approve_placeholder\":\"Optional — add a note with your approval\",\"approve_submit\":\"Approve\",\"approve_title\":\"Approve these changes\",\"auto_merge_cancel\":\"Cancel auto-merge\",\"auto_merge_enable\":\"Auto-merge\",\"auto_merge_off_hint\":\"Stop the provider from merging this automatically\",\"auto_merge_on_hint\":\"Let the provider merge this automatically once its own required reviews and checks pass\",\"cancel\":\"Cancel\",\"close\":\"Close\",\"close_hint\":\"Close this {{subject}} without merging it\",\"comment\":\"Comment\",\"comment_hint\":\"Comment on this {{subject}}\",\"comment_placeholder\":\"Write a comment…\",\"comment_submit\":\"Comment\",\"comment_title\":\"Add a comment\",\"merge\":\"Merge\",\"merge_hint\":\"Merge this {{subject}} now — the provider still enforces its required reviews and checks\",\"needs_a_reason\":\"Write a reason first\",\"read_only_repo\":\"Connected read-only — triage or push access is needed to act\",\"reopen\":\"Reopen\",\"reopen_hint\":\"Reopen this {{subject}}\",\"request_changes\":\"Request changes\",\"request_changes_hint\":\"Request changes on this {{subject}}\",\"request_changes_placeholder\":\"Required — say what needs to change\",\"request_changes_submit\":\"Request changes\",\"request_changes_title\":\"Request changes\",\"submit_hint\":\"⌘/Ctrl + Enter to submit\"},\"prBulkBar\":{\"applied_one\":\"Applied to {{count}}\",\"applied_other\":\"Applied to {{count}}\",\"apply_one\":\"Apply to {{count}}\",\"apply_other\":\"Apply to {{count}}\",\"approve\":\"Approve\",\"approve_hint\":\"Approve the selected {{subject}}\",\"approve_needs_commit\":\"Approving is pinned to the commit shown on each row — one of the selected pull requests does not report one yet\",\"auto_merge\":\"Auto-merge\",\"auto_merge_hint\":\"Arm the provider's own auto-merge — it merges each one only once its required reviews and checks pass\",\"auto_merge_n_one\":\"Auto-merge {{count}}\",\"auto_merge_n_other\":\"Auto-merge {{count}}\",\"auto_merge_none_pending\":\"None of the selected pull requests are waiting on checks — auto-merge only applies to one that is not mergeable yet\",\"bulk_actions\":\"Bulk actions\",\"cancel\":\"Cancel\",\"cancel_auto_merge\":\"Cancel auto-merge\",\"cancel_auto_merge_hint\":\"Stop the provider from merging these automatically\",\"clear_selection\":\"Clear the selection\",\"close\":\"Close\",\"close_hint\":\"Close the selected {{subject}} without merging them\",\"close_warning_one\":\"This closes {{count}} pull request without merging it. Each author is notified.\",\"close_warning_other\":\"This closes {{count}} pull requests without merging them. Each author is notified.\",\"comment\":\"Comment\",\"comment_hint\":\"Comment on the selected {{subject}}\",\"comment_placeholder\":\"The comment to post on each one…\",\"deselect_all\":\"Deselect all\",\"failed_one\":\"{{count}} could not be applied\",\"failed_other\":\"{{count}} could not be applied\",\"merge_halted_one\":\"{{count}} remaining pull request was not attempted.\",\"merge_halted_other\":\"{{count}} remaining pull requests were not attempted.\",\"merge_ready_hint\":\"Merge the selected pull requests that are already ready — one at a time, each pinned to the commit shown on its row. Stops at the first refusal.\",\"merge_ready_one\":\"Merge {{count}} ready\",\"merge_ready_other\":\"Merge {{count}} ready\",\"merge_targets\":\"Merging {{numbers}} using {{method}}.\",\"merge_warning_one\":\"This merges {{count}} pull request now. It cannot be undone.\",\"merge_warning_other\":\"This merges {{count}} pull requests now, one at a time. It cannot be undone.\",\"merged_ok\":\"merged\",\"reopen\":\"Reopen\",\"reopen_hint\":\"Reopen the selected {{subject}}\",\"select_all\":\"Select all\",\"select_all_visible\":\"Select every row the current filter shows\",\"selected_one\":\"{{count}} selected\",\"selected_other\":\"{{count}} selected\",\"type_to_confirm\":\"Type the confirmation word to continue\"},\"prDetail\":{\"added_a_commit\":\"added a commit\",\"approved_these_changes\":\"approved these changes\",\"assigned\":\"assigned\",\"assignees\":\"Assignees\",\"auto_review\":\"Auto review\",\"branches\":\"Branches\",\"changes\":\"Changes\",\"check_status_unavailable\":\"Check status unavailable\",\"click_to_expand\":\"Click to expand\",\"closed\":\"Closed\",\"closed_this\":\"closed this\",\"commented\":\"commented\",\"commits\":\"Commits\",\"copy_failed\":\"Copy failed\",\"copy_link_to_this\":\"Copy link to this {{subject}}\",\"couldnt_load_activity\":\"Couldn't load activity: {{error}}\",\"dates\":\"Dates\",\"diff\":\"Diff\",\"dismissed_a_review\":\"dismissed a review\",\"draft\":\"Draft\",\"expand_comment\":\"Expand comment\",\"failing_count_one\":\"{{count}} failing\",\"failing_count_other\":\"{{count}} failing\",\"files\":\"Files\",\"from\":\"from\",\"into\":\"into\",\"labels\":\"Labels\",\"link_copied\":\"Link copied\",\"loading_checks\":\"Loading checks…\",\"mergeable\":\"Mergeable\",\"mergeable_state_behind\":\"Behind\",\"mergeable_state_blocked\":\"Blocked\",\"mergeable_state_clean\":\"Clean\",\"mergeable_state_dirty\":\"Conflicting\",\"mergeable_state_draft\":\"Draft\",\"mergeable_state_has_hooks\":\"Clean (hooks)\",\"mergeable_state_unknown\":\"Unknown\",\"mergeable_state_unstable\":\"Unstable\",\"merged\":\"Merged\",\"milestone_2\":\"Milestone\",\"newest_first\":\"· newest first\",\"no_activity_yet\":\"No activity yet.\",\"no_automated_checks\":\"No automated checks\",\"no_description_provided\":\"No description provided.\",\"no_milestone\":\"No milestone\",\"no_one_assigned\":\"No one assigned\",\"no_reviewers_requested\":\"No reviewers requested\",\"none_yet\":\"None yet\",\"open\":\"Open\",\"opened\":\"opened\",\"opened_2\":\"Opened\",\"passed_count_one\":\"{{count}} passed\",\"passed_count_other\":\"{{count}} passed\",\"referenced_this_in\":\"referenced this in\",\"refresh_details\":\"Refresh {{subject}} details\",\"reopened_this\":\"reopened this\",\"requested_changes\":\"requested changes\",\"reviewed\":\"reviewed\",\"reviewers\":\"Reviewers\",\"running_count_one\":\"{{count}} running\",\"running_count_other\":\"{{count}} running\",\"show_less\":\"Show less\",\"show_more\":\"Show more\",\"showing_the_last_successful_read\":\"Showing the last successful read — refresh failed: {{error}}\",\"skipped_count_one\":\"{{count}} skipped\",\"skipped_count_other\":\"{{count}} skipped\",\"timeline\":\"Timeline\",\"unassigned\":\"unassigned\",\"unknown_branches\":\"Unknown branches\",\"updated\":\"Updated\",\"added_the_label_chip\":\"<who/> added the <label/> label\",\"added_this_to_the_milestone_name\":\"<who/> added this to the <milestone/> milestone\",\"changed_the_title_from_to\":\"<who/> changed the title <from/> → <to/>\",\"removed_the_label_chip\":\"<who/> removed the <label/> label\"},\"prFiltersSection\":{\"assigned_to_me\":\"Assigned to me\",\"authored_by_me\":\"Authored by me\",\"clear\":\"clear\",\"closed_unmerged\":\"Closed (unmerged)\",\"created_by_member\":\"Created by member\",\"draft\":\"Draft\",\"filters\":\"Filters\",\"merged\":\"Merged\",\"no_repo_members_found_among_these\":\"No repo members found among these {{label}}\",\"open\":\"Open\",\"review_requested\":\"Review requested\",\"sign_in_to_gh_to_filter_by_your_review_requests\":\"Sign in to gh to filter by your review requests\",\"sort\":\"Sort\"},\"prList\":{\"clear_search\":\"Clear search\",\"closed_merged_prs_are_capped_at_the_100_most_rec\":\"Closed/merged PRs are capped at the 100 most recently updated — turn on a \\\"me\\\" filter for a complete, repo-wide search\",\"file_changed_one\":\"{{count}} file changed\",\"file_changed_other\":\"{{count}} files changed\",\"loading_the_rest\":\"Loading the rest…\",\"pr_one\":\"{{count}} PR\",\"pr_other\":\"{{count}} PRs\",\"re_fetch_from\":\"Re-fetch {{label}} from {{provider}}\",\"refresh\":\"Refresh {{label}}\",\"resolved_by_github_search_across_the_whole_repo\":\"Resolved by GitHub search across the whole repo — not limited to the 100 most recent\",\"resolved_by_github_search_capped\":\"Resolved by GitHub search across the whole repo, capped at the {{n}} most recently updated matches\",\"search\":\"Search {{label}}…\",\"search_2\":\"Search {{label}}\",\"select_for_bulk\":\"Select {{subject}} #{{number}} for a bulk action\",\"time_since_list_last_fetched_from\":\"Time since the {{label}} list was last fetched from {{provider}}\",\"updated\":\"Updated\"},\"prRunActions\":{\"cancel_run\":\"Cancel the {{name}} run\",\"ci_runs\":\"CI runs\",\"loading_runs\":\"Loading runs…\",\"rerun_failed_jobs\":\"Re-run the failed jobs in {{name}}\",\"rerun_run\":\"Re-run {{name}}\"},\"providerBadge\":{\"self_managed_instance\":\"Self-managed instance: {{host}}\"},\"providerLink\":{\"open_on_provider\":\"Open on {{provider}}\"},\"readOnlyTag\":{\"read_only\":\"Read Only\",\"read_only_repo_needs_triage_or_push_access\":\"Read-only repo — needs triage or push access\"},\"refLink\":{\"closed\":\"Closed\",\"closed_as_not_planned\":\"Closed as not planned\",\"could_not_load\":\"Could not load #\",\"draft\":\"Draft\",\"merged\":\"Merged\",\"open\":\"Open\"},\"refSheet\":{\"back\":\"Back\",\"back_to_the_referencing_item\":\"Back to the referencing item\",\"close\":\"Close\",\"close_esc\":\"Close (Esc)\",\"close_reference\":\"Close reference\",\"deep_count_one\":\"{{count}} deep\",\"deep_count_other\":\"{{count}} deep\",\"dialog_label\":\"{{kind}} {{ref}} in {{repo}}\",\"issue\":\"Issue\",\"loading\":\"Loading #\",\"open_in_the_list_detail_column\":\"Open in the list + detail column\",\"open_this_item_in_the_workspace\":\"Open this item in the workspace\"},\"repoSwitcher\":{\"repositories\":\"Repositories\"},\"reviewButton\":{\"could_not_check_for_an_existing_review_session\":\"Could not check for an existing review session — retrying on refresh\",\"open_ai_code_review_session_for_this\":\"Open an AI code-review chat session for this {{label}}\",\"resume_ai_code_review_session_for_this\":\"Resume the AI code-review chat session for this {{label}}\",\"review\":\"Review\"},\"settingsSection\":{\"account\":\"Account\",\"connect_repo\":\"Connect repo\",\"general\":\"General\",\"gitlab_groups\":\"GitLab groups\",\"repositories\":\"Repositories\",\"repository_settings\":\"Repository settings\"},\"threads\":{\"jump_to_reply\":\"Show this reply in its thread\",\"replied_in_thread\":\"{{author}} replied in {{root}}'s thread\",\"show_earlier_one\":\"Show {{count}} earlier reply\",\"show_earlier_other\":\"Show {{count}} earlier replies\"},\"timelineComposer\":{\"add_to_batch\":\"Add to batch\",\"add_to_batch_hint\":\"Hold this comment and submit it later with the others\",\"batch_busy_elsewhere\":\"Another tab is submitting this batch. Wait for it to finish, then submit what is left.\",\"batch_full\":\"A batch holds at most {{max}} comments\",\"batch_no_answer\":\"No answer came back, so the comments sent may have posted. They stay in the batch as unconfirmed: check the timeline, then re-add or remove them. {{error}}\",\"batch_not_saved_not_sent\":\"This browser could not save the batch, so nothing was sent: a reload could have sent it twice. Free some site storage and submit again.\",\"batch_partial\":\"{{posted}} of {{total}} posted. The rest are still pending: {{error}}\",\"batch_unknown\":\"Some comments could not be confirmed as posted. They stay in the batch as unconfirmed: check your pending review on the merge request, then re-add or remove them. {{error}}\",\"batch_unknown_posted\":\"Some comments could not be confirmed as posted. They stay in the batch as unconfirmed: check the timeline, then re-add or remove them. {{error}}\",\"batch_unsaved\":\"This browser didn't save the batch. It lasts until you reload or close the page.\",\"being_edited\":\"Being edited\",\"cancel\":\"Cancel\",\"comment_now\":\"Comment\",\"confirm_discard\":\"Click again to discard\",\"discard_all\":\"Discard all\",\"edit\":\"Edit\",\"edit_label\":\"Edit pending comment\",\"finish_edit_first\":\"Save or cancel the edit to submit\",\"native_hint\":\"Published as one review\",\"new_comment\":\"Comment\",\"pending_badge\":\"Pending reply\",\"pending_heading\":\"Pending comments\",\"placeholder\":\"Leave a comment\",\"post_unknown\":\"This comment could not be confirmed as posted. Check the timeline before sending it again: {{error}}\",\"quote_reply_hint\":\"Quote this comment in a new comment\",\"readd\":\"Re-add to the batch\",\"readd_hint\":\"It did not post: send it with the next submit\",\"remove\":\"Remove\",\"reply\":\"Reply\",\"reply_in_thread_hint\":\"Reply in this thread\",\"reply_label\":\"Reply to {{author}}\",\"reply_now\":\"Reply\",\"reply_placeholder\":\"Reply to {{author}}…\",\"save_edit\":\"Save\",\"sequential_hint\":\"Posted in order; stops at the first failure\",\"shortcut_hint\":\"Ctrl/⌘+Enter to comment\",\"shortcut_hint_batch\":\"Ctrl/⌘+Enter to add to the batch\",\"submit_batch\":\"Submit batch\",\"title\":\"Add a comment\",\"unconfirmed\":\"Unconfirmed\",\"unconfirmed_hint\":\"This comment may already be posted. Check the timeline, then re-add it or remove it.\"}},\"connectPanel\":{\"add_your_shortcut_api_token\":\"Add your Shortcut API token\",\"azure_also_needs_the_devops_extension\":\"Azure DevOps also needs its own CLI extension, installed once with the command below.\",\"check_again\":\"check again\",\"cli\":\"CLI\",\"connect_a_repo_nothing_runs_without_your_say\":\"Connect a repo. Nothing runs without your say.\",\"connected\":\"Connected\",\"couldn_t_read_far_enough_back_through_your_activ\":\"Couldn’t read far enough back through your activity — paste a URL below instead.\",\"details\":\"Details\",\"gitlab_instance\":\"GitLab instance\",\"gitlab_instances_unavailable_dashboard_settings_didn_t_load\":\"Your dashboard settings didn't load, so GitLab instances can't be listed.\",\"https_app_shortcut_com_workspace_team\":\"https://app.shortcut.com/<workspace>/team/<team>\",\"https_dev_azure_com_org_project_git_repo\":\"https://dev.azure.com/<org>/<project>/_git/<repo>\",\"https_github_com_owner_repo\":\"https://github.com/<owner>/<repo>\",\"https_gitlab_com_group_project\":\"https://gitlab.com/<group>/<project>\",\"last_contribution\":\"Your last contribution: {{when}}\",\"let_s_connect_a_repo\":\"Let's Connect a Repo\",\"loading_your_repos\":\"Loading your repos…\",\"most_recent_activity\":\"most recent activity\",\"no_contributions_in_the_last_month_paste_a_url_b\":\"No contributions in the last month — paste a URL below instead.\",\"no_repositories_in_your_organization_paste_a_url\":\"No repositories in your organization. Paste a URL below to connect one.\",\"or\":\"Or\",\"paste_a_url\":\"Paste a URL\",\"please_set_up_the\":\"Please set up the\",\"repos_found_one\":\"{{count}} found\",\"repos_found_other\":\"{{count}} found\",\"repos_selected_one\":\"{{count}} selected\",\"repos_selected_other\":\"{{count}} selected\",\"repositories_in_your_organization\":\"Repositories in your organization\",\"repository_url\":\"Repository URL\",\"select\":\"Select {{name}}\",\"selection_cleared_those_projects_are_on_the_previous_instance\":\"Selection cleared: those projects are on the previous GitLab instance.\",\"selection_cleared_those_repos_belong_to_the_previous_provider\":\"Selection cleared: those repos belong to the previous provider.\",\"shortcut_reads_with_a_token\":\"Issue Radar reads Shortcut with an API token. Create one in Shortcut under Settings → API Tokens and paste it below. It stays on this computer, readable only by you and hidden from agents.\",\"shortcut_api_token\":\"Shortcut API token\",\"save_token\":\"Save token\",\"token_not_saved\":\"The token was not saved.\",\"try_again\":\"Try again\",\"you_contributed_to\":\"You contributed to\",\"reads_through_cli_session\":\"Issue Radar reads {{provider}} through your own <cli/> session. Install and sign in to <cli/>, then <retry/>.\",\"your_workspace_and_its_teams\":\"Your workspace and its teams\"},\"connectRepoModal\":{\"close\":\"Close\",\"close_connect_dialog\":\"Close connect dialog\",\"connect\":\"Connect\",\"connect_a_repo\":\"Connect a repo\",\"connect_count_one\":\"Connect {{count}}\",\"connect_count_other\":\"Connect {{count}}\",\"connecting\":\"Connecting {{done}} of {{total}}…\"},\"host\":{\"projectPicker\":{\"hint\":\"Type the full path of the repository's clone on the gateway host.\",\"placeholder\":\"/path/to/your/clone\",\"title\":\"Working copy folder\",\"use\":\"Use this folder\"}},\"issueRadarPage\":{\"loading\":\"Loading…\"},\"lib\":{\"format\":{\"crew_sort_created\":\"Created\",\"crew_sort_name\":\"Name\",\"crew_sort_status\":\"Status\",\"last_update\":\"Last update\",\"number\":\"Number\"},\"gitlabGroups\":{\"group_forbidden\":\"Your GitLab CLI (glab) session can't read this group. Ask a group owner for access.\",\"group_not_found\":\"GitLab has no group at that path, or your GitLab CLI (glab) session can't see it. Check the path and your access.\",\"invalid_group\":\"That isn't a GitLab group path. Use a path like acme/platform, or paste the group's link.\",\"no_login\":\"The GitLab CLI (glab) couldn't tell which GitLab user you are. Run glab auth status to check your session.\",\"setup_required\":\"The GitLab CLI (glab) isn't signed in to this GitLab instance. Run glab auth login, then try again.\",\"unreachable\":\"Couldn't reach GitLab — {{error}}\"},\"links\":{\"merge_request\":\"merge request\",\"merge_request_title\":\"Merge Request\",\"merge_requests\":\"merge requests\",\"merge_requests_title\":\"Merge Requests\",\"pull_request\":\"pull request\",\"pull_request_title\":\"Pull Request\",\"pull_requests\":\"pull requests\",\"pull_requests_title\":\"Pull Requests\",\"read_only_here_apply_in_provider\":\"Read-only here — {{provider}} repositories can't be changed from {{productName}}; apply the change in {{provider}}\",\"tracked_items_issues\":\"Issues\",\"tracked_items_stories\":\"Stories\",\"tracked_items_work_items\":\"Work Items\"}},\"manifest\":{\"configuration_1\":\"Connect a repository and authenticate its provider CLI on the gateway host: gh for GitHub, glab for GitLab, or az with the Azure DevOps extension.\",\"description\":\"An issue triage assistant that remembers. Browse, filter, and triage GitHub issues, GitLab issues, Azure DevOps work items, and Shortcut stories with AI-suggested labels and per-item investigation notes — with findings kept in a local ledger so nothing gets re-investigated.\",\"display_name\":\"Issue Radar\",\"highlight_1\":\"AI summaries and suggested labels for issues and pull requests, each with its reasoning\",\"highlight_2\":\"Per-issue investigation notes kept in a local ledger so nothing gets re-investigated\",\"highlight_3\":\"Act on a pull request without leaving: approve, request changes, comment, merge, close or reopen, and cancel or re-run CI — one at a time or across a selection\",\"highlight_4\":\"Merging never bypasses a gate: the host enforces its required reviews and checks, and auto-merge can land a change by itself once they pass\",\"highlight_5\":\"An approval or a merge is pinned to the commit you were shown, so a push that lands mid-review is refused rather than approved unseen\",\"highlight_6\":\"Every write needs triage or push access on the repo; a read-only connection stays suggest-only\",\"highlight_7\":\"Surfaces repositories you have recently contributed to, so connecting one is a click\",\"highlight_8\":\"Caches issues, labels, and members locally, refreshed on demand\",\"highlight_9\":\"Works with GitHub, GitLab, Azure DevOps, and Shortcut; needs an authenticated CLI for the provider you connect (`gh`, `glab`, or `az`) on the gateway host, or for Shortcut an API token you enter in Issue Radar — no single provider's CLI is required to install\",\"page_label\":\"Issue Radar\",\"use_case_1\":\"Triage issues and pull requests across connected providers while retaining summaries, suggested labels, and investigation history.\"},\"views\":{\"ciRunsView\":{\"couldn_t_load_ci_runs\":\"Couldn’t load CI runs.\",\"couldn_t_read_this_repository_s_runs\":\"Couldn’t read this repository’s runs. Check that gh is signed in and can read it.\",\"failure_alerts_on\":\"Failure alerts on\",\"loading_runs\":\"Loading runs…\",\"no_github_repository_is_connected\":\"No GitHub or Azure DevOps repository is connected.\",\"no_workflow_runs_yet\":\"No workflow runs yet.\",\"not_every_connected_github_repository_is_listed\":\"Not every connected GitHub or Azure DevOps repository is listed here.\",\"recent_github_actions_runs_in_your_connected_repos\":\"Recent GitHub Actions runs and Azure Pipelines builds in your connected repositories.\",\"refresh\":\"Refresh\",\"status_cancelled\":\"Cancelled\",\"status_failed\":\"Failed\",\"status_finished\":\"Finished\",\"status_passed\":\"Passed\",\"status_queued\":\"Queued\",\"status_running\":\"Running\",\"status_timed_out\":\"Timed out\"},\"comingSoon\":{\"coming_soon\":\"Coming soon\"},\"crews\":{\"desk\":{\"claim_ttl_hint\":\"Only counts in claimed / investigating / implementing. A parked pull request never ages out.\",\"claim_ttl_label\":\"Claim TTL\",\"claim_ttl_min\":\"Enter 1 hour or more.\",\"needs_human_hint\":\"Applied when a Crew needs a decision only you can make.\",\"needs_human_label\":\"Needs-human label\",\"needs_human_required\":\"Enter a label name.\",\"protocol_repo_wide\":\"These are repo-wide, not per-crew: two crews negotiating with different TTLs is how a short-TTL crew steals a long-TTL crew’s live work.\",\"protocol_title\":\"Protocol settings\",\"settings_failed\":\"Could not save: {{error}}\",\"settings_saved\":\"Saved.\",\"settings_saving\":\"Saving…\",\"text_too_long\":\"Keep this under {{max}} characters.\",\"trailer_hint\":\"Added to every commit a crew makes, so its work is attributable in git log.\",\"trailer_label\":\"Commit trailer\",\"trailer_required\":\"Enter a commit trailer.\",\"unit_hours_one\":\"hour\",\"unit_hours_other\":\"hours\",\"answer_mentions_hint\":\"A comment that @mentions the forge account this gateway is signed in with wakes a crew, and the crew replies as that account. Turn it on only for a dedicated crew account, not your own.\",\"answer_mentions_label\":\"Answer @mentions\",\"wake_new_work_hint\":\"A crew starts a turn as soon as an issue gets one of its labels, or, for a crew with no labels, a new issue opens. Off: crews only look on their idle timer.\",\"wake_new_work_label\":\"Wake crews when new work appears\"},\"editor\":{\"agent_hint\":\"Any agent works.\",\"agent_label\":\"Agent\",\"agent_roster_failed\":\"Couldn't load the agent list.\",\"agent_roster_retry\":\"Retry\",\"agent_roster_retrying\":\"Retrying…\",\"aria_create\":\"Create a new Crew\",\"aria_edit\":\"Edit Crew {{name}}\",\"automerge_gitlab_hint\":\"Off on GitLab: a person merges each merge request.\",\"automerge_hint\":\"Merges once its required reviews and checks pass.\",\"automerge_label\":\"Arm auto-merge when green\",\"backstop_hint\":\"Seconds between turns when nothing else wakes the crew, from {{min}} to {{max}}.\",\"backstop_label\":\"Idle wake\",\"cancel\":\"Cancel\",\"conflicts_hint\":\"Only keyed / append-only files.\",\"conflicts_label\":\"Auto-resolve merge conflicts\",\"discard_body\":\"This form has edits that were never saved.\",\"discard_confirm\":\"Discard\",\"discard_keep\":\"Keep editing\",\"discard_title\":\"Discard your changes?\",\"face_hint\":\"Click a face to pin it — renaming keeps it.\",\"face_strip_label\":\"Crew face\",\"face_variant\":\"Face {{index}}\",\"labels_add\":\"add\",\"labels_add_cancel\":\"Cancel adding a label\",\"labels_add_commit\":\"Add this label\",\"labels_add_placeholder\":\"Label name\",\"labels_hint\":\"No labels means every open issue; matching issues are picked at random.\",\"labels_label\":\"Labels it owns\",\"max_open_hint\":\"Only one may be in the editing phase at a time.\",\"max_open_label\":\"Open work items\",\"model_auto\":\"Auto\",\"model_hint\":\"Overrides the agent's own default.\",\"model_label\":\"Model\",\"name_hint\":\"Galaxy names; retired Crews keep theirs reserved.\",\"name_label\":\"Name\",\"name_roll\":\"Roll\",\"name_taken\":\"That name is taken\",\"prompt_label\":\"Additional prompt — optional\",\"prompt_placeholder\":\"Anything this Crew should always or never do.\",\"save_failed\":\"Could not save this Crew: {{message}}\",\"saving\":\"Saving…\",\"section_behaviour\":\"Behaviour\",\"section_identity\":\"Identity\",\"section_limits\":\"Limits\",\"section_scope\":\"Scope\",\"section_workspace\":\"Workspace\",\"submit_create\":\"Create Crew\",\"submit_edit\":\"Save changes\",\"title_create\":\"New Crew\",\"title_edit\":\"Edit Crew\",\"triage_model_hint\":\"Cheaper model for checking for new work; the Model above does the work. A model you pick in this crew’s chat is kept. Off: always the Model above.\",\"triage_model_label\":\"Triage model\",\"triage_model_off\":\"Off\",\"unattended_hint\":\"Off means approvals escalate to you.\",\"unattended_label\":\"Run unattended\",\"worktree_hint\":\"One worktree per issue, ~1.3 GB each.\",\"worktree_label\":\"Worktree root\",\"worktree_placeholder\":\"~/worktrees\"},\"empty_sub\":\"A crew claims an issue, implements a fix, opens a pull request and follows it to green — then asks you when it cannot decide alone.\",\"empty_title\":\"No crews on this repo\",\"filter_all\":\"All\",\"filter_paused\":\"Paused\",\"filter_working\":\"Working\",\"filtered_empty_sub\":\"Pick another chip to see the rest of the roster.\",\"filtered_empty_title\":\"No crews match this filter\",\"group_crew\":\"Crew\",\"new_crew\":\"New Crew\",\"page\":{\"additional_prompt\":\"Additional prompt\",\"asked_note\":\"waiting on a reply from the requester\",\"asked_requester\":\"Asked requester\",\"at_its_limit\":\"At its limit — not taking new issues\",\"col_event\":\"Event\",\"col_issue\":\"Issue\",\"col_last_progress\":\"Last progress\",\"col_next\":\"Next\",\"col_outcome\":\"Outcome\",\"col_phase\":\"Phase\",\"col_when\":\"When\",\"earlier\":\"Earlier\",\"edit\":\"Edit\",\"kind_ci\":\"CI\",\"kind_claim\":\"Claimed\",\"kind_conflict\":\"Conflict\",\"kind_handback\":\"Handed back\",\"kind_implement\":\"Implemented\",\"kind_investigate\":\"Investigated\",\"kind_merge\":\"Merged\",\"kind_reply\":\"Replied\",\"kind_review\":\"Review\",\"kind_skip\":\"Passed\",\"kind_sweep\":\"Swept\",\"kind_yield\":\"Yielded\",\"load_failed\":\"Could not load this crew\",\"loading\":\"Loading crew…\",\"model_held\":\"Held on {{model}}: it was picked in this crew’s chat, so every check and every fix runs on it. Switching back puts checks on {{triageModel}} and fixes on {{workModel}}, without stopping work in progress.\",\"model_held_resume\":\"Switch back to triage model\",\"model_held_resume_failed\":\"Couldn’t switch back to the triage model. Try again.\",\"model_held_unnamed\":\"Held on a model picked in this crew’s chat: every check and every fix runs on it. Switching back puts checks on {{triageModel}} and fixes on {{workModel}}, without stopping work in progress.\",\"no_events\":\"No work logged yet\",\"no_events_hint\":\"Progress lines appear here as the crew records them.\",\"no_next_recorded\":\"no next step recorded\",\"no_open_work_items\":\"Nothing in flight\",\"no_open_work_items_hint\":\"This crew is not holding any issue right now.\",\"on_duty_since\":\"On duty since {{date}}\",\"open_of_max\":\"{{open}} / {{max}}\",\"open_work_items\":\"Open work items\",\"pause\":\"Pause\",\"paused_reason\":\"Paused: {{reason}}\",\"phase_addressing_review\":\"Addressing review\",\"phase_awaiting_ci\":\"Waiting on CI\",\"phase_awaiting_merge\":\"Waiting to merge\",\"phase_awaiting_reply\":\"Waiting for a reply\",\"phase_claimed\":\"Claimed\",\"phase_handed_back\":\"Handed back\",\"phase_implementing\":\"Implementing\",\"phase_investigating\":\"Investigating\",\"phase_preempted\":\"Preempted\",\"phase_resolved\":\"Resolved\",\"phase_selected\":\"Selected\",\"phase_skipped\":\"Passed over\",\"phase_yielded\":\"Yielded\",\"resolved_24h\":\"Resolved · 24h\",\"resolved_note\":\"finished — no longer holding a slot\",\"resume\":\"Resume\",\"retire\":\"Retire crew\",\"retire_confirm_title\":\"Retire “{{name}}”?\",\"retire_failed\":\"Couldn’t retire the crew. Try again.\",\"retire_hint\":\"Retiring stops this crew for good and removes it from the crews list. Its record, work log and name reservation are kept, so its name can’t be reused.\",\"retired_notice\":\"“{{name}}” was retired. Its record and work log are kept.\",\"retiring\":\"Retiring…\",\"session\":\"Session\",\"session_gone\":\"That session no longer exists. The crew opens a new one on its next turn.\",\"session_unavailable\":\"This crew has not opened a session yet\",\"slots_free_one\":\"{{count}} slot free\",\"slots_free_other\":\"{{count}} slots free\",\"state_idle\":\"idle\",\"state_paused\":\"paused\",\"triage_model_change\":\"Change triage model\",\"triage_model_unavailable\":\"{{model}} unavailable: this account cannot run it, so every check runs on the Model ({{workModel}}). Pick another triage model or turn it off.\",\"work_log\":\"Work log\",\"work_log_hint\":\"24h highlighted\"},\"rail_filters\":\"Filters\",\"rail_section\":\"Crews\",\"rail_sort\":\"Sort\",\"status_idle\":\"idle\",\"status_paused\":\"paused\",\"status_working\":\"working\",\"sub_any_issue\":\"Scoped to any open issue\",\"sub_paused\":\"Paused — not taking new issues\"},\"graphView\":{\"aria_node\":\"{{kind}}-{{number}}, {{state}}: {{title}}\",\"aria_tree_one\":\"Dependency tree of {{kind}}-{{number}}: {{nodes}} node, {{edges}}\",\"aria_tree_other\":\"Dependency tree of {{kind}}-{{number}}: {{nodes}} nodes, {{edges}}\",\"ci_fail\":\"CI FAIL\",\"empty_blurb\":\"This repo has no dependency edges to draw. Set a native dependency with gh issue edit --add-blocked-by, or Issue Radar will infer edges from cross-references on the next sync.\",\"empty_blurb_gitlab\":\"This project has no blocking links to draw. Mark an issue as blocked by another in its Linked items (GitLab Premium or Ultimate), then retry.\",\"empty_board\":\"UNPOPULATED BOARD\",\"empty_title\":\"No dependencies yet\",\"empty_unavailable_auth_gitlab\":\"You're not signed in to the GitLab CLI (glab) on this host. Run the command below, then retry.\",\"empty_unavailable_blurb\":\"The dependency graph could not be loaded. The backend deps route may not be enabled yet on this repo. Retry once it is available.\",\"empty_unavailable_cli_missing_gitlab\":\"The GitLab CLI (glab) isn't installed on this host. Install it, sign in with glab, then retry.\",\"empty_unavailable_fetch_failed_gitlab\":\"GitLab didn't answer for most issues (an outage or rate limit). Wait a moment, then retry.\",\"empty_unavailable_issue_scope\":\"The dependency graph needs the open-issue list, which isn't available yet. Open the Issues tab to cache it, or check the error below, then retry.\",\"empty_unavailable_title\":\"Dependency data unavailable\",\"fewer_waiting\":\"Show fewer\",\"focus_caption\":\"The whole live dependency tree of the selected item. Click any node to re-root. Enter opens it. Dashed = inferred, struck = satisfied.\",\"focus_empty\":\"Select an item to render its dependency tree.\",\"frontier_caption\":\"Newly unlocked items have every blocker on record closed or merged. Open an item to expand why, or open its tree.\",\"frontier_heading\":\"FRONTIER\",\"frontier_sub\":\"{{ready}} newly unlocked · {{waiting}} still waiting\",\"ghost_satisfied\":\"satisfied\",\"header\":\"DEPENDENCIES\",\"jump_label\":\"Jump to issue\",\"jump_placeholder\":\"jump to issue #…\",\"led_done\":\"DONE\",\"led_open\":\"OPEN\",\"led_ready\":\"RDY\",\"led_run\":\"RUN\",\"led_wait\":\"WAIT\",\"live_edges_one\":\"{{n}} live edge\",\"live_edges_other\":\"{{n}} live edges\",\"loading\":\"Loading dependencies…\",\"more_waiting\":\"… +{{n}} more\",\"no_frontier\":\"No open items with dependencies on record.\",\"open_tree\":\"open tree →\",\"ready_count\":\"{{n}} newly unlocked\",\"refresh\":\"Refresh dependency data\",\"refresh_failed_stale_graph\":\"Showing the last loaded graph; the most recent refresh failed.\",\"retry\":\"RETRY\",\"tab_focus\":\"FOCUS TREE\",\"tab_frontier\":\"FRONTIER\",\"tree_stat_one\":\"tree of {{kind}}-{{number}}: {{nodes}} node · {{edges}}\",\"tree_stat_other\":\"tree of {{kind}}-{{number}}: {{nodes}} nodes · {{edges}}\",\"views_label\":\"Dependency views\",\"waiting_heading\":\"WAITING ({{n}})\",\"why_all_satisfied\":\"All blockers satisfied: {{refs}}\",\"why_satisfied\":\"Already satisfied: {{refs}}\",\"why_waiting\":\"Waiting on {{refs}}\"},\"groupReviewsView\":{\"capped\":\"Showing the newest {{limit}}.\",\"count\":\"Waiting for you: {{total}}\",\"count_capped\":\"Waiting for you: more than {{total}}\",\"empty\":\"You aren't following any GitLab groups yet. Follow one in Settings to see its review requests here.\",\"follow_a_group\":\"Follow a GitLab group\",\"intro\":\"Open merge requests waiting for your review across the GitLab groups you follow, subgroups included.\",\"loading\":\"Loading…\",\"no_reviews\":\"Nothing in this group is waiting for your review.\",\"refresh_group\":\"Refresh {{path}}\",\"see_all\":\"See all on GitLab\",\"title\":\"Review requests\"},\"overviewView\":{\"0_comments\":\"0 comments\",\"1_4_weeks\":\"1–4 weeks\",\"1_6_months\":\"1–6 months\",\"1_week\":\"< 1 week\",\"30d_idle\":\"> 30d idle\",\"6_months\":\"> 6 months\",\"assigned_to_you\":\"Assigned to you\",\"backlog_age\":\"Backlog age\",\"by_creation_date\":\"by creation date\",\"discussion_hotspots\":\"Discussion hotspots\",\"filter_by_label\":\"Filter by {{name}} label\",\"filter_the_list_to_issues_assigned_to_you\":\"Filter the list to issues assigned to you\",\"first_timer\":\"first-timer\",\"good_first_issue\":\"good first issue\",\"label_distribution\":\"Label distribution\",\"last_7_days\":\"last 7 days\",\"loading_overview\":\"Loading overview…\",\"most_comments_upvotes\":\"most comments & upvotes\",\"needs_attention\":\"Needs attention\",\"new_this_week\":\"New this week\",\"newest_issues_still_untriaged_or_unanswered\":\"newest issues still untriaged or unanswered\",\"no_activity\":\"No activity.\",\"no_discussion_yet\":\"No discussion yet.\",\"no_labels_in_use\":\"No labels in use.\",\"no_owner\":\"no owner\",\"no_reply\":\"no reply\",\"nothing_needs_attention\":\"Nothing needs attention\",\"open_issues\":\"Open issues\",\"re_fetch_issues_and_labels_from\":\"Re-fetch issues + labels from {{provider}}\",\"recently_updated\":\"Recently updated\",\"refresh_issues\":\"Refresh issues\",\"refreshing_issues\":\"Refreshing issues…\",\"stale\":\"Stale\",\"unanswered\":\"Unanswered\",\"unassigned\":\"Unassigned\",\"untriaged\":\"Untriaged\",\"untriaged_2\":\"untriaged\"},\"pipelineDashboard\":{\"github_only\":\"The triage pipeline runs on GitHub repositories\",\"github_only_hint\":\"Its scheduled jobs read and write GitHub only, so this board has no pipeline data for this repository.\"},\"registry\":{\"ci_runs\":\"CI runs\",\"graph\":\"Graph\",\"overview\":\"Overview\",\"pipeline\":\"Pipeline\",\"reviews\":\"Review requests\",\"tagging\":\"Tagging\"},\"settings\":{\"generalSettings\":{\"account\":\"Account\",\"agent_intro\":\"How the Investigate and Review agents report their findings.\",\"agent_language\":\"Agent language\",\"agent_language_follow\":\"Same as dashboard ({{language}})\",\"agent_language_hint\":\"The language the agent writes its findings and proposed review comments in. Label names, code, and file paths stay verbatim. Applies to sessions started after the change; a resumed investigation keeps the language it began in.\",\"agent_section\":\"Agent\",\"always_refetch\":\"Always refetch\",\"cache_for\":\"Use cached data for\",\"cache_for_hint\":\"How long a fetched list counts as current, so reopening the app paints instantly instead of waiting.\",\"configure_triage\":\"Configure triage\",\"connect_another_repo\":\"Connect another repo\",\"detail_refresh\":\"Detail refresh\",\"detail_refresh_hint\":\"How often an open issue or pull request re-reads. Closed items always back off.\",\"list_refresh\":\"List refresh\",\"list_refresh_hint\":\"How often the issue and pull-request lists re-read.\",\"poll_in_background\":\"Keep refreshing in background tabs\",\"poll_in_background_hint\":\"Off means a hidden tab stops refreshing and is stale when you return. On keeps it current, at a constant API cost.\",\"prefetch_pulls\":\"Load pull requests on open\",\"prefetch_pulls_hint\":\"Loads the pull-request list as soon as the app opens, so the first visit is instant. Costs one fetch even if you never open it.\",\"refresh_intro\":\"How often Issue Radar re-reads from {{provider}}. Shorter intervals feel more live but spend more of your hourly API budget.\",\"refresh_section\":\"Refresh\",\"repositories\":\"Repositories\",\"settings\":\"Settings\",\"your_provider_identity_and_watched_repos\":\"Your {{provider}} identity and the repositories Issue Radar watches.\",\"authenticated_through_cli\":\"Authenticated through your local <cli/> CLI — Issue Radar keeps no credentials.\",\"not_signed_in_run_login\":\"Not signed in — the <cli/> CLI has no active session. Run <login/> in your terminal.\"},\"gitlabGroups\":{\"empty\":\"You aren't following any GitLab groups yet.\",\"follow\":\"Follow group\",\"following\":\"Following…\",\"group_hint\":\"A path is looked up on gitlab.com. For a self-managed instance, paste the group's link.\",\"group_label\":\"Group path or link\",\"group_placeholder\":\"For example, acme/platform\",\"intro\":\"Follow a GitLab group to list the merge requests waiting for your review across the group and all its subgroups, under Dashboards › Review requests. Projects added to the group later are included automatically.\",\"list_error\":\"Couldn't load your GitLab groups — {{error}}\",\"open_reviews\":\"Open Review requests\",\"title\":\"GitLab groups\",\"unfollow\":\"Unfollow\",\"unfollow_error\":\"Couldn't unfollow this group — {{error}}\",\"unfollow_group\":\"Unfollow {{path}}\",\"unfollowing\":\"Unfollowing…\"},\"repoSettings\":{\"ai_label_recommendations\":\"AI label recommendations\",\"also_treat_issues_with\":\"Also treat issues with\",\"and_can_t_be_changed_here_to_add_or_remove_a_mem\":\"and can't be changed here — to add or remove a member or\\n              collaborator, manage access on\",\"as_needing_triage\":\"as needing triage\",\"browse\":\"Browse\",\"browse_for_workspace_folder\":\"Browse for workspace folder\",\"cancel\":\"Cancel\",\"ci_failure_alerts_read_only_your_own_open_pull_requests\":\"Reads CI runs (GitHub Actions or Azure Pipelines) only on your own open pull requests, through your gh or az sign-in. Mute it or change its priority under Settings → Notifications.\",\"confirm_disconnect\":\"Confirm disconnect\",\"couldn_t_load_members_right_now\":\"Couldn't load members right now.\",\"couldn_t_load_saved_settings\":\"Couldn't load saved settings.\",\"couldn_t_save_your_changes\":\"Couldn't save your changes.\",\"counting_open_issues\":\"Counting open issues…\",\"disconnect\":\"Disconnect\",\"disconnect_repository\":\"Disconnect repository\",\"disconnecting\":\"Disconnecting…\",\"first_issue_friendly_count_one\":\"<strong>{{n}}</strong> open issue is marked first-issue-friendly\",\"first_issue_friendly_count_other\":\"<strong>{{n}}</strong> open issues are marked first-issue-friendly\",\"good_first_issue_labels\":\"Good first issue labels\",\"it_refreshes_here_after_the_next_sync\":\". It refreshes here after the next sync.\",\"leave_empty_to_use_the_default_working_directory\":\"Leave empty to use the default working directory.\",\"loading_members\":\"Loading members…\",\"loading_this_repo_s_saved_settings\":\"Loading this repo's saved settings…\",\"local_workspace_path\":\"Local workspace path\",\"member_chip_title\":\"{{login}} — {{role}} · open on {{provider}}\",\"members\":\"Members\",\"members_read_from_provider\":\"Everyone with access to this repo, read from {{provider}} — each with their role. Shown for reference; read-only here.\",\"membership_is_read_from\":\"Membership is read from\",\"new_issue\":\"new issue\",\"no_labels\":\"no labels\",\"no_members_detected_among\":\"No members detected among {{repo}}'s issues yet. Full roster access needs push permission on this repo.\",\"no_members_found_for_this_repo\":\"No members found for this repo.\",\"notifications\":\"Notifications\",\"notify_me_when_ci_fails_on_my_pull_request\":\"Notify me when CI fails on one of my pull requests in {{repo}}\",\"open_on\":\"Open on\",\"open_tagging\":\"Open Tagging\",\"proposing_new_labels_for_this_repo_now_lives_on\":\"Proposing NEW labels for this repo now lives on the Tagging dashboard, next to the untagged issues those labels get applied to.\",\"re_fetch_issues_and_labels_from\":\"Re-fetch this repo's issues + labels from {{provider}}\",\"recommending_a_taxonomy_and_applying_it_to_issue\":\"Recommending a taxonomy and applying it to issues are two halves of one job, so they share a\\n          page. This settings page keeps the local definitions above — which of\",\"refresh\":\"Refresh\",\"role_admin\":\"Admin\",\"role_collaborator\":\"Collaborator\",\"role_maintainer\":\"Maintainer\",\"role_member\":\"Member\",\"role_owner\":\"Owner\",\"role_read\":\"Read\",\"role_triage\":\"Triage\",\"role_write\":\"Write\",\"s_labels_mean_needs_triage_or_good_first_issue\":\"'s labels mean\\n          “needs triage” or “good first issue”.\",\"saved\":\"Saved\",\"saving\":\"Saving…\",\"this_is_an_approximate_list_inferred_from_issue\":\", this is an approximate list inferred from issue\\n              authors. The full roster and member management live on\",\"triage_labels\":\"Triage labels\",\"triage_needed_of_open\":\"Open issues needing triage: <strong>{{triage}}</strong> of {{n}}\",\"users_you_code_owner_repo\":\"/Users/you/code/owner/repo\",\"watch_this_repo_in_the_background_and_post_a_kir\":\"Watch this repo in the background and post a {{productName}} notification whenever a new issue is opened.\",\"where_this_repo_is_checked_out_investigate_cwd\":\"Where this repo is checked out on the machine running the gateway. Investigate opens its chat session in this directory so the agent sees the repo's real source. Local-only — never sent to the source host.\",\"which_labels_mark_newcomer_friendly_work_so_issu\":\"Which labels mark newcomer-friendly work, so Issue Radar can surface issues to route to first-time contributors.\",\"which_labels_mean_an_issue_still_needs_triage_dr\":\"Which labels mean an issue still needs triage. Drives the Overview's “Untriaged” count and the needs-attention queue.\",\"without_push_access_to\":\"Without push access to\",\"workspace\":\"Workspace\",\"your_edits_are_kept_here_but_won_t_persist_if_yo\":\"Your edits are kept here but won't persist. If you just updated Issue Radar, restart the backend so the settings API is available.\",\"local_triage_settings_intro\":\"Local triage settings for this repo — they teach Issue Radar how {{repo}} organises its issues and are never written back to {{provider}}.\",\"checks_once_a_minute_with_cli\":\"Checks about once a minute, inside {{productName}} — no cron job. It only runs while {{productName}} is open and your machine is awake, using your existing <cli/> sign-in (no extra credentials, no {{provider}} webhook).\",\"investigate_runs_in_path\":\"New Investigate sessions will run in <path/>.\",\"notify_me_when_a_new_issue_is_opened_in\":\"Notify me when a <newIssue/> is opened in {{repo}}\",\"removes_repo_from_issue_radar\":\"Removes {{repo}} from Issue Radar and deletes its local cache. Your {{provider}} data and <cli/> auth are untouched — you can reconnect anytime.\"}},\"tagging\":{\"labelsPanel\":{\"analyzing\":\"Analyzing…\",\"couldn_t_read_this_repo_s_labels_retry_with_the\":\"Couldn't read this repo's labels — retry with the refresh button.\",\"create\":\"Create\",\"create_the_label_on_github\":\"Create the {{name}} label on GitHub\",\"create_this_label_on\":\"Create this label on {{provider}}\",\"created\":\"Created\",\"creating\":\"Creating…\",\"creating_needs_write_access\":\"creating needs write access\",\"labels\":\"Labels\",\"labels_defined_one\":\"{{count}} defined · by open-issue count\",\"labels_defined_other\":\"{{count}} defined · by open-issue count\",\"looking_for_labels_this_repo_is_missing\":\"Looking for labels this repo is missing…\",\"none_the_repo_s_taxonomy_already_covers_what_its\":\"None — the repo’s taxonomy already covers what its open issues need.\",\"open_issue_one\":\"{{count}} open issue\",\"open_issue_other\":\"{{count}} open issues\",\"open_with_description_one\":\"{{description}} — {{count}} open\",\"open_with_description_other\":\"{{description}} — {{count}} open\",\"propose_labels_this_repo_is_missing_from_its_ope\":\"Propose labels this repo is missing, from its open issues\",\"re_fetch_this_repo_s_labels_from\":\"Re-fetch this repo's labels from {{provider}}\",\"read_only_repo_needs_triage_push_access\":\"Read-only repo — needs triage/push access\",\"suggest_again\":\"Suggest again\",\"suggest_new_labels\":\"Suggest new labels\",\"suggested_new_labels_not_created_until_you_say_s\":\"Suggested new labels — not created until you say so\"},\"untaggedIssueCard\":{\"add\":\"Add\",\"add_labels_to\":\"Add labels to #{{number}}\",\"add_these_labels_on\":\"Add these labels on {{provider}}\",\"added\":\"Added\",\"click_to_remove\":\"Click to remove\",\"click_to_remove_2\":\"{{reason}} — click to remove\",\"no_label_fits\":\"no label fits\",\"read_only_repo_needs_triage_or_push_access\":\"Read-only repo — needs triage or push access\",\"select_issue\":\"Select issue #{{number}}\"}},\"taggingView\":{\"analyse_next_issues_one\":\"Analyse the next {{count}} issue\",\"analyse_next_issues_other\":\"Analyse the next {{count}} issues\",\"analyzing\":\"Analyzing…\",\"apply_suggestion_one\":\"Apply {{count}} suggestion\",\"apply_suggestion_other\":\"Apply {{count}} suggestions\",\"applying\":\"Applying…\",\"applying_is_disabled_until_they_load_because_a_s\":\"applying is disabled until they load, because a suggestion naming a\\n            label the repo no longer has would be rejected for the whole batch.\",\"applying_needs_write_access\":\"applying needs write access\",\"available_to_assign\":\"available to assign\",\"clear_selection\":\"Clear selection\",\"couldn_t_reload_the_queue\":\"Couldn't reload the queue:\",\"created_but_settings_not_updated\":\"\\\"{{name}}\\\" was created on GitHub, but this repo's local triage settings could not be updated: {{error}}\",\"labelled_issue_one\":\"Labelled {{count}} issue.\",\"labelled_issue_other\":\"Labelled {{count}} issues.\",\"labelled_issue_with_failures_one\":\"Labelled {{count}} issue; {{failed}} could not be updated (see the rows below).\",\"labelled_issue_with_failures_other\":\"Labelled {{count}} issues; {{failed}} could not be updated (see the rows below).\",\"loading_the_untagged_queue\":\"Loading the untagged queue…\",\"newest_first\":\"newest first\",\"read_only_repo_needs_triage_or_push_access\":\"Read-only repo — needs triage or push access\",\"reanalyse_issues_one\":\"Re-analyse {{count}} issue that already has a proposal\",\"reanalyse_issues_other\":\"Re-analyse {{count}} issues that already have a proposal\",\"reload_the_untagged_queue\":\"Reload the untagged queue\",\"repo_labels\":\"Repo labels\",\"select_all\":\"Select all\",\"suggest_again\":\"Suggest again ({{n}})\",\"suggest_labels_next\":\"Suggest labels (next {{n}})\",\"untagged\":\"Untagged\",\"untagged_issues\":\"Untagged issues\",\"what_you_see_below_is_the_previous_result_not_th\":\"what you see below is the previous result, not the current state.\",\"write_every_staged_label_to\":\"Write every staged label to {{provider}}\",\"couldn_t_load_repo_labels\":\"Couldn't load {{repo}}'s labels\",\"every_open_issue_in_repo_is_labeled\":\"Every open issue in {{repo}} carries at least one label. Nothing to tag.\",\"repo_defines_no_labels_yet\":\"{{repo}} defines no labels yet, so there is nothing to assign. Suggest a few above, create the ones you want, then come back and suggest labels here.\"}},\"welcomeCarousel\":{\"back\":\"Back\",\"carl_sagan\":\"— Carl Sagan\",\"connect\":\"Connect\",\"connect_count_one\":\"Connect {{count}}\",\"connect_count_other\":\"Connect {{count}}\",\"connecting_n_of_total\":\"Connecting {{n}} of {{total}}…\",\"next\":\"Next\",\"slide_bots_subtitle\":\"Renovate, Dependabot, CodeRabbit — Issue Radar reads what your bots already found instead of starting over.\",\"slide_bots_title\":\"Reads What Your Bots Already Told You\",\"slide_decide_subtitle\":\"It suggests; you approve. Every conclusion stays local, ready when you come back.\",\"slide_decide_title\":\"You Decide — and It Remembers\",\"slide_linked_prs_subtitle\":\"See the PR meant to fix each issue and whether it's open, draft, or merged. Code review stays with your tools.\",\"slide_linked_prs_title\":\"Linked PRs, at a Glance\",\"slide_local_subtitle\":\"No AWS account, no keys, no per-issue bill. Just your existing gh CLI, on your machine.\",\"slide_local_title\":\"No Cloud Account, No API Keys\",\"slide_welcome_subtitle\":\"AI duplicate detection and labeling for your issues — running locally, and remembering every investigation.\",\"slide_welcome_title\":\"Welcome to Issue Radar\",\"somewhere_something_incredible_is_waiting_to_be\":\"\\\"Somewhere, something incredible is waiting to be known.\\\"\"},\"workspace\":{\"clear_filters\":\"Clear filters\",\"resize_list\":\"Resize list\",\"resize_sidebar\":\"Resize sidebar\",\"select_a_story_to_see_its_details\":\"Select a story to see its details.\",\"select_a_work_item_to_see_its_details\":\"Select a work item to see its details.\",\"select_an_issue_to_see_its_details\":\"Select an issue to see its details.\",\"selected_change_hidden_by_filters\":\"The selected {{subject}} is hidden by the active filters.\",\"selected_issue_hidden_by_filters\":\"The selected issue is hidden by the active filters.\",\"select_crew_to_see_details\":\"Select a Crew to see its details.\",\"select_subject_to_see_details\":\"Select a {{subject}} to see its details.\"}}}"),
+		apps: /* @__PURE__ */ JSON.parse("{\"autoTriagePipeline\":{\"global\":{\"assignees\":\"Assignees\",\"author\":\"Author\",\"close_step\":\"Close step\",\"col_cacheCreate\":\"Cache write\",\"col_cacheRead\":\"Cache read\",\"col_contextUsed\":\"Context\",\"col_cost\":\"Cost\",\"col_credits\":\"Credits\",\"col_durationMs\":\"Duration\",\"col_input\":\"Input\",\"col_model\":\"Model\",\"col_output\":\"Output\",\"col_slot\":\"Session\",\"col_turns\":\"Turns\",\"comments\":\"Comments\",\"dispatched\":\"Dispatched\",\"first_started\":\"First started\",\"flow_hint\":\"Connector thickness tracks recent flow between steps\",\"in_step\":\"In step ({{unit}})\",\"labels\":\"Labels\",\"last_event\":\"Last event\",\"liveness_checking\":\"Checking session\",\"liveness_unknown\":\"Session status unavailable\",\"load_failed\":\"Could not load this data\",\"loading\":\"Loading…\",\"needs_human\":\"Needs human\",\"never\":\"never\",\"no_pipeline_subtitle\":\"Once the triage pipeline runs, its steps and the items moving through them appear here\",\"no_pipeline_title\":\"No pipeline activity yet\",\"no_step_activity_label\":\"EVENTS OUTSIDE THESE STEPS\",\"no_step_activity_note\":\"Events were recorded for this pipeline — the events figure counts everything ever recorded, other repositories included — but none of them belong to this view's steps, so the columns and last-activity read zero.\",\"not_cached\":\"Not cached\",\"pr_not_recorded\":\"No pull request recorded\",\"queue_migration_pending\":\"The dispatch queue hasn't been migrated to one file per repository on this install. Re-run the pipeline installer to migrate it — retrying alone won't clear this.\",\"queue_migration_retry\":\"Retry after running the installer\",\"queued\":\"Queued\",\"recent\":\"Recent\",\"refresh\":\"Refresh\",\"repos_label\":\"REPOSITORIES\",\"repos_note\":\"The trail also holds events from the others. This board shows only the repository selected above.\",\"resumed_times_one\":\"Resumed {{count}} time\",\"resumed_times_other\":\"Resumed {{count}} times\",\"retry\":\"Retry\",\"session_current\":\"Current session\",\"session_retired\":\"This session has been retired -- it can no longer be opened\",\"sessions_empty_subtitle\":\"This item never opened an agent session, so there is nothing to show\",\"sessions_empty_title\":\"No sessions for this item\",\"stat_events\":\"Events\",\"stat_in_flight\":\"In flight\",\"stat_last_activity\":\"Last activity\",\"stat_window\":\"Moved in {{hours}}h\",\"step\":{\"cleanup\":\"Cleanup\",\"dispatch\":\"Dispatch\",\"implement\":\"Implement\",\"scan\":\"Scan\",\"triage\":\"Triage\",\"verify\":\"Verify\"},\"step_empty_subtitle\":\"Nothing is sitting in this step right now\",\"step_empty_title\":\"No items in this step\",\"step_heading_one\":\"{{step}} · {{count}} item\",\"step_heading_other\":\"{{step}} · {{count}} items\",\"subtitle\":\"Every step of the triage pipeline, what is sitting in each, and what it has moved\",\"tab_lanes\":\"Item lanes\",\"tab_pipeline\":\"Pipeline\",\"tablist_label\":\"Auto triage pipeline views\",\"title\":\"Pipeline\",\"toggle_detail\":\"Show details for item #{{number}}\",\"total\":\"Total\",\"total_sessions\":\"Sessions\",\"turns_n_one\":\"{{count}} turn\",\"turns_n_other\":\"{{count}} turns\",\"unattributed_label\":\"EVENTS WITHOUT A REPOSITORY\",\"unattributed_note\":\"Recorded before events named their repository, so they cannot be attributed to one — and are not counted in the steps below.\",\"unit_issues\":\"issues\",\"unit_sessions\":\"sessions\",\"unparseable_one\":\"{{count}} event could not be parsed\",\"unparseable_other\":\"{{count}} events could not be parsed\"},\"pipeline\":{\"and_counting\":\"{{dwell}} and counting\",\"aria_diagram\":\"Crew pipeline: one horizontal lane per work item across the phase columns\",\"caption_addressing_review\":\"EDITING AGAIN\",\"caption_awaiting_ci\":\"CHECKS RUNNING\",\"caption_awaiting_merge\":\"GREEN, NEEDS A HUMAN\",\"caption_claimed\":\"LABEL + ASSIGNEE\",\"caption_implementing\":\"THE EDITING PHASE\",\"caption_investigating\":\"READING, NOT EDITING\",\"caption_resolved\":\"TERMINAL\",\"caption_selected\":\"LOCAL, PRE-CLAIM\",\"card_next\":\"NEXT\",\"card_reopen\":\"REOPEN ×{{count}}\",\"card_table_at\":\"WHEN\",\"card_table_dwell\":\"DWELL\",\"card_table_phase\":\"PHASE\",\"card_tag_done\":\"TERMINAL\",\"card_tag_editing\":\"A CREW IS EDITING\",\"card_tag_exit\":\"CLAIM RELEASED\",\"card_tag_reply\":\"WAITING ON A HUMAN\",\"card_tag_waiting\":\"WAITING ON A CHECK\",\"dashboard_editing_cap\":\"1 editing slot at a time\",\"dashboard_per_phase\":\"PER PHASE\",\"dwell_open\":\"+{{dwell}}\",\"empty_body\":\"This pipeline draws one lane per crew work item as it moves through the phases. Nothing has run yet — connect a crew and give it work, and its lanes will appear here.\",\"empty_footer\":\"Set up crews in Issue Radar to start the pipeline.\",\"empty_row_1\":\"Each lane runs left to right across the phase columns, from selected to resolved.\",\"empty_row_2\":\"Colour tells you the state at a glance: a crew editing, waiting on a check, or done.\",\"empty_row_3\":\"Dwell labels show how long an item has sat in each phase, so a stuck item stands out.\",\"empty_title\":\"No crew activity yet\",\"exit_await_reply\":\"AWAIT REPLY\",\"exit_handed_back\":\"HANDED BACK\",\"exit_preempted\":\"PREEMPTED\",\"exit_skipped\":\"SKIPPED\",\"exit_yielded\":\"YIELDED\",\"fence_label\":\"EDITING PHASES — AT MOST ONE ITEM\",\"head_await_reply\":\"AWAIT REPLY\",\"head_done\":\"DONE\",\"head_editing\":\"EDITING\",\"head_released\":\"RELEASED\",\"head_waiting\":\"WAITING\",\"header_addressing_review\":\"ADDR REV\",\"header_awaiting_ci\":\"AWAIT CI\",\"header_awaiting_merge\":\"AWAIT MRG\",\"header_claimed\":\"CLAIMED\",\"header_implementing\":\"IMPLEMENT\",\"header_investigating\":\"INVESTIG.\",\"header_resolved\":\"RESOLVED\",\"header_selected\":\"SELECTED\",\"lane_issue\":\"IS-{{number}}\",\"legend_done\":\"Done\",\"legend_editing\":\"Editing\",\"legend_heading\":\"Legend\",\"legend_hint\":\"Hover a lane for its full title and dwell.\",\"legend_released\":\"Released\",\"legend_waiting\":\"Waiting\",\"load_failed\":\"Could not load the pipeline\",\"load_failed_unknown\":\"The read failed without a reason.\",\"note_1\":\"A lane runs left to right across the phase columns; the head marks the item's live phase.\",\"note_2\":\"A {{sigil}}N pill is the item's {{changeRequest}}; a lane with no {{changeRequest}} shows no {{sigil}}N pill.\",\"note_3\":\"A dot-dash span means the item skipped a phase; an under-lane arc is a re-entered phase.\",\"note_4\":\"A stub off the lane is an exit — skipped, yielded, handed back, preempted, or awaiting a reply.\",\"note_5\":\"A dwell over an hour is flagged; the open dwell counts from the most recent entry into the current phase.\",\"notes_heading\":\"NOTES\",\"page_label\":\"Auto Triage Pipeline\",\"refresh\":\"Refresh the pipeline\",\"refreshing\":\"Refreshing the pipeline…\",\"retry\":\"Retry\",\"subtitle\":\"One lane per crew work item, across every phase — see which phase each item is in and where items are piling up.\",\"summary_editing\":\"Editing\",\"summary_in_flight\":\"In flight\",\"summary_longest_wait\":\"Longest wait\",\"summary_longest_wait_in\":\"Waiting in {{phase}}\",\"summary_longest_wait_none\":\"nothing waiting\",\"summary_reopens\":\"Escalations\",\"titleblock_generated\":\"FOLDED\",\"titleblock_items\":\"WORK ITEMS\",\"titleblock_live\":\"IN FLIGHT\",\"titleblock_repo\":\"REPO\"}},\"issueRadar\":{\"api\":{\"assignees_changed_elsewhere\":\"The assignees changed elsewhere since you loaded this issue.\",\"these_settings_changed_elsewhere\":\"These settings changed elsewhere.\"},\"components\":{\"agentSessionButton\":{\"already_finished_its_session_was_closed\":\"Already finished — transcript under Older Sessions.\",\"couldn_t_start\":\"couldn't start\",\"open_older_sessions\":\"Open Older Sessions\",\"resume\":\"Resume\",\"start_over\":\"Start over\"},\"aiSummaryCard\":{\"ai_summary\":\"AI summary\",\"couldn_t_generate_a_summary\":\"Couldn't generate a summary.\",\"couldn_t_regenerate_showing_the_previous_summary\":\"Couldn't regenerate — showing the previous summary.\",\"generated\":\"Generated {{generated}}\",\"generated_stale\":\"Generated {{generated}} — there has been activity since ({{since}}). Refresh to regenerate.\",\"generating_ai_summary\":\"Generating AI summary\",\"no_summary_available_for_this\":\"No summary available for this\",\"outdated\":\"outdated\",\"reading_summarizing\":\"Reading & summarizing…\",\"regenerate_ai_summary\":\"Regenerate AI summary\",\"regenerate_summary\":\"Regenerate summary\",\"retry\":\"Retry\"},\"assigneePicker\":{\"assigned_but_not_a_member\":\"These assignees are not repo members.\",\"choose_assignees\":\"Choose assignees\",\"filter_members\":\"Filter members…\",\"no_members\":\"No members to assign — this repo has no readable roster.\",\"not_a_member\":\"{{login}} is not a member of this repo\",\"this_is_you\":\"{{login}} (you)\"},\"depsSection\":{\"blocked_by\":\"Blocked by\",\"blocking\":\"Blocking\",\"open_here\":\"Open {{sigil}}{{number}} here\",\"source_inferred\":\"inferred\",\"source_native\":\"native\",\"state_closed\":\"closed\",\"state_merged\":\"merged\",\"state_open\":\"open\",\"title\":\"Dependencies\"},\"detailOverflowMenu\":{\"more_actions\":\"More actions\"},\"filterRow\":{\"sign_in_with_the_gh_cli_to_use_this_filter\":\"Sign in with the gh CLI to use this filter\"},\"filtersSection\":{\"area_path\":\"Area path\",\"assigned_to_me\":\"Assigned to me\",\"clear\":\"clear\",\"closed\":\"Closed\",\"created_by_member\":\"Created by member\",\"filters\":\"Filters\",\"no_repo_members_found_among_these_issues\":\"No repo members found among these issues\",\"open\":\"Open\",\"requested_by_me\":\"Requested by me\",\"sort\":\"Sort\",\"value_with_count\":\"{{value}} ({{n}})\",\"work_item_state\":\"Work item state\"},\"investigateButton\":{\"could_not_check_for_an_existing_investigation_re\":\"Could not check for an existing investigation — retrying on refresh\",\"investigate\":\"Investigate\",\"investigated\":\"Investigated\",\"investigating\":\"Investigating\",\"open_an_ai_investigation_chat_session_for_this_i\":\"Open an AI investigation chat session for this issue\",\"resume_the_ai_investigation_chat_session_for_thi\":\"Resume the AI investigation chat session for this issue\"},\"issueDetail\":{\"add\":\"Add “{{name}}”\",\"add_with_reason\":\"Add “{{name}}” — {{reason}}\",\"as_completed\":\"as completed\",\"as_not_planned\":\"as not planned\",\"assign_me\":\"Assign to me\",\"assigned\":\"assigned\",\"assignees\":\"Assignees\",\"by_actor\":\"· by {{actor}}\",\"close_as_completed\":\"Close as completed\",\"close_as_not_planned\":\"Close as not planned\",\"closed\":\"Closed\",\"closed_as_not_planned\":\"Closed as not planned\",\"closed_this\":\"closed this\",\"commented\":\"commented\",\"copy_failed\":\"Copy failed\",\"copy_link_to_this_issue\":\"Copy link to this issue\",\"couldn_t_load_activity\":\"Couldn't load activity:\",\"dates\":\"Dates\",\"done\":\"Done\",\"done_editing_assignees\":\"Done editing assignees\",\"done_editing_labels\":\"Done editing labels\",\"edit\":\"Edit\",\"edit_assignees\":\"Edit assignees\",\"edit_labels\":\"Edit labels\",\"finding_suggestions\":\"Finding suggestions…\",\"in\":\"in\",\"issue\":\"Issue\",\"labels\":\"Labels\",\"link_copied\":\"Link copied\",\"locked\":\"locked\",\"milestone_2\":\"Milestone\",\"newest_first\":\"· newest first\",\"no_activity_yet\":\"No activity yet.\",\"no_description_provided\":\"No description provided.\",\"no_milestone\":\"No milestone\",\"no_one_assigned\":\"No one assigned\",\"none_yet\":\"None yet\",\"open\":\"Open\",\"opened\":\"opened\",\"opened_2\":\"Opened\",\"opened_this_issue\":\"opened this issue\",\"read_only_connect_with_triage_push_access_to_app\":\"Read-only — connect with triage/push access to apply.\",\"read_only_connect_with_triage_push_access_to_app_2\":\"Read-only — connect with triage/push access to apply\",\"referenced_this_in\":\"referenced this in\",\"referenced_this_in_commit\":\"referenced this in commit\",\"refresh_issue_details\":\"Refresh issue details\",\"reopen\":\"Reopen\",\"reopened_this\":\"reopened this\",\"self_assigned_this\":\"self-assigned this\",\"suggested\":\"Suggested\",\"timeline\":\"Timeline\",\"unassign_me\":\"Unassign me\",\"unassigned\":\"unassigned\",\"updated\":\"Updated\",\"added_the_label_chip\":\"<who/> added the <label/> label\",\"added_this_to_the_milestone_name\":\"<who/> added this to the <milestone/> milestone\",\"changed_the_title_from_to\":\"<who/> changed the title <from/> → <to/>\",\"linked_change_requests_and_issues\":\"Linked {{changeRequests}} & issues\",\"removed_the_label_chip\":\"<who/> removed the <label/> label\",\"removed_this_from_the_milestone_name\":\"<who/> removed this from the <milestone/> milestone\"},\"issueList\":{\"clear_search\":\"Clear search\",\"closed_issues_are_capped_at_the_100_most_recentl\":\"Closed issues are capped at the 100 most recently updated\",\"issue_one\":\"{{count}} issue\",\"issue_other\":\"{{count}} issues\",\"loading_the_rest\":\"Loading the rest…\",\"re_fetch_issues_and_labels_from\":\"Re-fetch issues + labels from {{provider}}\",\"refresh_issues\":\"Refresh issues\",\"refreshing_issues\":\"Refreshing issues…\",\"search\":\"Search {{label}}…\",\"search_2\":\"Search {{label}}\",\"story_one\":\"{{count}} story\",\"story_other\":\"{{count}} stories\",\"time_since_issue_list_last_fetched_from\":\"Time since the issue list was last fetched from {{provider}}\",\"tracked_items_are_project_scoped\":\"Work items belong to the whole {{project}} project, so every repository in it shows this same list.\",\"updated\":\"Updated\",\"work_item_one\":\"{{count}} work item\",\"work_item_other\":\"{{count}} work items\"},\"labelPalette\":{\"close_label_search\":\"Close label search\",\"labels\":\"Labels\",\"loading_labels\":\"Loading labels…\",\"no_labels_match_query\":\"No labels match “{{query}}”.\",\"no_labels_on_this_repo\":\"No labels on this repo.\",\"search_labels\":\"Search labels\",\"search_labels_2\":\"Search labels…\"},\"labelPicker\":{\"add_suggested_one\":\"Add {{count}} suggested\",\"add_suggested_other\":\"Add {{count}} suggested\",\"filter_labels\":\"Filter labels…\",\"filter_labels_2\":\"Filter labels\",\"loading_labels\":\"Loading labels…\",\"remove_this_label_no_longer_exists_on_the_repo\":\"Remove — this label no longer exists on the repo\",\"saved_but_no_longer_on_this_repo\":\"Saved but no longer on this repo:\",\"this_repo_has_no_labels\":\"This repo has no labels.\"},\"leftRail\":{\"click_to_expand_the_sidebar\":\"{{name}} — click to expand the sidebar\",\"dashboards\":\"Dashboards\",\"expand_sidebar\":\"Expand sidebar\",\"issue_radar\":\"Issue Radar\",\"issue_radar_version\":\"Issue Radar v{{version}}\",\"issues\":\"Issues\",\"settings\":\"Settings\",\"v\":\"v\"},\"listEmptyState\":{\"no_match_your_search\":\"No {{label}} match your search.\",\"no_matching\":\"No matching {{label}}.\",\"try_clearing_a_filter_in_the_sidebar\":\"Try clearing a filter in the sidebar.\"},\"listSkeleton\":{\"loading\":\"Loading…\"},\"memberBadge\":{\"admin\":\"Admin\",\"collaborator\":\"Collaborator\",\"contributor\":\"Contributor\",\"first_time_contributor\":\"First-time contributor\",\"first_timer\":\"First-timer\",\"maintainer\":\"Maintainer\",\"member\":\"Member\",\"owner\":\"Owner\",\"read\":\"Read\",\"triage\":\"Triage\",\"write\":\"Write\"},\"prActionsBar\":{\"action_failed\":\"Action failed\",\"already_merged\":\"Merged — no actions left\",\"approve\":\"Approve\",\"approve_hint\":\"Approve this {{subject}}\",\"approve_placeholder\":\"Optional — add a note with your approval\",\"approve_submit\":\"Approve\",\"approve_title\":\"Approve these changes\",\"auto_merge_cancel\":\"Cancel auto-merge\",\"auto_merge_enable\":\"Auto-merge\",\"auto_merge_off_hint\":\"Stop the provider from merging this automatically\",\"auto_merge_on_hint\":\"Let the provider merge this automatically once its own required reviews and checks pass\",\"cancel\":\"Cancel\",\"close\":\"Close\",\"close_hint\":\"Close this {{subject}} without merging it\",\"comment\":\"Comment\",\"comment_hint\":\"Comment on this {{subject}}\",\"comment_placeholder\":\"Write a comment…\",\"comment_submit\":\"Comment\",\"comment_title\":\"Add a comment\",\"merge\":\"Merge\",\"merge_hint\":\"Merge this {{subject}} now — the provider still enforces its required reviews and checks\",\"needs_a_reason\":\"Write a reason first\",\"read_only_repo\":\"Connected read-only — triage or push access is needed to act\",\"reopen\":\"Reopen\",\"reopen_hint\":\"Reopen this {{subject}}\",\"request_changes\":\"Request changes\",\"request_changes_hint\":\"Request changes on this {{subject}}\",\"request_changes_placeholder\":\"Required — say what needs to change\",\"request_changes_submit\":\"Request changes\",\"request_changes_title\":\"Request changes\",\"submit_hint\":\"⌘/Ctrl + Enter to submit\"},\"prBulkBar\":{\"applied_one\":\"Applied to {{count}}\",\"applied_other\":\"Applied to {{count}}\",\"apply_one\":\"Apply to {{count}}\",\"apply_other\":\"Apply to {{count}}\",\"approve\":\"Approve\",\"approve_hint\":\"Approve the selected {{subject}}\",\"approve_needs_commit\":\"Approving is pinned to the commit shown on each row — one of the selected pull requests does not report one yet\",\"auto_merge\":\"Auto-merge\",\"auto_merge_hint\":\"Arm the provider's own auto-merge — it merges each one only once its required reviews and checks pass\",\"auto_merge_n_one\":\"Auto-merge {{count}}\",\"auto_merge_n_other\":\"Auto-merge {{count}}\",\"auto_merge_none_pending\":\"None of the selected pull requests are waiting on checks — auto-merge only applies to one that is not mergeable yet\",\"bulk_actions\":\"Bulk actions\",\"cancel\":\"Cancel\",\"cancel_auto_merge\":\"Cancel auto-merge\",\"cancel_auto_merge_hint\":\"Stop the provider from merging these automatically\",\"clear_selection\":\"Clear the selection\",\"close\":\"Close\",\"close_hint\":\"Close the selected {{subject}} without merging them\",\"close_warning_one\":\"This closes {{count}} pull request without merging it. Each author is notified.\",\"close_warning_other\":\"This closes {{count}} pull requests without merging them. Each author is notified.\",\"comment\":\"Comment\",\"comment_hint\":\"Comment on the selected {{subject}}\",\"comment_placeholder\":\"The comment to post on each one…\",\"deselect_all\":\"Deselect all\",\"failed_one\":\"{{count}} could not be applied\",\"failed_other\":\"{{count}} could not be applied\",\"merge_halted_one\":\"{{count}} remaining pull request was not attempted.\",\"merge_halted_other\":\"{{count}} remaining pull requests were not attempted.\",\"merge_ready_hint\":\"Merge the selected pull requests that are already ready — one at a time, each pinned to the commit shown on its row. Stops at the first refusal.\",\"merge_ready_one\":\"Merge {{count}} ready\",\"merge_ready_other\":\"Merge {{count}} ready\",\"merge_targets\":\"Merging {{numbers}} using {{method}}.\",\"merge_warning_one\":\"This merges {{count}} pull request now. It cannot be undone.\",\"merge_warning_other\":\"This merges {{count}} pull requests now, one at a time. It cannot be undone.\",\"merged_ok\":\"merged\",\"reopen\":\"Reopen\",\"reopen_hint\":\"Reopen the selected {{subject}}\",\"select_all\":\"Select all\",\"select_all_visible\":\"Select every row the current filter shows\",\"selected_one\":\"{{count}} selected\",\"selected_other\":\"{{count}} selected\",\"type_to_confirm\":\"Type the confirmation word to continue\"},\"prDetail\":{\"added_a_commit\":\"added a commit\",\"approved_these_changes\":\"approved these changes\",\"assigned\":\"assigned\",\"assignees\":\"Assignees\",\"auto_review\":\"Auto review\",\"branches\":\"Branches\",\"changes\":\"Changes\",\"check_status_unavailable\":\"Check status unavailable\",\"click_to_expand\":\"Click to expand\",\"closed\":\"Closed\",\"closed_this\":\"closed this\",\"commented\":\"commented\",\"commits\":\"Commits\",\"copy_failed\":\"Copy failed\",\"copy_link_to_this\":\"Copy link to this {{subject}}\",\"couldnt_load_activity\":\"Couldn't load activity: {{error}}\",\"dates\":\"Dates\",\"diff\":\"Diff\",\"dismissed_a_review\":\"dismissed a review\",\"draft\":\"Draft\",\"expand_comment\":\"Expand comment\",\"failing_count_one\":\"{{count}} failing\",\"failing_count_other\":\"{{count}} failing\",\"files\":\"Files\",\"from\":\"from\",\"into\":\"into\",\"labels\":\"Labels\",\"link_copied\":\"Link copied\",\"loading_checks\":\"Loading checks…\",\"mergeable\":\"Mergeable\",\"mergeable_state_behind\":\"Behind\",\"mergeable_state_blocked\":\"Blocked\",\"mergeable_state_clean\":\"Clean\",\"mergeable_state_dirty\":\"Conflicting\",\"mergeable_state_draft\":\"Draft\",\"mergeable_state_has_hooks\":\"Clean (hooks)\",\"mergeable_state_unknown\":\"Unknown\",\"mergeable_state_unstable\":\"Unstable\",\"merged\":\"Merged\",\"milestone_2\":\"Milestone\",\"newest_first\":\"· newest first\",\"no_activity_yet\":\"No activity yet.\",\"no_automated_checks\":\"No automated checks\",\"no_description_provided\":\"No description provided.\",\"no_milestone\":\"No milestone\",\"no_one_assigned\":\"No one assigned\",\"no_reviewers_requested\":\"No reviewers requested\",\"none_yet\":\"None yet\",\"open\":\"Open\",\"opened\":\"opened\",\"opened_2\":\"Opened\",\"passed_count_one\":\"{{count}} passed\",\"passed_count_other\":\"{{count}} passed\",\"referenced_this_in\":\"referenced this in\",\"refresh_details\":\"Refresh {{subject}} details\",\"reopened_this\":\"reopened this\",\"requested_changes\":\"requested changes\",\"reviewed\":\"reviewed\",\"reviewers\":\"Reviewers\",\"running_count_one\":\"{{count}} running\",\"running_count_other\":\"{{count}} running\",\"show_less\":\"Show less\",\"show_more\":\"Show more\",\"showing_the_last_successful_read\":\"Showing the last successful read — refresh failed: {{error}}\",\"skipped_count_one\":\"{{count}} skipped\",\"skipped_count_other\":\"{{count}} skipped\",\"timeline\":\"Timeline\",\"unassigned\":\"unassigned\",\"unknown_branches\":\"Unknown branches\",\"updated\":\"Updated\",\"added_the_label_chip\":\"<who/> added the <label/> label\",\"added_this_to_the_milestone_name\":\"<who/> added this to the <milestone/> milestone\",\"changed_the_title_from_to\":\"<who/> changed the title <from/> → <to/>\",\"removed_the_label_chip\":\"<who/> removed the <label/> label\"},\"prFiltersSection\":{\"assigned_to_me\":\"Assigned to me\",\"authored_by_me\":\"Authored by me\",\"clear\":\"clear\",\"closed_unmerged\":\"Closed (unmerged)\",\"created_by_member\":\"Created by member\",\"draft\":\"Draft\",\"filters\":\"Filters\",\"merged\":\"Merged\",\"no_repo_members_found_among_these\":\"No repo members found among these {{label}}\",\"open\":\"Open\",\"review_requested\":\"Review requested\",\"sign_in_to_gh_to_filter_by_your_review_requests\":\"Sign in to gh to filter by your review requests\",\"sort\":\"Sort\"},\"prList\":{\"clear_search\":\"Clear search\",\"closed_merged_prs_are_capped_at_the_100_most_rec\":\"Closed/merged PRs are capped at the 100 most recently updated — turn on a \\\"me\\\" filter for a complete, repo-wide search\",\"file_changed_one\":\"{{count}} file changed\",\"file_changed_other\":\"{{count}} files changed\",\"loading_the_rest\":\"Loading the rest…\",\"pr_one\":\"{{count}} PR\",\"pr_other\":\"{{count}} PRs\",\"re_fetch_from\":\"Re-fetch {{label}} from {{provider}}\",\"refresh\":\"Refresh {{label}}\",\"resolved_by_github_search_across_the_whole_repo\":\"Resolved by GitHub search across the whole repo — not limited to the 100 most recent\",\"resolved_by_github_search_capped\":\"Resolved by GitHub search across the whole repo, capped at the {{n}} most recently updated matches\",\"search\":\"Search {{label}}…\",\"search_2\":\"Search {{label}}\",\"select_for_bulk\":\"Select {{subject}} #{{number}} for a bulk action\",\"time_since_list_last_fetched_from\":\"Time since the {{label}} list was last fetched from {{provider}}\",\"updated\":\"Updated\"},\"prRunActions\":{\"cancel_run\":\"Cancel the {{name}} run\",\"ci_runs\":\"CI runs\",\"loading_runs\":\"Loading runs…\",\"rerun_failed_jobs\":\"Re-run the failed jobs in {{name}}\",\"rerun_run\":\"Re-run {{name}}\"},\"providerBadge\":{\"self_managed_instance\":\"Self-managed instance: {{host}}\"},\"providerLink\":{\"open_on_provider\":\"Open on {{provider}}\"},\"readOnlyTag\":{\"read_only\":\"Read Only\",\"read_only_repo_needs_triage_or_push_access\":\"Read-only repo — needs triage or push access\"},\"refLink\":{\"closed\":\"Closed\",\"closed_as_not_planned\":\"Closed as not planned\",\"could_not_load\":\"Could not load #\",\"draft\":\"Draft\",\"merged\":\"Merged\",\"open\":\"Open\"},\"refSheet\":{\"back\":\"Back\",\"back_to_the_referencing_item\":\"Back to the referencing item\",\"close\":\"Close\",\"close_esc\":\"Close (Esc)\",\"close_reference\":\"Close reference\",\"deep_count_one\":\"{{count}} deep\",\"deep_count_other\":\"{{count}} deep\",\"dialog_label\":\"{{kind}} {{ref}} in {{repo}}\",\"issue\":\"Issue\",\"loading\":\"Loading #\",\"open_in_the_list_detail_column\":\"Open in the list + detail column\",\"open_this_item_in_the_workspace\":\"Open this item in the workspace\"},\"repoSwitcher\":{\"repositories\":\"Repositories\"},\"reviewButton\":{\"could_not_check_for_an_existing_review_session\":\"Could not check for an existing review session — retrying on refresh\",\"open_ai_code_review_session_for_this\":\"Open an AI code-review chat session for this {{label}}\",\"resume_ai_code_review_session_for_this\":\"Resume the AI code-review chat session for this {{label}}\",\"review\":\"Review\"},\"settingsSection\":{\"account\":\"Account\",\"connect_repo\":\"Connect repo\",\"general\":\"General\",\"gitlab_groups\":\"GitLab groups\",\"repositories\":\"Repositories\",\"repository_settings\":\"Repository settings\"},\"threads\":{\"jump_to_reply\":\"Show this reply in its thread\",\"replied_in_thread\":\"{{author}} replied in {{root}}'s thread\",\"show_earlier_one\":\"Show {{count}} earlier reply\",\"show_earlier_other\":\"Show {{count}} earlier replies\"},\"timelineComposer\":{\"add_to_batch\":\"Add to batch\",\"add_to_batch_hint\":\"Hold this comment and submit it later with the others\",\"batch_busy_elsewhere\":\"Another tab is submitting this batch. Wait for it to finish, then submit what is left.\",\"batch_full\":\"A batch holds at most {{max}} comments\",\"batch_no_answer\":\"No answer came back, so the comments sent may have posted. They stay in the batch as unconfirmed: check the timeline, then re-add or remove them. {{error}}\",\"batch_not_saved_not_sent\":\"This browser could not save the batch, so nothing was sent: a reload could have sent it twice. Free some site storage and submit again.\",\"batch_partial\":\"{{posted}} of {{total}} posted. The rest are still pending: {{error}}\",\"batch_unknown\":\"Some comments could not be confirmed as posted. They stay in the batch as unconfirmed: check your pending review on the merge request, then re-add or remove them. {{error}}\",\"batch_unknown_posted\":\"Some comments could not be confirmed as posted. They stay in the batch as unconfirmed: check the timeline, then re-add or remove them. {{error}}\",\"batch_unsaved\":\"This browser didn't save the batch. It lasts until you reload or close the page.\",\"being_edited\":\"Being edited\",\"cancel\":\"Cancel\",\"comment_now\":\"Comment\",\"confirm_discard\":\"Click again to discard\",\"discard_all\":\"Discard all\",\"edit\":\"Edit\",\"edit_label\":\"Edit pending comment\",\"finish_edit_first\":\"Save or cancel the edit to submit\",\"native_hint\":\"Published as one review\",\"new_comment\":\"Comment\",\"pending_badge\":\"Pending reply\",\"pending_heading\":\"Pending comments\",\"placeholder\":\"Leave a comment\",\"post_unknown\":\"This comment could not be confirmed as posted. Check the timeline before sending it again: {{error}}\",\"quote_reply_hint\":\"Quote this comment in a new comment\",\"readd\":\"Re-add to the batch\",\"readd_hint\":\"It did not post: send it with the next submit\",\"remove\":\"Remove\",\"reply\":\"Reply\",\"reply_in_thread_hint\":\"Reply in this thread\",\"reply_label\":\"Reply to {{author}}\",\"reply_now\":\"Reply\",\"reply_placeholder\":\"Reply to {{author}}…\",\"save_edit\":\"Save\",\"sequential_hint\":\"Posted in order; stops at the first failure\",\"shortcut_hint\":\"Ctrl/⌘+Enter to comment\",\"shortcut_hint_batch\":\"Ctrl/⌘+Enter to add to the batch\",\"submit_batch\":\"Submit batch\",\"title\":\"Add a comment\",\"unconfirmed\":\"Unconfirmed\",\"unconfirmed_hint\":\"This comment may already be posted. Check the timeline, then re-add it or remove it.\"}},\"connectPanel\":{\"add_your_shortcut_api_token\":\"Add your Shortcut API token\",\"azure_also_needs_the_devops_extension\":\"Azure DevOps also needs its own CLI extension, installed once with the command below.\",\"check_again\":\"check again\",\"cli\":\"CLI\",\"connect_a_repo_nothing_runs_without_your_say\":\"Connect a repo. Nothing runs without your say.\",\"connected\":\"Connected\",\"couldn_t_read_far_enough_back_through_your_activ\":\"Couldn’t read far enough back through your activity — paste a URL below instead.\",\"details\":\"Details\",\"gitlab_instance\":\"GitLab instance\",\"gitlab_instances_unavailable_dashboard_settings_didn_t_load\":\"Your dashboard settings didn't load, so GitLab instances can't be listed.\",\"https_app_shortcut_com_workspace_team\":\"https://app.shortcut.com/<workspace>/team/<team>\",\"https_dev_azure_com_org_project_git_repo\":\"https://dev.azure.com/<org>/<project>/_git/<repo>\",\"https_github_com_owner_repo\":\"https://github.com/<owner>/<repo>\",\"https_gitlab_com_group_project\":\"https://gitlab.com/<group>/<project>\",\"last_contribution\":\"Your last contribution: {{when}}\",\"let_s_connect_a_repo\":\"Let's Connect a Repo\",\"loading_your_repos\":\"Loading your repos…\",\"most_recent_activity\":\"most recent activity\",\"no_contributions_in_the_last_month_paste_a_url_b\":\"No contributions in the last month — paste a URL below instead.\",\"no_repositories_in_your_organization_paste_a_url\":\"No repositories in your organization. Paste a URL below to connect one.\",\"or\":\"Or\",\"paste_a_url\":\"Paste a URL\",\"please_set_up_the\":\"Please set up the\",\"repos_found_one\":\"{{count}} found\",\"repos_found_other\":\"{{count}} found\",\"repos_selected_one\":\"{{count}} selected\",\"repos_selected_other\":\"{{count}} selected\",\"repositories_in_your_organization\":\"Repositories in your organization\",\"repository_url\":\"Repository URL\",\"select\":\"Select {{name}}\",\"selection_cleared_those_projects_are_on_the_previous_instance\":\"Selection cleared: those projects are on the previous GitLab instance.\",\"selection_cleared_those_repos_belong_to_the_previous_provider\":\"Selection cleared: those repos belong to the previous provider.\",\"shortcut_reads_with_a_token\":\"Issue Radar reads Shortcut with an API token. Create one in Shortcut under Settings → API Tokens and paste it below. It stays on this computer, readable only by you and hidden from agents.\",\"shortcut_api_token\":\"Shortcut API token\",\"save_token\":\"Save token\",\"token_not_saved\":\"The token was not saved.\",\"try_again\":\"Try again\",\"you_contributed_to\":\"You contributed to\",\"reads_through_cli_session\":\"Issue Radar reads {{provider}} through your own <cli/> session. Install and sign in to <cli/>, then <retry/>.\",\"your_workspace_and_its_teams\":\"Your workspace and its teams\"},\"connectRepoModal\":{\"close\":\"Close\",\"close_connect_dialog\":\"Close connect dialog\",\"connect\":\"Connect\",\"connect_a_repo\":\"Connect a repo\",\"connect_count_one\":\"Connect {{count}}\",\"connect_count_other\":\"Connect {{count}}\",\"connecting\":\"Connecting {{done}} of {{total}}…\"},\"host\":{\"projectPicker\":{\"hint\":\"Type the full path of the repository's clone on the gateway host.\",\"placeholder\":\"/path/to/your/clone\",\"title\":\"Working copy folder\",\"use\":\"Use this folder\"}},\"issueRadarPage\":{\"loading\":\"Loading…\"},\"lib\":{\"format\":{\"crew_sort_created\":\"Created\",\"crew_sort_name\":\"Name\",\"crew_sort_status\":\"Status\",\"last_update\":\"Last update\",\"number\":\"Number\"},\"gitlabGroups\":{\"group_forbidden\":\"Your GitLab CLI (glab) session can't read this group. Ask a group owner for access.\",\"group_not_found\":\"GitLab has no group at that path, or your GitLab CLI (glab) session can't see it. Check the path and your access.\",\"invalid_group\":\"That isn't a GitLab group path. Use a path like acme/platform, or paste the group's link.\",\"no_login\":\"The GitLab CLI (glab) couldn't tell which GitLab user you are. Run glab auth status to check your session.\",\"setup_required\":\"The GitLab CLI (glab) isn't signed in to this GitLab instance. Run glab auth login, then try again.\",\"unreachable\":\"Couldn't reach GitLab — {{error}}\"},\"links\":{\"merge_request\":\"merge request\",\"merge_request_title\":\"Merge Request\",\"merge_requests\":\"merge requests\",\"merge_requests_title\":\"Merge Requests\",\"pull_request\":\"pull request\",\"pull_request_title\":\"Pull Request\",\"pull_requests\":\"pull requests\",\"pull_requests_title\":\"Pull Requests\",\"read_only_here_apply_in_provider\":\"Read-only here — {{provider}} repositories can't be changed from {{productName}}; apply the change in {{provider}}\",\"tracked_items_issues\":\"Issues\",\"tracked_items_stories\":\"Stories\",\"tracked_items_work_items\":\"Work Items\"}},\"manifest\":{\"configuration_1\":\"Connect a repository and authenticate its provider CLI on the gateway host: gh for GitHub, glab for GitLab, or az with the Azure DevOps extension.\",\"description\":\"An issue triage assistant that remembers. Browse, filter, and triage GitHub issues, GitLab issues, Azure DevOps work items, and Shortcut stories with AI-suggested labels and per-item investigation notes — with findings kept in a local ledger so nothing gets re-investigated.\",\"display_name\":\"Issue Radar\",\"highlight_1\":\"AI summaries and suggested labels for issues and pull requests, each with its reasoning\",\"highlight_2\":\"Per-issue investigation notes kept in a local ledger so nothing gets re-investigated\",\"highlight_3\":\"Act on a pull request without leaving: approve, request changes, comment, merge, close or reopen, and cancel or re-run CI — one at a time or across a selection\",\"highlight_4\":\"Merging never bypasses a gate: the host enforces its required reviews and checks, and auto-merge can land a change by itself once they pass\",\"highlight_5\":\"An approval or a merge is pinned to the commit you were shown, so a push that lands mid-review is refused rather than approved unseen\",\"highlight_6\":\"Every write needs triage or push access on the repo; a read-only connection stays suggest-only\",\"highlight_7\":\"Surfaces repositories you have recently contributed to, so connecting one is a click\",\"highlight_8\":\"Caches issues, labels, and members locally, refreshed on demand\",\"highlight_9\":\"Works with GitHub, GitLab, Azure DevOps, and Shortcut; needs an authenticated CLI for the provider you connect (`gh`, `glab`, or `az`) on the gateway host, or for Shortcut an API token you enter in Issue Radar — no single provider's CLI is required to install\",\"page_label\":\"Issue Radar\",\"use_case_1\":\"Triage issues and pull requests across connected providers while retaining summaries, suggested labels, and investigation history.\"},\"views\":{\"ciRunsView\":{\"couldn_t_load_ci_runs\":\"Couldn’t load CI runs.\",\"couldn_t_read_this_repository_s_runs\":\"Couldn’t read this repository’s runs. Check that gh is signed in and can read it.\",\"failure_alerts_on\":\"Failure alerts on\",\"loading_runs\":\"Loading runs…\",\"no_github_repository_is_connected\":\"No GitHub or Azure DevOps repository is connected.\",\"no_workflow_runs_yet\":\"No workflow runs yet.\",\"not_every_connected_github_repository_is_listed\":\"Not every connected GitHub or Azure DevOps repository is listed here.\",\"recent_github_actions_runs_in_your_connected_repos\":\"Recent GitHub Actions runs and Azure Pipelines builds in your connected repositories.\",\"refresh\":\"Refresh\",\"status_cancelled\":\"Cancelled\",\"status_failed\":\"Failed\",\"status_finished\":\"Finished\",\"status_passed\":\"Passed\",\"status_queued\":\"Queued\",\"status_running\":\"Running\",\"status_timed_out\":\"Timed out\"},\"comingSoon\":{\"coming_soon\":\"Coming soon\"},\"crews\":{\"desk\":{\"claim_ttl_hint\":\"Only counts in claimed / investigating / implementing. A parked pull request never ages out.\",\"claim_ttl_label\":\"Claim TTL\",\"claim_ttl_min\":\"Enter 1 hour or more.\",\"needs_human_hint\":\"Applied when a Crew needs a decision only you can make.\",\"needs_human_label\":\"Needs-human label\",\"needs_human_required\":\"Enter a label name.\",\"protocol_repo_wide\":\"These are repo-wide, not per-crew: two crews negotiating with different TTLs is how a short-TTL crew steals a long-TTL crew’s live work.\",\"protocol_title\":\"Protocol settings\",\"settings_failed\":\"Could not save: {{error}}\",\"settings_saved\":\"Saved.\",\"settings_saving\":\"Saving…\",\"text_too_long\":\"Keep this under {{max}} characters.\",\"trailer_hint\":\"Added to every commit a crew makes, so its work is attributable in git log.\",\"trailer_label\":\"Commit trailer\",\"trailer_required\":\"Enter a commit trailer.\",\"unit_hours_one\":\"hour\",\"unit_hours_other\":\"hours\",\"answer_mentions_hint\":\"A comment that @mentions the forge account this gateway is signed in with wakes a crew, and the crew replies as that account. Turn it on only for a dedicated crew account, not your own.\",\"answer_mentions_label\":\"Answer @mentions\",\"wake_new_work_hint\":\"A crew starts a turn as soon as an issue gets one of its labels, or, for a crew with no labels, a new issue opens. Off: crews only look on their idle timer.\",\"wake_new_work_label\":\"Wake crews when new work appears\"},\"editor\":{\"agent_hint\":\"Any agent works.\",\"agent_label\":\"Agent\",\"agent_roster_failed\":\"Couldn't load the agent list.\",\"agent_roster_retry\":\"Retry\",\"agent_roster_retrying\":\"Retrying…\",\"aria_create\":\"Create a new Crew\",\"aria_edit\":\"Edit Crew {{name}}\",\"automerge_gitlab_hint\":\"Off on GitLab: a person merges each merge request.\",\"automerge_hint\":\"Merges once its required reviews and checks pass.\",\"automerge_label\":\"Arm auto-merge when green\",\"backstop_hint\":\"Seconds between turns when nothing else wakes the crew, from {{min}} to {{max}}.\",\"backstop_label\":\"Idle wake\",\"cancel\":\"Cancel\",\"conflicts_hint\":\"Only keyed / append-only files.\",\"conflicts_label\":\"Auto-resolve merge conflicts\",\"discard_body\":\"This form has edits that were never saved.\",\"discard_confirm\":\"Discard\",\"discard_keep\":\"Keep editing\",\"discard_title\":\"Discard your changes?\",\"face_hint\":\"Click a face to pin it — renaming keeps it.\",\"face_strip_label\":\"Crew face\",\"face_variant\":\"Face {{index}}\",\"labels_add\":\"add\",\"labels_add_cancel\":\"Cancel adding a label\",\"labels_add_commit\":\"Add this label\",\"labels_add_placeholder\":\"Label name\",\"labels_hint\":\"No labels means every open issue; matching issues are picked at random.\",\"labels_label\":\"Labels it owns\",\"max_open_hint\":\"Only one may be in the editing phase at a time.\",\"max_open_label\":\"Open work items\",\"model_auto\":\"Auto\",\"model_hint\":\"Overrides the agent's own default.\",\"model_label\":\"Model\",\"name_hint\":\"Galaxy names; retired Crews keep theirs reserved.\",\"name_label\":\"Name\",\"name_roll\":\"Roll\",\"name_taken\":\"That name is taken\",\"prompt_label\":\"Additional prompt — optional\",\"prompt_placeholder\":\"Anything this Crew should always or never do.\",\"save_failed\":\"Could not save this Crew: {{message}}\",\"saving\":\"Saving…\",\"section_behaviour\":\"Behaviour\",\"section_identity\":\"Identity\",\"section_limits\":\"Limits\",\"section_scope\":\"Scope\",\"section_workspace\":\"Workspace\",\"submit_create\":\"Create Crew\",\"submit_edit\":\"Save changes\",\"title_create\":\"New Crew\",\"title_edit\":\"Edit Crew\",\"triage_model_hint\":\"Cheaper model for checking for new work; the Model above does the work. A model you pick in this crew’s chat is kept. Off: always the Model above.\",\"triage_model_label\":\"Triage model\",\"triage_model_off\":\"Off\",\"unattended_hint\":\"Off means approvals escalate to you.\",\"unattended_label\":\"Run unattended\",\"worktree_hint\":\"One worktree per issue, ~1.3 GB each.\",\"worktree_label\":\"Worktree root\",\"worktree_placeholder\":\"~/worktrees\"},\"empty_sub\":\"A crew claims an issue, implements a fix, opens a pull request and follows it to green — then asks you when it cannot decide alone.\",\"empty_title\":\"No crews on this repo\",\"filter_all\":\"All\",\"filter_paused\":\"Paused\",\"filter_working\":\"Working\",\"filtered_empty_sub\":\"Pick another chip to see the rest of the roster.\",\"filtered_empty_title\":\"No crews match this filter\",\"group_crew\":\"Crew\",\"new_crew\":\"New Crew\",\"page\":{\"additional_prompt\":\"Additional prompt\",\"asked_note\":\"waiting on a reply from the requester\",\"asked_requester\":\"Asked requester\",\"at_its_limit\":\"At its limit — not taking new issues\",\"col_event\":\"Event\",\"col_issue\":\"Issue\",\"col_last_progress\":\"Last progress\",\"col_next\":\"Next\",\"col_outcome\":\"Outcome\",\"col_phase\":\"Phase\",\"col_when\":\"When\",\"earlier\":\"Earlier\",\"edit\":\"Edit\",\"kind_ci\":\"CI\",\"kind_claim\":\"Claimed\",\"kind_conflict\":\"Conflict\",\"kind_handback\":\"Handed back\",\"kind_implement\":\"Implemented\",\"kind_investigate\":\"Investigated\",\"kind_merge\":\"Merged\",\"kind_reply\":\"Replied\",\"kind_review\":\"Review\",\"kind_skip\":\"Passed\",\"kind_sweep\":\"Swept\",\"kind_yield\":\"Yielded\",\"load_failed\":\"Could not load this crew\",\"loading\":\"Loading crew…\",\"model_held\":\"Held on {{model}}: it was picked in this crew’s chat, so every check and every fix runs on it. Switching back puts checks on {{triageModel}} and fixes on {{workModel}}, without stopping work in progress.\",\"model_held_resume\":\"Switch back to triage model\",\"model_held_resume_failed\":\"Couldn’t switch back to the triage model. Try again.\",\"model_held_unnamed\":\"Held on a model picked in this crew’s chat: every check and every fix runs on it. Switching back puts checks on {{triageModel}} and fixes on {{workModel}}, without stopping work in progress.\",\"no_events\":\"No work logged yet\",\"no_events_hint\":\"Progress lines appear here as the crew records them.\",\"no_next_recorded\":\"no next step recorded\",\"no_open_work_items\":\"Nothing in flight\",\"no_open_work_items_hint\":\"This crew is not holding any issue right now.\",\"on_duty_since\":\"On duty since {{date}}\",\"open_of_max\":\"{{open}} / {{max}}\",\"open_work_items\":\"Open work items\",\"pause\":\"Pause\",\"paused_reason\":\"Paused: {{reason}}\",\"phase_addressing_review\":\"Addressing review\",\"phase_awaiting_ci\":\"Waiting on CI\",\"phase_awaiting_merge\":\"Waiting to merge\",\"phase_awaiting_reply\":\"Waiting for a reply\",\"phase_claimed\":\"Claimed\",\"phase_handed_back\":\"Handed back\",\"phase_implementing\":\"Implementing\",\"phase_investigating\":\"Investigating\",\"phase_preempted\":\"Preempted\",\"phase_resolved\":\"Resolved\",\"phase_selected\":\"Selected\",\"phase_skipped\":\"Passed over\",\"phase_yielded\":\"Yielded\",\"resolved_24h\":\"Resolved · 24h\",\"resolved_note\":\"finished — no longer holding a slot\",\"resume\":\"Resume\",\"retire\":\"Retire crew\",\"retire_confirm_title\":\"Retire “{{name}}”?\",\"retire_failed\":\"Couldn’t retire the crew. Try again.\",\"retire_hint\":\"Retiring stops this crew for good and removes it from the crews list. Its record, work log and name reservation are kept, so its name can’t be reused.\",\"retired_notice\":\"“{{name}}” was retired. Its record and work log are kept.\",\"retiring\":\"Retiring…\",\"session\":\"Session\",\"session_gone\":\"That session no longer exists. The crew opens a new one on its next turn.\",\"session_unavailable\":\"This crew has not opened a session yet\",\"slots_free_one\":\"{{count}} slot free\",\"slots_free_other\":\"{{count}} slots free\",\"state_idle\":\"idle\",\"state_paused\":\"paused\",\"triage_model_change\":\"Change triage model\",\"triage_model_unavailable\":\"{{model}} unavailable: this account cannot run it, so every check runs on the Model ({{workModel}}). Pick another triage model or turn it off.\",\"work_log\":\"Work log\",\"work_log_hint\":\"24h highlighted\"},\"rail_filters\":\"Filters\",\"rail_section\":\"Crews\",\"rail_sort\":\"Sort\",\"status_idle\":\"idle\",\"status_paused\":\"paused\",\"status_working\":\"working\",\"sub_any_issue\":\"Scoped to any open issue\",\"sub_paused\":\"Paused — not taking new issues\"},\"graphView\":{\"aria_node\":\"{{kind}}-{{number}}, {{state}}: {{title}}\",\"aria_tree_one\":\"Dependency tree of {{kind}}-{{number}}: {{nodes}} node, {{edges}}\",\"aria_tree_other\":\"Dependency tree of {{kind}}-{{number}}: {{nodes}} nodes, {{edges}}\",\"ci_fail\":\"CI FAIL\",\"empty_blurb\":\"This repo has no dependency edges to draw. Set a native dependency with gh issue edit --add-blocked-by, or Issue Radar will infer edges from cross-references on the next sync.\",\"empty_blurb_gitlab\":\"This project has no blocking links to draw. Mark an issue as blocked by another in its Linked items (GitLab Premium or Ultimate), then retry.\",\"empty_board\":\"UNPOPULATED BOARD\",\"empty_title\":\"No dependencies yet\",\"empty_unavailable_auth_gitlab\":\"You're not signed in to the GitLab CLI (glab) on this host. Run the command below, then retry.\",\"empty_unavailable_blurb\":\"The dependency graph could not be loaded. The backend deps route may not be enabled yet on this repo. Retry once it is available.\",\"empty_unavailable_cli_missing_gitlab\":\"The GitLab CLI (glab) isn't installed on this host. Install it, sign in with glab, then retry.\",\"empty_unavailable_fetch_failed_gitlab\":\"GitLab didn't answer for most issues (an outage or rate limit). Wait a moment, then retry.\",\"empty_unavailable_issue_scope\":\"The dependency graph needs the open-issue list, which isn't available yet. Open the Issues tab to cache it, or check the error below, then retry.\",\"empty_unavailable_title\":\"Dependency data unavailable\",\"fewer_waiting\":\"Show fewer\",\"focus_caption\":\"The whole live dependency tree of the selected item. Click any node to re-root. Enter opens it. Dashed = inferred, struck = satisfied.\",\"focus_empty\":\"Select an item to render its dependency tree.\",\"frontier_caption\":\"Newly unlocked items have every blocker on record closed or merged. Open an item to expand why, or open its tree.\",\"frontier_heading\":\"FRONTIER\",\"frontier_sub\":\"{{ready}} newly unlocked · {{waiting}} still waiting\",\"ghost_satisfied\":\"satisfied\",\"header\":\"DEPENDENCIES\",\"jump_label\":\"Jump to issue\",\"jump_placeholder\":\"jump to issue #…\",\"led_done\":\"DONE\",\"led_open\":\"OPEN\",\"led_ready\":\"RDY\",\"led_run\":\"RUN\",\"led_wait\":\"WAIT\",\"live_edges_one\":\"{{n}} live edge\",\"live_edges_other\":\"{{n}} live edges\",\"loading\":\"Loading dependencies…\",\"more_waiting\":\"… +{{n}} more\",\"no_frontier\":\"No open items with dependencies on record.\",\"open_tree\":\"open tree →\",\"ready_count\":\"{{n}} newly unlocked\",\"refresh\":\"Refresh dependency data\",\"refresh_failed_stale_graph\":\"Showing the last loaded graph; the most recent refresh failed.\",\"retry\":\"RETRY\",\"tab_focus\":\"FOCUS TREE\",\"tab_frontier\":\"FRONTIER\",\"tree_stat_one\":\"tree of {{kind}}-{{number}}: {{nodes}} node · {{edges}}\",\"tree_stat_other\":\"tree of {{kind}}-{{number}}: {{nodes}} nodes · {{edges}}\",\"views_label\":\"Dependency views\",\"waiting_heading\":\"WAITING ({{n}})\",\"why_all_satisfied\":\"All blockers satisfied: {{refs}}\",\"why_satisfied\":\"Already satisfied: {{refs}}\",\"why_waiting\":\"Waiting on {{refs}}\"},\"groupReviewsView\":{\"capped\":\"Showing the newest {{limit}}.\",\"count\":\"Waiting for you: {{total}}\",\"count_capped\":\"Waiting for you: more than {{total}}\",\"empty\":\"You aren't following any GitLab groups yet. Follow one in Settings to see its review requests here.\",\"follow_a_group\":\"Follow a GitLab group\",\"intro\":\"Open merge requests waiting for your review across the GitLab groups you follow, subgroups included.\",\"loading\":\"Loading…\",\"no_reviews\":\"Nothing in this group is waiting for your review.\",\"refresh_group\":\"Refresh {{path}}\",\"see_all\":\"See all on GitLab\",\"title\":\"Review requests\"},\"overviewView\":{\"0_comments\":\"0 comments\",\"1_4_weeks\":\"1–4 weeks\",\"1_6_months\":\"1–6 months\",\"1_week\":\"< 1 week\",\"30d_idle\":\"> 30d idle\",\"6_months\":\"> 6 months\",\"assigned_to_you\":\"Assigned to you\",\"backlog_age\":\"Backlog age\",\"by_creation_date\":\"by creation date\",\"discussion_hotspots\":\"Discussion hotspots\",\"filter_by_label\":\"Filter by {{name}} label\",\"filter_the_list_to_issues_assigned_to_you\":\"Filter the list to issues assigned to you\",\"first_timer\":\"first-timer\",\"good_first_issue\":\"good first issue\",\"label_distribution\":\"Label distribution\",\"last_7_days\":\"last 7 days\",\"loading_overview\":\"Loading overview…\",\"most_comments_upvotes\":\"most comments & upvotes\",\"needs_attention\":\"Needs attention\",\"new_this_week\":\"New this week\",\"newest_issues_still_untriaged_or_unanswered\":\"newest issues still untriaged or unanswered\",\"no_activity\":\"No activity.\",\"no_discussion_yet\":\"No discussion yet.\",\"no_labels_in_use\":\"No labels in use.\",\"no_owner\":\"no owner\",\"no_reply\":\"no reply\",\"nothing_needs_attention\":\"Nothing needs attention\",\"open_issues\":\"Open issues\",\"re_fetch_issues_and_labels_from\":\"Re-fetch issues + labels from {{provider}}\",\"recently_updated\":\"Recently updated\",\"refresh_issues\":\"Refresh issues\",\"refreshing_issues\":\"Refreshing issues…\",\"stale\":\"Stale\",\"unanswered\":\"Unanswered\",\"unassigned\":\"Unassigned\",\"untriaged\":\"Untriaged\",\"untriaged_2\":\"untriaged\"},\"pipelineDashboard\":{\"github_only\":\"The triage pipeline runs on GitHub repositories\",\"github_only_hint\":\"Its scheduled jobs read and write GitHub only, so this board has no pipeline data for this repository. Crews run the same pipeline on Azure DevOps and GitLab: their work shows in Item lanes.\",\"show_lanes\":\"Show item lanes\"},\"registry\":{\"ci_runs\":\"CI runs\",\"graph\":\"Graph\",\"overview\":\"Overview\",\"pipeline\":\"Pipeline\",\"reviews\":\"Review requests\",\"tagging\":\"Tagging\",\"work_items\":\"Work items\"},\"settings\":{\"generalSettings\":{\"account\":\"Account\",\"agent_intro\":\"How the Investigate and Review agents report their findings.\",\"agent_language\":\"Agent language\",\"agent_language_follow\":\"Same as dashboard ({{language}})\",\"agent_language_hint\":\"The language the agent writes its findings and proposed review comments in. Label names, code, and file paths stay verbatim. Applies to sessions started after the change; a resumed investigation keeps the language it began in.\",\"agent_section\":\"Agent\",\"always_refetch\":\"Always refetch\",\"cache_for\":\"Use cached data for\",\"cache_for_hint\":\"How long a fetched list counts as current, so reopening the app paints instantly instead of waiting.\",\"configure_triage\":\"Configure triage\",\"connect_another_repo\":\"Connect another repo\",\"detail_refresh\":\"Detail refresh\",\"detail_refresh_hint\":\"How often an open issue or pull request re-reads. Closed items always back off.\",\"list_refresh\":\"List refresh\",\"list_refresh_hint\":\"How often the issue and pull-request lists re-read.\",\"poll_in_background\":\"Keep refreshing in background tabs\",\"poll_in_background_hint\":\"Off means a hidden tab stops refreshing and is stale when you return. On keeps it current, at a constant API cost.\",\"prefetch_pulls\":\"Load pull requests on open\",\"prefetch_pulls_hint\":\"Loads the pull-request list as soon as the app opens, so the first visit is instant. Costs one fetch even if you never open it.\",\"refresh_intro\":\"How often Issue Radar re-reads from {{provider}}. Shorter intervals feel more live but spend more of your hourly API budget.\",\"refresh_section\":\"Refresh\",\"repositories\":\"Repositories\",\"settings\":\"Settings\",\"your_provider_identity_and_watched_repos\":\"Your {{provider}} identity and the repositories Issue Radar watches.\",\"authenticated_through_cli\":\"Authenticated through your local <cli/> CLI — Issue Radar keeps no credentials.\",\"not_signed_in_run_login\":\"Not signed in — the <cli/> CLI has no active session. Run <login/> in your terminal.\"},\"gitlabGroups\":{\"empty\":\"You aren't following any GitLab groups yet.\",\"follow\":\"Follow group\",\"following\":\"Following…\",\"group_hint\":\"A path is looked up on gitlab.com. For a self-managed instance, paste the group's link.\",\"group_label\":\"Group path or link\",\"group_placeholder\":\"For example, acme/platform\",\"intro\":\"Follow a GitLab group to list the merge requests waiting for your review across the group and all its subgroups, under Dashboards › Review requests. Projects added to the group later are included automatically.\",\"list_error\":\"Couldn't load your GitLab groups — {{error}}\",\"open_reviews\":\"Open Review requests\",\"title\":\"GitLab groups\",\"unfollow\":\"Unfollow\",\"unfollow_error\":\"Couldn't unfollow this group — {{error}}\",\"unfollow_group\":\"Unfollow {{path}}\",\"unfollowing\":\"Unfollowing…\"},\"repoSettings\":{\"ai_label_recommendations\":\"AI label recommendations\",\"also_treat_issues_with\":\"Also treat issues with\",\"and_can_t_be_changed_here_to_add_or_remove_a_mem\":\"and can't be changed here — to add or remove a member or\\n              collaborator, manage access on\",\"as_needing_triage\":\"as needing triage\",\"browse\":\"Browse\",\"browse_for_workspace_folder\":\"Browse for workspace folder\",\"cancel\":\"Cancel\",\"ci_failure_alerts_read_only_your_own_open_pull_requests\":\"Reads CI runs (GitHub Actions or Azure Pipelines) only on your own open pull requests, through your gh or az sign-in. Mute it or change its priority under Settings → Notifications.\",\"confirm_disconnect\":\"Confirm disconnect\",\"couldn_t_load_members_right_now\":\"Couldn't load members right now.\",\"couldn_t_load_saved_settings\":\"Couldn't load saved settings.\",\"couldn_t_save_your_changes\":\"Couldn't save your changes.\",\"counting_open_issues\":\"Counting open issues…\",\"disconnect\":\"Disconnect\",\"disconnect_repository\":\"Disconnect repository\",\"disconnecting\":\"Disconnecting…\",\"first_issue_friendly_count_one\":\"<strong>{{n}}</strong> open issue is marked first-issue-friendly\",\"first_issue_friendly_count_other\":\"<strong>{{n}}</strong> open issues are marked first-issue-friendly\",\"good_first_issue_labels\":\"Good first issue labels\",\"it_refreshes_here_after_the_next_sync\":\". It refreshes here after the next sync.\",\"leave_empty_to_use_the_default_working_directory\":\"Leave empty to use the default working directory.\",\"loading_members\":\"Loading members…\",\"loading_this_repo_s_saved_settings\":\"Loading this repo's saved settings…\",\"local_workspace_path\":\"Local workspace path\",\"member_chip_title\":\"{{login}} — {{role}} · open on {{provider}}\",\"members\":\"Members\",\"members_read_from_provider\":\"Everyone with access to this repo, read from {{provider}} — each with their role. Shown for reference; read-only here.\",\"membership_is_read_from\":\"Membership is read from\",\"new_issue\":\"new issue\",\"no_labels\":\"no labels\",\"no_members_detected_among\":\"No members detected among {{repo}}'s issues yet. Full roster access needs push permission on this repo.\",\"no_members_found_for_this_repo\":\"No members found for this repo.\",\"notifications\":\"Notifications\",\"notify_me_when_ci_fails_on_my_pull_request\":\"Notify me when CI fails on one of my pull requests in {{repo}}\",\"open_on\":\"Open on\",\"open_tagging\":\"Open Tagging\",\"proposing_new_labels_for_this_repo_now_lives_on\":\"Proposing NEW labels for this repo now lives on the Tagging dashboard, next to the untagged issues those labels get applied to.\",\"re_fetch_issues_and_labels_from\":\"Re-fetch this repo's issues + labels from {{provider}}\",\"recommending_a_taxonomy_and_applying_it_to_issue\":\"Recommending a taxonomy and applying it to issues are two halves of one job, so they share a\\n          page. This settings page keeps the local definitions above — which of\",\"refresh\":\"Refresh\",\"role_admin\":\"Admin\",\"role_collaborator\":\"Collaborator\",\"role_maintainer\":\"Maintainer\",\"role_member\":\"Member\",\"role_owner\":\"Owner\",\"role_read\":\"Read\",\"role_triage\":\"Triage\",\"role_write\":\"Write\",\"s_labels_mean_needs_triage_or_good_first_issue\":\"'s labels mean\\n          “needs triage” or “good first issue”.\",\"saved\":\"Saved\",\"saving\":\"Saving…\",\"this_is_an_approximate_list_inferred_from_issue\":\", this is an approximate list inferred from issue\\n              authors. The full roster and member management live on\",\"triage_labels\":\"Triage labels\",\"triage_needed_of_open\":\"Open issues needing triage: <strong>{{triage}}</strong> of {{n}}\",\"users_you_code_owner_repo\":\"/Users/you/code/owner/repo\",\"watch_this_repo_in_the_background_and_post_a_kir\":\"Watch this repo in the background and post a {{productName}} notification whenever a new issue is opened.\",\"where_this_repo_is_checked_out_investigate_cwd\":\"Where this repo is checked out on the machine running the gateway. Investigate opens its chat session in this directory so the agent sees the repo's real source. Local-only — never sent to the source host.\",\"which_labels_mark_newcomer_friendly_work_so_issu\":\"Which labels mark newcomer-friendly work, so Issue Radar can surface issues to route to first-time contributors.\",\"which_labels_mean_an_issue_still_needs_triage_dr\":\"Which labels mean an issue still needs triage. Drives the Overview's “Untriaged” count and the needs-attention queue.\",\"without_push_access_to\":\"Without push access to\",\"workspace\":\"Workspace\",\"your_edits_are_kept_here_but_won_t_persist_if_yo\":\"Your edits are kept here but won't persist. If you just updated Issue Radar, restart the backend so the settings API is available.\",\"local_triage_settings_intro\":\"Local triage settings for this repo — they teach Issue Radar how {{repo}} organises its issues and are never written back to {{provider}}.\",\"checks_once_a_minute_with_cli\":\"Checks about once a minute, inside {{productName}} — no cron job. It only runs while {{productName}} is open and your machine is awake, using your existing <cli/> sign-in (no extra credentials, no {{provider}} webhook).\",\"investigate_runs_in_path\":\"New Investigate sessions will run in <path/>.\",\"notify_me_when_a_new_issue_is_opened_in\":\"Notify me when a <newIssue/> is opened in {{repo}}\",\"removes_repo_from_issue_radar\":\"Removes {{repo}} from Issue Radar and deletes its local cache. Your {{provider}} data and <cli/> auth are untouched — you can reconnect anytime.\"}},\"tagging\":{\"labelsPanel\":{\"analyzing\":\"Analyzing…\",\"couldn_t_read_this_repo_s_labels_retry_with_the\":\"Couldn't read this repo's labels — retry with the refresh button.\",\"create\":\"Create\",\"create_the_label_on_github\":\"Create the {{name}} label on GitHub\",\"create_this_label_on\":\"Create this label on {{provider}}\",\"created\":\"Created\",\"creating\":\"Creating…\",\"creating_needs_write_access\":\"creating needs write access\",\"labels\":\"Labels\",\"labels_defined_one\":\"{{count}} defined · by open-issue count\",\"labels_defined_other\":\"{{count}} defined · by open-issue count\",\"looking_for_labels_this_repo_is_missing\":\"Looking for labels this repo is missing…\",\"none_the_repo_s_taxonomy_already_covers_what_its\":\"None — the repo’s taxonomy already covers what its open issues need.\",\"open_issue_one\":\"{{count}} open issue\",\"open_issue_other\":\"{{count}} open issues\",\"open_with_description_one\":\"{{description}} — {{count}} open\",\"open_with_description_other\":\"{{description}} — {{count}} open\",\"propose_labels_this_repo_is_missing_from_its_ope\":\"Propose labels this repo is missing, from its open issues\",\"re_fetch_this_repo_s_labels_from\":\"Re-fetch this repo's labels from {{provider}}\",\"read_only_repo_needs_triage_push_access\":\"Read-only repo — needs triage/push access\",\"suggest_again\":\"Suggest again\",\"suggest_new_labels\":\"Suggest new labels\",\"suggested_new_labels_not_created_until_you_say_s\":\"Suggested new labels — not created until you say so\"},\"untaggedIssueCard\":{\"add\":\"Add\",\"add_labels_to\":\"Add labels to #{{number}}\",\"add_these_labels_on\":\"Add these labels on {{provider}}\",\"added\":\"Added\",\"click_to_remove\":\"Click to remove\",\"click_to_remove_2\":\"{{reason}} — click to remove\",\"no_label_fits\":\"no label fits\",\"read_only_repo_needs_triage_or_push_access\":\"Read-only repo — needs triage or push access\",\"select_issue\":\"Select issue #{{number}}\"}},\"taggingView\":{\"analyse_next_issues_one\":\"Analyse the next {{count}} issue\",\"analyse_next_issues_other\":\"Analyse the next {{count}} issues\",\"analyzing\":\"Analyzing…\",\"apply_suggestion_one\":\"Apply {{count}} suggestion\",\"apply_suggestion_other\":\"Apply {{count}} suggestions\",\"applying\":\"Applying…\",\"applying_is_disabled_until_they_load_because_a_s\":\"applying is disabled until they load, because a suggestion naming a\\n            label the repo no longer has would be rejected for the whole batch.\",\"applying_needs_write_access\":\"applying needs write access\",\"available_to_assign\":\"available to assign\",\"clear_selection\":\"Clear selection\",\"couldn_t_reload_the_queue\":\"Couldn't reload the queue:\",\"created_but_settings_not_updated\":\"\\\"{{name}}\\\" was created on GitHub, but this repo's local triage settings could not be updated: {{error}}\",\"labelled_issue_one\":\"Labelled {{count}} issue.\",\"labelled_issue_other\":\"Labelled {{count}} issues.\",\"labelled_issue_with_failures_one\":\"Labelled {{count}} issue; {{failed}} could not be updated (see the rows below).\",\"labelled_issue_with_failures_other\":\"Labelled {{count}} issues; {{failed}} could not be updated (see the rows below).\",\"loading_the_untagged_queue\":\"Loading the untagged queue…\",\"newest_first\":\"newest first\",\"read_only_repo_needs_triage_or_push_access\":\"Read-only repo — needs triage or push access\",\"reanalyse_issues_one\":\"Re-analyse {{count}} issue that already has a proposal\",\"reanalyse_issues_other\":\"Re-analyse {{count}} issues that already have a proposal\",\"reload_the_untagged_queue\":\"Reload the untagged queue\",\"repo_labels\":\"Repo labels\",\"select_all\":\"Select all\",\"suggest_again\":\"Suggest again ({{n}})\",\"suggest_labels_next\":\"Suggest labels (next {{n}})\",\"untagged\":\"Untagged\",\"untagged_issues\":\"Untagged issues\",\"what_you_see_below_is_the_previous_result_not_th\":\"what you see below is the previous result, not the current state.\",\"write_every_staged_label_to\":\"Write every staged label to {{provider}}\",\"couldn_t_load_repo_labels\":\"Couldn't load {{repo}}'s labels\",\"every_open_issue_in_repo_is_labeled\":\"Every open issue in {{repo}} carries at least one label. Nothing to tag.\",\"repo_defines_no_labels_yet\":\"{{repo}} defines no labels yet, so there is nothing to assign. Suggest a few above, create the ones you want, then come back and suggest labels here.\"},\"workItemsView\":{\"all_projects\":\"All projects\",\"all_types\":\"All types\",\"couldn_t_load\":\"Couldn't load work items\",\"count\":\"{{shown}} of {{total}} work items\",\"intro\":\"Azure DevOps work items across every organization you have connected a repository from, not just the selected repository's project.\",\"loading\":\"Loading work items…\",\"no_azure_repo\":\"No Azure DevOps repository is connected.\",\"none_match\":\"No work items match these filters.\",\"open_here\":\"Open in Issue Radar\",\"open_in_azure\":\"Open in Azure DevOps\",\"org_failed\":\"Couldn't read work items from {{orgs}}.\",\"project_label\":\"Project\",\"refresh\":\"Refresh\",\"scope_assigned\":\"Assigned to me\",\"scope_created\":\"Created by me\",\"scope_label\":\"Which work items\",\"scope_projects\":\"All in connected projects\",\"search_placeholder\":\"Search id, title, type, state, people, tags\",\"sort_created\":\"Newest created\",\"sort_label\":\"Sort\",\"sort_number\":\"Highest id\",\"sort_updated\":\"Recently changed\",\"state_all\":\"Open and closed\",\"state_closed\":\"Closed\",\"state_label\":\"State\",\"state_open\":\"Open\",\"truncated\":\"Showing the 500 most recently changed. Narrow the filters or open Azure DevOps for the rest.\",\"type_label\":\"Work item type\",\"unassigned\":\"Unassigned\"}},\"welcomeCarousel\":{\"back\":\"Back\",\"carl_sagan\":\"— Carl Sagan\",\"connect\":\"Connect\",\"connect_count_one\":\"Connect {{count}}\",\"connect_count_other\":\"Connect {{count}}\",\"connecting_n_of_total\":\"Connecting {{n}} of {{total}}…\",\"next\":\"Next\",\"slide_bots_subtitle\":\"Renovate, Dependabot, CodeRabbit — Issue Radar reads what your bots already found instead of starting over.\",\"slide_bots_title\":\"Reads What Your Bots Already Told You\",\"slide_decide_subtitle\":\"It suggests; you approve. Every conclusion stays local, ready when you come back.\",\"slide_decide_title\":\"You Decide — and It Remembers\",\"slide_linked_prs_subtitle\":\"See the PR meant to fix each issue and whether it's open, draft, or merged. Code review stays with your tools.\",\"slide_linked_prs_title\":\"Linked PRs, at a Glance\",\"slide_local_subtitle\":\"No AWS account, no keys, no per-issue bill. Just your existing gh CLI, on your machine.\",\"slide_local_title\":\"No Cloud Account, No API Keys\",\"slide_welcome_subtitle\":\"AI duplicate detection and labeling for your issues — running locally, and remembering every investigation.\",\"slide_welcome_title\":\"Welcome to Issue Radar\",\"somewhere_something_incredible_is_waiting_to_be\":\"\\\"Somewhere, something incredible is waiting to be known.\\\"\"},\"workspace\":{\"clear_filters\":\"Clear filters\",\"resize_list\":\"Resize list\",\"resize_sidebar\":\"Resize sidebar\",\"select_a_story_to_see_its_details\":\"Select a story to see its details.\",\"select_a_work_item_to_see_its_details\":\"Select a work item to see its details.\",\"select_an_issue_to_see_its_details\":\"Select an issue to see its details.\",\"selected_change_hidden_by_filters\":\"The selected {{subject}} is hidden by the active filters.\",\"selected_issue_hidden_by_filters\":\"The selected issue is hidden by the active filters.\",\"select_crew_to_see_details\":\"Select a Crew to see its details.\",\"select_subject_to_see_details\":\"Select a {{subject}} to see its details.\"}}}"),
 		components: {
 			"confirmDialog": { "cancel": "Cancel" },
 			"dialog": { "close": "Close" },
@@ -917,6 +917,16 @@ var issueRadarApi = {
 	* runs dashboard. Read on demand only. */
 	ciRuns: async () => {
 		const r = await appFetch(`${API}/ci-runs`, { credentials: "same-origin" });
+		if (!r.ok) throw new Error(await parseErrorBody(r));
+		return r.json();
+	},
+	/** Azure DevOps work items across every connected organization, for the Work
+	* items dashboard. Read on demand only. */
+	azureWorkItems: async (scope, state) => {
+		const r = await appFetch(`${API}/azure/work-items?${new URLSearchParams({
+			scope,
+			state
+		}).toString()}`, { credentials: "same-origin" });
 		if (!r.ok) throw new Error(await parseErrorBody(r));
 		return r.json();
 	},
@@ -2014,7 +2024,8 @@ var DASHBOARD_TABS = [
 	"tagging",
 	"pipeline",
 	"ci-runs",
-	"reviews"
+	"reviews",
+	"work-items"
 ];
 /** The `kind` discriminants, as a runtime list, so a persisted `CrewView` can be
 * validated on reload the way `SORT_KEYS` validates a persisted sort key. A
@@ -7938,7 +7949,7 @@ var ICON_BUTTON_VARIANTS = {
 	danger: "text-muted hover:text-danger-text hover:bg-danger-subtle",
 	active: "text-accent hover:bg-bg-hover"
 };
-var IconButton = React.forwardRef(({ variant = "default", className, children, ...rest }, ref) => /* @__PURE__ */ jsx("button", {
+var IconButton = React$1.forwardRef(({ variant = "default", className, children, ...rest }, ref) => /* @__PURE__ */ jsx("button", {
 	ref,
 	type: "button",
 	title: rest.title === void 0 ? rest["aria-label"] : void 0,
@@ -16067,14 +16078,14 @@ function composeRefs$3(...refs) {
 * Accepts callback refs and RefObject(s)
 */
 function useComposedRefs$3(...refs) {
-	return React.useCallback(composeRefs$3(...refs), refs);
+	return React$1.useCallback(composeRefs$3(...refs), refs);
 }
 // node_modules/framer-motion/dist/es/components/AnimatePresence/PopChild.mjs
 /**
 * Measurement functionality has to be within a separate component
 * to leverage snapshot lifecycle.
 */
-var PopChildMeasure = class extends React.Component {
+var PopChildMeasure = class extends React$1.Component {
 	getSnapshotBeforeUpdate(prevProps) {
 		const element = this.props.childRef.current;
 		if (isHTMLElement$1(element) && prevProps.isPresent && !this.props.isPresent && this.props.pop !== false) {
@@ -16154,7 +16165,7 @@ function PopChild({ children, isPresent, anchorX, anchorY, root, pop }) {
 		childRef: ref,
 		sizeRef: size,
 		pop,
-		children: pop === false ? children : React.cloneElement(children, { ref: composedRef })
+		children: pop === false ? children : React$1.cloneElement(children, { ref: composedRef })
 	});
 }
 // node_modules/framer-motion/dist/es/components/AnimatePresence/PresenceChild.mjs
@@ -16197,7 +16208,7 @@ var PresenceChild = ({ children, initial, isPresent, onExitComplete, custom, pre
 	* If there's no `motion` components to fire exit animations, we want to remove this
 	* component immediately.
 	*/
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		!isPresent && !presenceChildren.size && onExitComplete && onExitComplete();
 	}, [isPresent]);
 	children = jsx(PopChild, {
@@ -20871,11 +20882,11 @@ var __name$21 = (target, value) => __defProp$21(target, "name", {
 });
 // @__NO_SIDE_EFFECTS__
 function createContext2(rootComponentName, defaultContext) {
-	const Context = React.createContext(defaultContext);
+	const Context = React$1.createContext(defaultContext);
 	Context.displayName = rootComponentName + "Context";
 	const Provider = /* @__PURE__ */ __name$21((props) => {
 		const { children, ...context } = props;
-		const value = React.useMemo(() => context, Object.values(context));
+		const value = React$1.useMemo(() => context, Object.values(context));
 		return /* @__PURE__ */ jsx(Context.Provider, {
 			value,
 			children
@@ -20884,7 +20895,7 @@ function createContext2(rootComponentName, defaultContext) {
 	Provider.displayName = rootComponentName + "Provider";
 	function useContext2(consumerName, options = {}) {
 		const { optional = false } = options;
-		const context = React.useContext(Context);
+		const context = React$1.useContext(Context);
 		if (context) return context;
 		if (defaultContext !== void 0) return defaultContext;
 		if (optional) return void 0;
@@ -20898,14 +20909,14 @@ __name$21(createContext2, "createContext");
 function createContextScope$2(scopeName, createContextScopeDeps = []) {
 	let defaultContexts = [];
 	function createContext3(rootComponentName, defaultContext) {
-		const BaseContext = React.createContext(defaultContext);
+		const BaseContext = React$1.createContext(defaultContext);
 		BaseContext.displayName = rootComponentName + "Context";
 		const index = defaultContexts.length;
 		defaultContexts = [...defaultContexts, defaultContext];
 		const Provider = /* @__PURE__ */ __name$21((props) => {
 			const { scope, children, ...context } = props;
 			const Context = scope?.[scopeName]?.[index] || BaseContext;
-			const value = React.useMemo(() => context, Object.values(context));
+			const value = React$1.useMemo(() => context, Object.values(context));
 			return /* @__PURE__ */ jsx(Context.Provider, {
 				value,
 				children
@@ -20915,7 +20926,7 @@ function createContextScope$2(scopeName, createContextScopeDeps = []) {
 		function useContext2(consumerName, scope, options = {}) {
 			const { optional = false } = options;
 			const Context = scope?.[scopeName]?.[index] || BaseContext;
-			const context = React.useContext(Context);
+			const context = React$1.useContext(Context);
 			if (context) return context;
 			if (defaultContext !== void 0) return defaultContext;
 			if (optional) return void 0;
@@ -20927,11 +20938,11 @@ function createContextScope$2(scopeName, createContextScopeDeps = []) {
 	__name$21(createContext3, "createContext");
 	const createScope = /* @__PURE__ */ __name$21(() => {
 		const scopeContexts = defaultContexts.map((defaultContext) => {
-			return React.createContext(defaultContext);
+			return React$1.createContext(defaultContext);
 		});
 		return /* @__PURE__ */ __name$21(function useScope(scope) {
 			const contexts = scope?.[scopeName] || scopeContexts;
-			return React.useMemo(() => ({ [`__scope${scopeName}`]: {
+			return React$1.useMemo(() => ({ [`__scope${scopeName}`]: {
 				...scope,
 				[scopeName]: contexts
 			} }), [scope, contexts]);
@@ -20957,7 +20968,7 @@ function composeContextScopes$2(...scopes) {
 					...currentScope
 				};
 			}, {});
-			return React.useMemo(() => ({ [`__scope${baseScope.scopeName}`]: nextScopes }), [nextScopes]);
+			return React$1.useMemo(() => ({ [`__scope${baseScope.scopeName}`]: nextScopes }), [nextScopes]);
 		}, "useComposedScopes");
 	}, "createScope");
 	createScope.scopeName = baseScope.scopeName;
@@ -20994,7 +21005,7 @@ function composeRefs$2(...refs) {
 }
 __name$20(composeRefs$2, "composeRefs");
 function useComposedRefs$2(...refs) {
-	return React.useCallback(composeRefs$2(...refs), refs);
+	return React$1.useCallback(composeRefs$2(...refs), refs);
 }
 __name$20(useComposedRefs$2, "useComposedRefs");
 // node_modules/@radix-ui/react-slot/dist/index.mjs
@@ -21005,13 +21016,13 @@ var __name$19 = (target, value) => __defProp$19(target, "name", {
 });
 // @__NO_SIDE_EFFECTS__
 function createSlot$2(ownerName) {
-	const Slot2 = React.forwardRef((props, forwardedRef) => {
+	const Slot2 = React$1.forwardRef((props, forwardedRef) => {
 		let { children, ...slotProps } = props;
 		let slottableElement = null;
 		let hasSlottable = false;
 		const newChildren = [];
 		if (isLazyComponent$2(children) && typeof use$2 === "function") children = use$2(children._payload);
-		React.Children.forEach(children, (maybeSlottable) => {
+		React$1.Children.forEach(children, (maybeSlottable) => {
 			if (isSlottable$2(maybeSlottable)) {
 				hasSlottable = true;
 				const slottable = maybeSlottable;
@@ -21021,8 +21032,8 @@ function createSlot$2(ownerName) {
 				newChildren.push(slottableElement?.props?.children);
 			} else newChildren.push(maybeSlottable);
 		});
-		if (slottableElement) slottableElement = React.cloneElement(slottableElement, void 0, newChildren);
-		else if (!hasSlottable && React.Children.count(children) === 1 && React.isValidElement(children)) slottableElement = children;
+		if (slottableElement) slottableElement = React$1.cloneElement(slottableElement, void 0, newChildren);
+		else if (!hasSlottable && React$1.Children.count(children) === 1 && React$1.isValidElement(children)) slottableElement = children;
 		const slottableElementRef = slottableElement ? getElementRef$4(slottableElement) : void 0;
 		const composedRef = useComposedRefs$2(forwardedRef, slottableElementRef);
 		if (!slottableElement) {
@@ -21030,8 +21041,8 @@ function createSlot$2(ownerName) {
 			return children;
 		}
 		const mergedProps = mergeProps$2(slotProps, slottableElement.props ?? {});
-		if (slottableElement.type !== React.Fragment) mergedProps.ref = forwardedRef ? composedRef : slottableElementRef;
-		return React.cloneElement(slottableElement, mergedProps);
+		if (slottableElement.type !== React$1.Fragment) mergedProps.ref = forwardedRef ? composedRef : slottableElementRef;
+		return React$1.cloneElement(slottableElement, mergedProps);
 	});
 	Slot2.displayName = `${ownerName}.Slot`;
 	return Slot2;
@@ -21049,10 +21060,10 @@ __name$19(createSlottable, "createSlottable");
 var getSlottableElementFromSlottable$2 = /* @__PURE__ */ __name$19((slottable, child) => {
 	if ("child" in slottable.props) {
 		const child2 = slottable.props.child;
-		if (!React.isValidElement(child2)) return null;
-		return React.cloneElement(child2, void 0, slottable.props.children(child2.props.children));
+		if (!React$1.isValidElement(child2)) return null;
+		return React$1.cloneElement(child2, void 0, slottable.props.children(child2.props.children));
 	}
-	return React.isValidElement(child) ? child : null;
+	return React$1.isValidElement(child) ? child : null;
 }, "getSlottableElementFromSlottable");
 function mergeProps$2(slotProps, childProps) {
 	const overrideProps = { ...childProps };
@@ -21089,7 +21100,7 @@ function getElementRef$4(element) {
 }
 __name$19(getElementRef$4, "getElementRef");
 function isSlottable$2(child) {
-	return React.isValidElement(child) && typeof child.type === "function" && "__radixId" in child.type && child.type.__radixId === SLOTTABLE_IDENTIFIER$2;
+	return React$1.isValidElement(child) && typeof child.type === "function" && "__radixId" in child.type && child.type.__radixId === SLOTTABLE_IDENTIFIER$2;
 }
 __name$19(isSlottable$2, "isSlottable");
 var REACT_LAZY_TYPE$2 = Symbol.for("react.lazy");
@@ -21107,7 +21118,7 @@ var createSlotError$2 = /* @__PURE__ */ __name$19((ownerName) => {
 var createSlottableError$2 = /* @__PURE__ */ __name$19((ownerName) => {
 	return `${ownerName} failed to slot onto its \`Slottable\`. Expected \`Slottable\` to receive a single React element child.`;
 }, "createSlottableError");
-var use$2 = React[" use ".trim().toString()];
+var use$2 = React$1[" use ".trim().toString()];
 // node_modules/@radix-ui/react-collection/dist/index.mjs
 var __defProp$18 = Object.defineProperty;
 var __name$18 = (target, value) => __defProp$18(target, "name", {
@@ -21124,8 +21135,8 @@ function createCollection$1(name) {
 	});
 	const CollectionProvider = /* @__PURE__ */ __name$18((props) => {
 		const { scope, children } = props;
-		const ref = React.useRef(null);
-		const itemMap = React.useRef(/* @__PURE__ */ new Map()).current;
+		const ref = React$1.useRef(null);
+		const itemMap = React$1.useRef(/* @__PURE__ */ new Map()).current;
 		return /* @__PURE__ */ jsx(CollectionProviderImpl, {
 			scope,
 			itemMap,
@@ -21136,7 +21147,7 @@ function createCollection$1(name) {
 	CollectionProvider.displayName = PROVIDER_NAME;
 	const COLLECTION_SLOT_NAME = name + "CollectionSlot";
 	const CollectionSlotImpl = /* @__PURE__ */ createSlot$2(COLLECTION_SLOT_NAME);
-	const CollectionSlot = React.forwardRef((props, forwardedRef) => {
+	const CollectionSlot = React$1.forwardRef((props, forwardedRef) => {
 		const { scope, children } = props;
 		const composedRefs = useComposedRefs$2(forwardedRef, useCollectionContext(COLLECTION_SLOT_NAME, scope).collectionRef);
 		return /* @__PURE__ */ jsx(CollectionSlotImpl, {
@@ -21148,12 +21159,12 @@ function createCollection$1(name) {
 	const ITEM_SLOT_NAME = name + "CollectionItemSlot";
 	const ITEM_DATA_ATTR = "data-radix-collection-item";
 	const CollectionItemSlotImpl = /* @__PURE__ */ createSlot$2(ITEM_SLOT_NAME);
-	const CollectionItemSlot = React.forwardRef((props, forwardedRef) => {
+	const CollectionItemSlot = React$1.forwardRef((props, forwardedRef) => {
 		const { scope, children, ...itemData } = props;
-		const ref = React.useRef(null);
+		const ref = React$1.useRef(null);
 		const composedRefs = useComposedRefs$2(forwardedRef, ref);
 		const context = useCollectionContext(ITEM_SLOT_NAME, scope);
-		React.useEffect(() => {
+		React$1.useEffect(() => {
 			context.itemMap.set(ref, {
 				ref,
 				...itemData
@@ -21169,7 +21180,7 @@ function createCollection$1(name) {
 	CollectionItemSlot.displayName = ITEM_SLOT_NAME;
 	function useCollection(scope) {
 		const context = useCollectionContext(name + "CollectionConsumer", scope);
-		return React.useCallback(() => {
+		return React$1.useCallback(() => {
 			const collectionNode = context.collectionRef.current;
 			if (!collectionNode) return [];
 			const orderedNodes = Array.from(collectionNode.querySelectorAll(`[${ITEM_DATA_ATTR}]`));
@@ -21501,11 +21512,11 @@ function createCollection2(name) {
 	CollectionInit.displayName = PROVIDER_NAME + "Init";
 	const CollectionProviderImpl = /* @__PURE__ */ __name$18((props) => {
 		const { scope, children, state } = props;
-		const ref = React.useRef(null);
-		const [collectionElement, setCollectionElement] = React.useState(null);
+		const ref = React$1.useRef(null);
+		const [collectionElement, setCollectionElement] = React$1.useState(null);
 		const composeRefs = useComposedRefs$2(ref, setCollectionElement);
 		const [itemMap, setItemMap] = state;
-		React.useEffect(() => {
+		React$1.useEffect(() => {
 			if (!collectionElement) return;
 			const observer = getChildListObserver(() => {});
 			observer.observe(collectionElement, {
@@ -21529,7 +21540,7 @@ function createCollection2(name) {
 	CollectionProviderImpl.displayName = PROVIDER_NAME + "Impl";
 	const COLLECTION_SLOT_NAME = name + "CollectionSlot";
 	const CollectionSlotImpl = /* @__PURE__ */ createSlot$2(COLLECTION_SLOT_NAME);
-	const CollectionSlot = React.forwardRef((props, forwardedRef) => {
+	const CollectionSlot = React$1.forwardRef((props, forwardedRef) => {
 		const { scope, children } = props;
 		const composedRefs = useComposedRefs$2(forwardedRef, useCollectionContext(COLLECTION_SLOT_NAME, scope).collectionRef);
 		return /* @__PURE__ */ jsx(CollectionSlotImpl, {
@@ -21541,16 +21552,16 @@ function createCollection2(name) {
 	const ITEM_SLOT_NAME = name + "CollectionItemSlot";
 	const ITEM_DATA_ATTR = "data-radix-collection-item";
 	const CollectionItemSlotImpl = /* @__PURE__ */ createSlot$2(ITEM_SLOT_NAME);
-	const CollectionItemSlot = React.forwardRef((props, forwardedRef) => {
+	const CollectionItemSlot = React$1.forwardRef((props, forwardedRef) => {
 		const { scope, children, ...itemData } = props;
-		const ref = React.useRef(null);
-		const [element, setElement] = React.useState(null);
+		const ref = React$1.useRef(null);
+		const [element, setElement] = React$1.useState(null);
 		const composedRefs = useComposedRefs$2(forwardedRef, ref, setElement);
 		const { setItemMap } = useCollectionContext(ITEM_SLOT_NAME, scope);
-		const itemDataRef = React.useRef(itemData);
+		const itemDataRef = React$1.useRef(itemData);
 		if (!shallowEqual(itemDataRef.current, itemData)) itemDataRef.current = itemData;
 		const memoizedItemData = itemDataRef.current;
-		React.useEffect(() => {
+		React$1.useEffect(() => {
 			const itemData2 = memoizedItemData;
 			setItemMap((map) => {
 				if (!element) return map;
@@ -21586,7 +21597,7 @@ function createCollection2(name) {
 	});
 	CollectionItemSlot.displayName = ITEM_SLOT_NAME;
 	function useInitCollection() {
-		return React.useState(new OrderedDict());
+		return React$1.useState(new OrderedDict());
 	}
 	__name$18(useInitCollection, "useInitCollection");
 	function useCollection(scope) {
@@ -21637,17 +21648,17 @@ function getChildListObserver(callback) {
 }
 __name$18(getChildListObserver, "getChildListObserver");
 // node_modules/@radix-ui/react-use-layout-effect/dist/index.mjs
-var useLayoutEffect2$2 = globalThis?.document ? React.useLayoutEffect : () => {};
+var useLayoutEffect2$2 = globalThis?.document ? React$1.useLayoutEffect : () => {};
 // node_modules/@radix-ui/react-id/dist/index.mjs
 var __defProp$17 = Object.defineProperty;
 var __name$17 = (target, value) => __defProp$17(target, "name", {
 	value,
 	configurable: true
 });
-var useReactId$2 = React[" useId ".trim().toString()] || (() => void 0);
+var useReactId$2 = React$1[" useId ".trim().toString()] || (() => void 0);
 var count$4 = 0;
 function useId$3(deterministicId) {
-	const [id, setId] = React.useState(useReactId$2());
+	const [id, setId] = React$1.useState(useReactId$2());
 	useLayoutEffect2$2(() => {
 		if (!deterministicId) setId((reactId) => reactId ?? String(count$4++));
 	}, [deterministicId]);
@@ -21680,7 +21691,7 @@ var Primitive$2 = [
 	"ul"
 ].reduce((primitive, node) => {
 	const Slot = /* @__PURE__ */ createSlot$2(`Primitive.${node}`);
-	const Node = React.forwardRef((props, forwardedRef) => {
+	const Node = React$1.forwardRef((props, forwardedRef) => {
 		const { asChild, ...primitiveProps } = props;
 		const Comp = asChild ? Slot : node;
 		if (typeof window !== "undefined") window[Symbol.for("radix-ui")] = true;
@@ -21706,11 +21717,11 @@ var __name$15 = (target, value) => __defProp$15(target, "name", {
 	configurable: true
 });
 function useCallbackRef$3(callback) {
-	const callbackRef = React.useRef(callback);
-	React.useEffect(() => {
+	const callbackRef = React$1.useRef(callback);
+	React$1.useEffect(() => {
 		callbackRef.current = callback;
 	});
-	return React.useMemo(() => ((...args) => callbackRef.current?.(...args)), []);
+	return React$1.useMemo(() => ((...args) => callbackRef.current?.(...args)), []);
 }
 __name$15(useCallbackRef$3, "useCallbackRef");
 // node_modules/@radix-ui/react-use-effect-event/dist/index.mjs
@@ -21719,11 +21730,11 @@ var __name$14 = (target, value) => __defProp$14(target, "name", {
 	value,
 	configurable: true
 });
-var useReactEffectEvent = React[" useEffectEvent ".trim().toString()];
-var useReactInsertionEffect = React[" useInsertionEffect ".trim().toString()];
+var useReactEffectEvent = React$1[" useEffectEvent ".trim().toString()];
+var useReactInsertionEffect = React$1[" useInsertionEffect ".trim().toString()];
 function useEffectEvent(callback) {
 	if (typeof useReactEffectEvent === "function") return useReactEffectEvent(callback);
-	const ref = React.useRef(() => {
+	const ref = React$1.useRef(() => {
 		throw new Error("Cannot call an event handler while rendering.");
 	});
 	if (typeof useReactInsertionEffect === "function") useReactInsertionEffect(() => {
@@ -21732,7 +21743,7 @@ function useEffectEvent(callback) {
 	else useLayoutEffect2$2(() => {
 		ref.current = callback;
 	});
-	return React.useMemo(() => ((...args) => ref.current?.(...args)), []);
+	return React$1.useMemo(() => ((...args) => ref.current?.(...args)), []);
 }
 __name$14(useEffectEvent, "useEffectEvent");
 // node_modules/@radix-ui/react-use-controllable-state/dist/index.mjs
@@ -21741,14 +21752,14 @@ var __name$13 = (target, value) => __defProp$13(target, "name", {
 	value,
 	configurable: true
 });
-var useInsertionEffect$3 = React[" useInsertionEffect ".trim().toString()] || useLayoutEffect2$2;
+var useInsertionEffect$3 = React$1[" useInsertionEffect ".trim().toString()] || useLayoutEffect2$2;
 function useControllableState$2({ prop, defaultProp, onChange = /* @__PURE__ */ __name$13(() => {}, "onChange"), caller }) {
 	const [uncontrolledProp, setUncontrolledProp, onChangeRef] = useUncontrolledState$2({
 		defaultProp,
 		onChange
 	});
 	const isControlled = prop !== void 0;
-	return [isControlled ? prop : uncontrolledProp, React.useCallback((nextValue) => {
+	return [isControlled ? prop : uncontrolledProp, React$1.useCallback((nextValue) => {
 		if (isControlled) {
 			const value2 = isFunction$2(nextValue) ? nextValue(prop) : nextValue;
 			if (value2 !== prop) onChangeRef.current?.(value2);
@@ -21762,13 +21773,13 @@ function useControllableState$2({ prop, defaultProp, onChange = /* @__PURE__ */ 
 }
 __name$13(useControllableState$2, "useControllableState");
 function useUncontrolledState$2({ defaultProp, onChange }) {
-	const [value, setValue] = React.useState(defaultProp);
-	const prevValueRef = React.useRef(value);
-	const onChangeRef = React.useRef(onChange);
+	const [value, setValue] = React$1.useState(defaultProp);
+	const prevValueRef = React$1.useRef(value);
+	const onChangeRef = React$1.useRef(onChange);
 	useInsertionEffect$3(() => {
 		onChangeRef.current = onChange;
 	}, [onChange]);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (prevValueRef.current !== value) {
 			onChangeRef.current?.(value);
 			prevValueRef.current = value;
@@ -21795,7 +21806,7 @@ function useControllableStateReducer(reducer, userArgs, initialArg, init) {
 		state: defaultProp
 	}];
 	if (init) args.push(init);
-	const [internalState, dispatch] = React.useReducer((state2, action) => {
+	const [internalState, dispatch] = React$1.useReducer((state2, action) => {
 		if (action.type === SYNC_STATE) return {
 			...state2,
 			state: action.state
@@ -21805,8 +21816,8 @@ function useControllableStateReducer(reducer, userArgs, initialArg, init) {
 		return next;
 	}, ...args);
 	const uncontrolledState = internalState.state;
-	const prevValueRef = React.useRef(uncontrolledState);
-	React.useEffect(() => {
+	const prevValueRef = React$1.useRef(uncontrolledState);
+	React$1.useEffect(() => {
 		if (prevValueRef.current !== uncontrolledState) {
 			prevValueRef.current = uncontrolledState;
 			if (!isControlled) onChange(uncontrolledState);
@@ -21816,14 +21827,14 @@ function useControllableStateReducer(reducer, userArgs, initialArg, init) {
 		prevValueRef,
 		isControlled
 	]);
-	const state = React.useMemo(() => {
+	const state = React$1.useMemo(() => {
 		if (controlledState !== void 0) return {
 			...internalState,
 			state: controlledState
 		};
 		return internalState;
 	}, [internalState, controlledState]);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (isControlled && !Object.is(controlledState, internalState.state)) dispatch({
 			type: SYNC_STATE,
 			state: controlledState
@@ -21842,9 +21853,9 @@ var __name$12 = (target, value) => __defProp$12(target, "name", {
 	value,
 	configurable: true
 });
-var DirectionContext$1 = React.createContext(void 0);
+var DirectionContext$1 = React$1.createContext(void 0);
 function useDirection$1(localDir) {
-	const globalDir = React.useContext(DirectionContext$1);
+	const globalDir = React$1.useContext(DirectionContext$1);
 	return localDir || globalDir || "ltr";
 }
 __name$12(useDirection$1, "useDirection");
@@ -21856,8 +21867,8 @@ var __name$11 = (target, value) => __defProp$11(target, "name", {
 });
 var _isHydrated = false;
 function useIsHydrated() {
-	const [isHydrated, setIsHydrated] = React.useState(_isHydrated);
-	React.useEffect(() => {
+	const [isHydrated, setIsHydrated] = React$1.useState(_isHydrated);
+	React$1.useEffect(() => {
 		if (!_isHydrated) {
 			_isHydrated = true;
 			setIsHydrated(true);
@@ -21866,7 +21877,7 @@ function useIsHydrated() {
 	return isHydrated;
 }
 __name$11(useIsHydrated, "useIsHydrated");
-var useReactSyncExternalStore = React[" useSyncExternalStore ".trim().toString()];
+var useReactSyncExternalStore = React$1[" useSyncExternalStore ".trim().toString()];
 function subscribe() {
 	return () => {};
 }
@@ -21891,7 +21902,7 @@ var GROUP_NAME$3 = "RovingFocusGroup";
 var [Collection$2, useCollection$2, createCollectionScope$2] = /* @__PURE__ */ createCollection$1(GROUP_NAME$3);
 var [createRovingFocusGroupContext$1, createRovingFocusGroupScope$1] = /* @__PURE__ */ createContextScope$2(GROUP_NAME$3, [createCollectionScope$2]);
 var [RovingFocusProvider$1, useRovingFocusContext$1] = createRovingFocusGroupContext$1(GROUP_NAME$3);
-var RovingFocusGroup$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$10(function RovingFocusGroup2(props, forwardedRef) {
+var RovingFocusGroup$1 = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$10(function RovingFocusGroup2(props, forwardedRef) {
 	return /* @__PURE__ */ jsx(Collection$2.Provider, {
 		scope: props.__scopeRovingFocusGroup,
 		children: /* @__PURE__ */ jsx(Collection$2.Slot, {
@@ -21903,9 +21914,9 @@ var RovingFocusGroup$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name
 		})
 	});
 }, "RovingFocusGroup"));
-var RovingFocusGroupImpl$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$10(function RovingFocusGroupImpl2(props, forwardedRef) {
+var RovingFocusGroupImpl$1 = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$10(function RovingFocusGroupImpl2(props, forwardedRef) {
 	const { __scopeRovingFocusGroup, orientation, loop = false, dir, currentTabStopId: currentTabStopIdProp, defaultCurrentTabStopId, onCurrentTabStopIdChange, onEntryFocus, preventScrollOnEntryFocus = false, ...groupProps } = props;
-	const ref = React.useRef(null);
+	const ref = React$1.useRef(null);
 	const composedRefs = useComposedRefs$2(forwardedRef, ref);
 	const direction = useDirection$1(dir);
 	const [currentTabStopId, setCurrentTabStopId] = useControllableState$2({
@@ -21914,12 +21925,12 @@ var RovingFocusGroupImpl$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __
 		onChange: onCurrentTabStopIdChange,
 		caller: GROUP_NAME$3
 	});
-	const [isTabbingBackOut, setIsTabbingBackOut] = React.useState(false);
+	const [isTabbingBackOut, setIsTabbingBackOut] = React$1.useState(false);
 	const handleEntryFocus = useCallbackRef$3(onEntryFocus);
 	const getItems = useCollection$2(__scopeRovingFocusGroup);
-	const isClickFocusRef = React.useRef(false);
-	const [focusableItemsCount, setFocusableItemsCount] = React.useState(0);
-	React.useEffect(() => {
+	const isClickFocusRef = React$1.useRef(false);
+	const [focusableItemsCount, setFocusableItemsCount] = React$1.useState(0);
+	React$1.useEffect(() => {
 		const node = ref.current;
 		if (node) {
 			node.addEventListener(ENTRY_FOCUS$1, handleEntryFocus);
@@ -21932,10 +21943,10 @@ var RovingFocusGroupImpl$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __
 		dir: direction,
 		loop,
 		currentTabStopId,
-		onItemFocus: React.useCallback((tabStopId) => setCurrentTabStopId(tabStopId), [setCurrentTabStopId]),
-		onItemShiftTab: React.useCallback(() => setIsTabbingBackOut(true), []),
-		onFocusableItemAdd: React.useCallback(() => setFocusableItemsCount((prevCount) => prevCount + 1), []),
-		onFocusableItemRemove: React.useCallback(() => setFocusableItemsCount((prevCount) => prevCount - 1), []),
+		onItemFocus: React$1.useCallback((tabStopId) => setCurrentTabStopId(tabStopId), [setCurrentTabStopId]),
+		onItemShiftTab: React$1.useCallback(() => setIsTabbingBackOut(true), []),
+		onFocusableItemAdd: React$1.useCallback(() => setFocusableItemsCount((prevCount) => prevCount + 1), []),
+		onFocusableItemRemove: React$1.useCallback(() => setFocusableItemsCount((prevCount) => prevCount - 1), []),
 		children: /* @__PURE__ */ jsx(Primitive$2.div, {
 			tabIndex: isTabbingBackOut || focusableItemsCount === 0 ? -1 : 0,
 			"data-orientation": orientation,
@@ -21969,7 +21980,7 @@ var RovingFocusGroupImpl$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __
 	});
 }, "RovingFocusGroupImpl"));
 var ITEM_NAME$3 = "RovingFocusGroupItem";
-var RovingFocusGroupItem$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$10(function RovingFocusGroupItem2(props, forwardedRef) {
+var RovingFocusGroupItem$1 = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$10(function RovingFocusGroupItem2(props, forwardedRef) {
 	const { __scopeRovingFocusGroup, focusable = true, active = false, tabStopId, children, ...itemProps } = props;
 	const autoId = useId$3();
 	const id = tabStopId || autoId;
@@ -21988,7 +21999,7 @@ var RovingFocusGroupItem$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __
 		onFocusableItemAdd,
 		onFocusableItemRemove
 	]);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (isHydrated || !focusable) return;
 		onFocusableItemAdd();
 		return () => onFocusableItemRemove();
@@ -22084,7 +22095,7 @@ var __name$9 = (target, value) => __defProp$9(target, "name", {
 	configurable: true
 });
 function useStateMachine$1(initialState, machine) {
-	return React.useReducer((state, event) => {
+	return React$1.useReducer((state, event) => {
 		return machine[state][event] ?? state;
 	}, initialState);
 }
@@ -22092,16 +22103,16 @@ __name$9(useStateMachine$1, "useStateMachine");
 var Presence$1 = /* @__PURE__ */ __name$9((props) => {
 	const { present, children } = props;
 	const presence = usePresence$1(present);
-	const child = typeof children === "function" ? children({ present: presence.isPresent }) : React.Children.only(children);
+	const child = typeof children === "function" ? children({ present: presence.isPresent }) : React$1.Children.only(children);
 	const ref = useStableComposedRefs$1(presence.ref, getElementRef$3(child));
-	return typeof children === "function" || presence.isPresent ? React.cloneElement(child, { ref }) : null;
+	return typeof children === "function" || presence.isPresent ? React$1.cloneElement(child, { ref }) : null;
 }, "Presence");
 function usePresence$1(present) {
-	const [node, setNode] = React.useState();
-	const stylesRef = React.useRef(null);
-	const prevPresentRef = React.useRef(present);
-	const prevAnimationNameRef = React.useRef("none");
-	const mountAnimationNameRef = React.useRef(void 0);
+	const [node, setNode] = React$1.useState();
+	const stylesRef = React$1.useRef(null);
+	const prevPresentRef = React$1.useRef(present);
+	const prevAnimationNameRef = React$1.useRef("none");
+	const mountAnimationNameRef = React$1.useRef(void 0);
 	const [state, send] = useStateMachine$1(present ? "mounted" : "unmounted", {
 		mounted: {
 			UNMOUNT: "unmounted",
@@ -22113,7 +22124,7 @@ function usePresence$1(present) {
 		},
 		unmounted: { MOUNT: "mounted" }
 	});
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (state === "mounted") {
 			prevAnimationNameRef.current = mountAnimationNameRef.current ?? getAnimationName$1(stylesRef.current);
 			mountAnimationNameRef.current = void 0;
@@ -22167,7 +22178,7 @@ function usePresence$1(present) {
 	}, [node, send]);
 	return {
 		isPresent: ["mounted", "unmountSuspended"].includes(state),
-		ref: React.useCallback((node2) => {
+		ref: React$1.useCallback((node2) => {
 			if (node2) {
 				const styles = getComputedStyle(node2);
 				stylesRef.current = styles;
@@ -22184,9 +22195,9 @@ function setRef$3(ref, value) {
 }
 __name$9(setRef$3, "setRef");
 function useStableComposedRefs$1(...refs) {
-	const refsRef = React.useRef(refs);
+	const refsRef = React$1.useRef(refs);
 	refsRef.current = refs;
-	return React.useCallback((node) => {
+	return React$1.useCallback((node) => {
 		const currentRefs = refsRef.current;
 		let hasCleanup = false;
 		const cleanups = currentRefs.map((ref) => {
@@ -22228,7 +22239,7 @@ var TABS_NAME = "Tabs";
 var [createTabsContext, createTabsScope] = /* @__PURE__ */ createContextScope$2(TABS_NAME, [createRovingFocusGroupScope$1]);
 var useRovingFocusGroupScope$1 = createRovingFocusGroupScope$1();
 var [TabsProvider, useTabsContext] = createTabsContext(TABS_NAME);
-var Tabs$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$8(function Tabs2(props, forwardedRef) {
+var Tabs$1 = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$8(function Tabs2(props, forwardedRef) {
 	const { __scopeTabs, value: valueProp, onValueChange, defaultValue, orientation = "horizontal", dir, activationMode = "automatic", ...tabsProps } = props;
 	const direction = useDirection$1(dir);
 	const [value, setValue] = useControllableState$2({
@@ -22254,7 +22265,7 @@ var Tabs$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$8(function 
 	});
 }, "Tabs"));
 var TAB_LIST_NAME = "TabsList";
-var TabsList$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$8(function TabsList2(props, forwardedRef) {
+var TabsList$1 = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$8(function TabsList2(props, forwardedRef) {
 	const { __scopeTabs, loop = true, ...listProps } = props;
 	const context = useTabsContext(TAB_LIST_NAME, __scopeTabs);
 	const rovingFocusGroupScope = useRovingFocusGroupScope$1(__scopeTabs);
@@ -22273,7 +22284,7 @@ var TabsList$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$8(funct
 	});
 }, "TabsList"));
 var TRIGGER_NAME$1 = "TabsTrigger";
-var TabsTrigger$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$8(function TabsTrigger2(props, forwardedRef) {
+var TabsTrigger$1 = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$8(function TabsTrigger2(props, forwardedRef) {
 	const { __scopeTabs, value, disabled = false, ...triggerProps } = props;
 	const context = useTabsContext(TRIGGER_NAME$1, __scopeTabs);
 	const rovingFocusGroupScope = useRovingFocusGroupScope$1(__scopeTabs);
@@ -22312,14 +22323,14 @@ var TabsTrigger$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$8(fu
 	});
 }, "TabsTrigger"));
 var CONTENT_NAME$6 = "TabsContent";
-var TabsContent$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$8(function TabsContent2(props, forwardedRef) {
+var TabsContent$1 = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$8(function TabsContent2(props, forwardedRef) {
 	const { __scopeTabs, value, forceMount, children, ...contentProps } = props;
 	const context = useTabsContext(CONTENT_NAME$6, __scopeTabs);
 	const triggerId = makeTriggerId(context.baseId, value);
 	const contentId = makeContentId(context.baseId, value);
 	const isSelected = value === context.value;
-	const isMountAnimationPreventedRef = React.useRef(isSelected);
-	React.useEffect(() => {
+	const isMountAnimationPreventedRef = React$1.useRef(isSelected);
+	React$1.useEffect(() => {
 		const rAF = requestAnimationFrame(() => isMountAnimationPreventedRef.current = false);
 		return () => cancelAnimationFrame(rAF);
 	}, []);
@@ -22470,15 +22481,15 @@ var TABS_RAIL_ROW_CLASS = "mb-4 border-b border-border pb-3";
 * with the same classes and the same sliding pill, minus the guide's probe and
 * reveal-scope hooks.
 */
-var TabsValueContext = React.createContext(null);
-var Tabs = React.forwardRef(function Tabs({ layoutId = "tabs-indicator", value, defaultValue, onValueChange, guideProbe: _probe, ...props }, ref) {
-	const [internal, setInternal] = React.useState(value ?? defaultValue);
+var TabsValueContext = React$1.createContext(null);
+var Tabs = React$1.forwardRef(function Tabs({ layoutId = "tabs-indicator", value, defaultValue, onValueChange, guideProbe: _probe, ...props }, ref) {
+	const [internal, setInternal] = React$1.useState(value ?? defaultValue);
 	const current = value ?? internal;
-	const handleValueChange = React.useCallback((next) => {
+	const handleValueChange = React$1.useCallback((next) => {
 		setInternal(next);
 		onValueChange?.(next);
 	}, [onValueChange]);
-	const ctx = React.useMemo(() => ({
+	const ctx = React$1.useMemo(() => ({
 		current,
 		layoutId
 	}), [current, layoutId]);
@@ -22493,7 +22504,7 @@ var Tabs = React.forwardRef(function Tabs({ layoutId = "tabs-indicator", value, 
 	});
 });
 Tabs.displayName = Root2$4.displayName;
-var TabsList = React.forwardRef(function TabsList({ className, ...props }, ref) {
+var TabsList = React$1.forwardRef(function TabsList({ className, ...props }, ref) {
 	return /* @__PURE__ */ jsx(List, {
 		ref,
 		className: cn(TABS_TRACK_CLASS, className),
@@ -22501,8 +22512,8 @@ var TabsList = React.forwardRef(function TabsList({ className, ...props }, ref) 
 	});
 });
 TabsList.displayName = List.displayName;
-var TabsTrigger = React.forwardRef(function TabsTrigger({ className, children, value, ...props }, ref) {
-	const ctx = React.useContext(TabsValueContext);
+var TabsTrigger = React$1.forwardRef(function TabsTrigger({ className, children, value, ...props }, ref) {
+	const ctx = React$1.useContext(TabsValueContext);
 	const reduceMotion = useReducedMotion$1();
 	const isActive = ctx?.current === value;
 	return /* @__PURE__ */ jsxs(Trigger$1, {
@@ -22522,7 +22533,7 @@ var TabsTrigger = React.forwardRef(function TabsTrigger({ className, children, v
 	});
 });
 TabsTrigger.displayName = Trigger$1.displayName;
-var TabsContent = React.forwardRef(function TabsContent({ className, guideScope: _scope, ...props }, ref) {
+var TabsContent = React$1.forwardRef(function TabsContent({ className, guideScope: _scope, ...props }, ref) {
 	return /* @__PURE__ */ jsx(Content$2, {
 		ref,
 		className: cn("focus-visible:outline-hidden", className),
@@ -23837,7 +23848,7 @@ function hasPipelineActivity(data) {
 	if (data.unparseable > 0) return true;
 	return stepsHaveActivity(data.steps);
 }
-function GlobalPipelineView({ repo }) {
+function GlobalPipelineView({ repo, onShowLanes }) {
 	const [step, setStep] = useState(null);
 	const [item, setItem] = useState(null);
 	const [nowMs, setNowMs] = useState(() => Date.now());
@@ -23946,6 +23957,13 @@ function GlobalPipelineView({ repo }) {
 					/* @__PURE__ */ jsx("div", {
 						className: "text-[11.5px] text-muted opacity-70 max-w-md",
 						children: i18nT("apps.issueRadar.views.pipelineDashboard.github_only_hint")
+					}),
+					onShowLanes && /* @__PURE__ */ jsx("button", {
+						type: "button",
+						onClick: onShowLanes,
+						"data-testid": "atp-show-lanes",
+						className: "mt-1 rounded-lg border border-border px-3 py-1.5 text-[13px] text-text hover:bg-bg-hover",
+						children: i18nT("apps.issueRadar.views.pipelineDashboard.show_lanes")
 					})
 				]
 			}) : /* @__PURE__ */ jsx(ErrorPanel, {
@@ -25304,7 +25322,8 @@ function EmptyState() {
 // src/views/PipelineDashboardView.tsx
 function PipelineDashboardView() {
 	const { active, repos } = useIssueRadar();
-	const [tab, setTab] = useState("pipeline");
+	const connectedFirst = repos.find((r) => r.owner === active.owner && r.repo === active.repo);
+	const [tab, setTab] = useState(() => (active.provider ?? connectedFirst?.provider ?? "github") === "github" ? "pipeline" : "lanes");
 	const tabs = [{
 		key: "pipeline",
 		label: i18nT("apps.autoTriagePipeline.global.tab_pipeline")
@@ -25346,7 +25365,10 @@ function PipelineDashboardView() {
 			/* @__PURE__ */ jsx(TabsContent, {
 				value: "pipeline",
 				className: "min-h-0 flex-1 overflow-hidden",
-				children: /* @__PURE__ */ jsx(GlobalPipelineView, { repo }, `fold:${scopeKey}`)
+				children: /* @__PURE__ */ jsx(GlobalPipelineView, {
+					repo,
+					onShowLanes: () => setTab("lanes")
+				}, `fold:${scopeKey}`)
 			}),
 			/* @__PURE__ */ jsx(TabsContent, {
 				value: "lanes",
@@ -25873,6 +25895,466 @@ function GroupCard({ group }) {
 		]
 	});
 }
+// src/host/RadioChipGroup.tsx
+/**
+* One-of-N choice drawn as a row of buttons (chips, swatches, mode buttons),
+* announced and operated as a radio group (WAI-ARIA radio pattern).
+*
+* Why not `aria-pressed`: `aria-pressed` reads as N independent on/off toggles,
+* so a screen-reader user hears "pressed" / "not pressed" per button and is
+* never told the buttons are one single-select set (#27459). A genuine two-state
+* toggle (one button that is on or off, or a pair where pressing the active one
+* clears it) keeps `aria-pressed` and does not use this group.
+*
+* How to use: wrap the options in `<RadioChipGroup>` with a name
+* (`ariaLabel` or `ariaLabelledBy`), and give each option `{...radioChip(checked)}`
+* instead of `aria-pressed`. Options must be focusable elements (`<button>`).
+*
+* The group owns the keyboard behaviour so no call site re-implements it:
+* - One Tab stop. While focus is inside the group it is the focused option;
+*   otherwise it is the checked option, or the first enabled one when none is
+*   checked. The group sets each option's `tabIndex` itself, so options must
+*   NOT pass their own `tabIndex` prop.
+* - Arrow keys (Right/Down next, Left/Up previous, wrapping) and Home/End move
+*   focus; disabled options are skipped. By default they do NOT select: many
+*   consumers save on every change (settings write config, a palette saves and
+*   closes, the guide's pick list commits and unmounts), so passing over an
+*   option must never persist it. Space/Enter (the native button click)
+*   chooses. This is the rule `SegmentedControl` already follows.
+* - `selectOnArrow` opts a group into "arrow moves AND selects" (the native
+*   radio behaviour), for a group where a pick is cheap and reversible and
+*   that behaviour is already established (the sidebar duration chips, #22330).
+* - The key is consumed (`stopPropagation`) so a host Radix menu does not also
+*   treat it as its own item-to-item navigation and pull focus out.
+*/
+function RadioChipGroup({ ariaLabel, ariaLabelledBy, className, style, children, onKeyDown: ownKeyDown, selectOnArrow = false, "data-testid": testId }) {
+	const ref = useRef(null);
+	useLayoutEffect(() => {
+		if (ref.current) placeTabStop(ref.current);
+	});
+	const onKeyDown = (e) => {
+		ownKeyDown?.(e);
+		if (e.defaultPrevented) return;
+		if (!(e.key === "Home" || e.key === "End") && RADIO_KEY_STEP[e.key] === void 0) return;
+		const radios = ownRadios(e.currentTarget).filter((r) => !isDisabled(r));
+		if (radios.length === 0) return;
+		e.preventDefault();
+		e.stopPropagation();
+		const current = radios.indexOf(document.activeElement);
+		const next = e.key === "Home" ? 0 : e.key === "End" ? radios.length - 1 : (Math.max(current, 0) + RADIO_KEY_STEP[e.key] + radios.length) % radios.length;
+		radios[next].focus();
+		if (selectOnArrow) radios[next].click();
+	};
+	return /* @__PURE__ */ jsx("div", {
+		ref,
+		role: "radiogroup",
+		"aria-label": ariaLabel,
+		"aria-labelledby": ariaLabelledBy,
+		className,
+		style,
+		onKeyDown,
+		"data-testid": testId,
+		onFocus: (e) => placeTabStop(e.currentTarget),
+		onBlur: (e) => {
+			const group = e.currentTarget;
+			if (!group.contains(e.relatedTarget)) placeTabStop(group, true);
+		},
+		children
+	});
+}
+/** The attributes an option inside a `RadioChipGroup` carries in place of
+*  `aria-pressed`. */
+function radioChip(checked) {
+	return {
+		role: "radio",
+		"aria-checked": checked
+	};
+}
+/** Arrow-key step through a radio group (WAI-ARIA radio pattern: Right/Down is
+*  the next radio, Left/Up the previous, wrapping at either end). */
+var RADIO_KEY_STEP = {
+	ArrowRight: 1,
+	ArrowDown: 1,
+	ArrowLeft: -1,
+	ArrowUp: -1
+};
+/** Give exactly one of the group's own enabled radios `tabIndex` 0: the
+*  focused one while focus is inside (unless `leaving`), else the checked one,
+*  else the first. */
+function placeTabStop(group, leaving = false) {
+	const radios = ownRadios(group);
+	const enabled = radios.filter((r) => !isDisabled(r));
+	const stop = (leaving ? void 0 : enabled.find((r) => r === document.activeElement)) ?? enabled.find((r) => r.getAttribute("aria-checked") === "true") ?? enabled[0];
+	for (const r of radios) r.tabIndex = r === stop ? 0 : -1;
+}
+/** This group's own radios, not those of a radio group nested inside it. */
+function ownRadios(group) {
+	return Array.from(group.querySelectorAll("[role=\"radio\"]")).filter((r) => r.closest("[role=\"radiogroup\"]") === group);
+}
+function isDisabled(el) {
+	return el.disabled === true || el.getAttribute("aria-disabled") === "true";
+}
+// src/host/NativeSelect.tsx
+/**
+* The fallback for `Select` on a host that does not export one: a plain native
+* `<select>` with the same props, so the call sites do not branch.
+*/
+function NativeSelect({ options, optionLabels, value, onChange, clearLabel, disabled, "aria-label": ariaLabel, title, className }) {
+	const emptyRow = clearLabel !== void 0 || !options.includes(value);
+	return /* @__PURE__ */ jsxs("select", {
+		value,
+		onChange: (e) => onChange(e.target.value),
+		disabled,
+		"aria-label": ariaLabel,
+		title,
+		className: "text-sm px-2 py-1 rounded-md bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text)]" + (className ? ` ${className}` : ""),
+		children: [emptyRow && /* @__PURE__ */ jsx("option", {
+			value: "",
+			children: clearLabel ?? ""
+		}), options.map((option, index) => /* @__PURE__ */ jsx("option", {
+			value: option,
+			children: optionLabels?.[index] ?? option
+		}, option))]
+	});
+}
+// src/host/hostSdk.ts
+/**
+* Host names added at App Kit level 1, feature-detected.
+*
+* A named import of an export the host's module does not have fails the whole
+* bundle at link time, so a host older than these seams would show a broken page
+* instead of a slightly plainer one. These names are therefore read off namespace
+* imports, each through an `in` check, and each has a local fallback. Names every
+* supported host has are named-imported where they are used.
+*/
+/** The host's inline dropdown, or a native `<select>` on a host without one. */
+var Select = ("Select" in ui ? ui.Select : void 0) ?? NativeSelect;
+// src/host/SimpleSelect.tsx
+function SimpleSelect({ options, optionLabels, value, onChange, clearLabel, disabled, "aria-label": ariaLabel, title, className, style }) {
+	const select = /* @__PURE__ */ jsx(Select, {
+		options,
+		optionLabels,
+		value,
+		onChange,
+		clearLabel,
+		disabled,
+		"aria-label": ariaLabel,
+		title,
+		className
+	});
+	return style ? /* @__PURE__ */ jsx("span", {
+		className: "inline-flex",
+		style,
+		children: select
+	}) : select;
+}
+// src/views/WorkItemsView.tsx
+var K = "apps.issueRadar.views.workItemsView";
+var SCOPES = [
+	"assigned",
+	"created",
+	"projects"
+];
+var STATES = [
+	"open",
+	"closed",
+	"all"
+];
+var SORTS = [
+	"updated",
+	"created",
+	"number"
+];
+/** Text the search box matches against: id, title, type, state, project, people, tags. */
+function haystack(item) {
+	return [
+		String(item.number),
+		item.title,
+		item.type,
+		item.work_item_state,
+		item.project,
+		item.author ?? "",
+		...item.assignees,
+		...item.labels
+	].join(" ").toLowerCase();
+}
+function compare(a, b, sort) {
+	if (sort === "number") return b.number - a.number;
+	const field = sort === "created" ? "created_at" : "updated_at";
+	return String(b[field] ?? "").localeCompare(String(a[field] ?? ""));
+}
+/** Work items dashboard — Azure DevOps work items across every connected
+* organization, not just the selected repository's project.
+*
+* The server answers one scope and state at a time (assigned to me, created by
+* me, or every item in the connected projects); project, type, search and sort
+* are applied here over that answer, so changing them costs no request. Read on
+* demand: the query runs while this tab is mounted and on Refresh, never on
+* window focus. A row whose project has a connected repository opens inside
+* Issue Radar; any other row opens in Azure DevOps. */
+function WorkItemsView() {
+	const { switchRepo, setSelectedIssue, setStateFilter, openIssues } = useIssueRadar();
+	const queryClient = useQueryClient();
+	const [opening, setOpening] = useState(null);
+	const [scope, setScope] = useState("assigned");
+	const [state, setState] = useState("open");
+	const [project, setProject] = useState("");
+	const [type, setType] = useState("");
+	const [search, setSearch] = useState("");
+	const [sort, setSort] = useState("updated");
+	const query = useQuery({
+		queryKey: [
+			"issue-radar",
+			"azure-work-items",
+			scope,
+			state
+		],
+		queryFn: () => issueRadarApi.azureWorkItems(scope, state),
+		refetchOnWindowFocus: false,
+		retry: false
+	});
+	const items = useMemo(() => query.data?.items ?? [], [query.data]);
+	const projects = useMemo(() => [...new Set(items.map((i) => i.project))].sort(), [items]);
+	const types = useMemo(() => [...new Set(items.map((i) => i.type).filter(Boolean))].sort(), [items]);
+	const needle = search.trim().toLowerCase();
+	const shown = useMemo(() => items.filter((i) => (!project || i.project === project) && (!type || i.type === type)).filter((i) => !needle || haystack(i).includes(needle)).sort((a, b) => compare(a, b, sort)), [
+		items,
+		project,
+		type,
+		needle,
+		sort
+	]);
+	const failed = (query.data?.orgs ?? []).filter((o) => o.error);
+	const truncated = (query.data?.orgs ?? []).some((o) => o.truncated);
+	const openInAzure = (item) => {
+		const url = safeHttpUrl(item.url);
+		if (url) window.open(url, "_blank", "noopener,noreferrer");
+	};
+	/** Open a row inside Issue Radar only when the repo's own list holds it, because
+	* the detail pane resolves the selected number from that list and shows nothing
+	* for a number it lacks. The Open list holds every open item of the project, but
+	* the Closed list holds only the project's most recent closed items, so an older
+	* closed item is not in it. The list is read under the key the page itself uses,
+	* so a hit also leaves the list warm for the switch; anything else (no connected
+	* repo, a failed read, an item the list lacks) opens Azure DevOps instead. */
+	const open = async (item) => {
+		if (!item.repo) return openInAzure(item);
+		const ref = {
+			owner: `${item.org}/${item.project}`,
+			repo: item.repo,
+			provider: "azure",
+			host: "dev.azure.com"
+		};
+		setOpening(item.number);
+		let listed = false;
+		try {
+			listed = (await queryClient.fetchQuery({
+				queryKey: [
+					"issue-radar",
+					"issues",
+					repoScopeKey(ref),
+					item.state
+				],
+				queryFn: () => issueRadarApi.issues(ref, { state: item.state }),
+				staleTime: 6e4
+			})).issues.some((i) => i.number === item.number);
+		} catch {
+			listed = false;
+		} finally {
+			setOpening(null);
+		}
+		if (!listed) return openInAzure(item);
+		switchRepo(ref);
+		setStateFilter(item.state);
+		setSelectedIssue(item.number);
+		openIssues();
+	};
+	return /* @__PURE__ */ jsxs("div", {
+		className: "p-6 space-y-4",
+		children: [
+			/* @__PURE__ */ jsxs("div", {
+				className: "flex flex-wrap items-center justify-between gap-3",
+				children: [/* @__PURE__ */ jsx("p", {
+					className: "text-[13px] text-muted",
+					children: i18nT(`${K}.intro`)
+				}), /* @__PURE__ */ jsxs("button", {
+					type: "button",
+					onClick: () => void query.refetch(),
+					disabled: query.isFetching,
+					className: "inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[13px] text-text hover:bg-bg-hover disabled:opacity-50",
+					children: [/* @__PURE__ */ jsx(RefreshCw, {
+						size: 14,
+						"aria-hidden": "true",
+						className: query.isFetching ? "animate-spin" : void 0
+					}), i18nT(`${K}.refresh`)]
+				})]
+			}),
+			/* @__PURE__ */ jsxs("div", {
+				className: "flex flex-wrap items-center gap-2",
+				children: [
+					/* @__PURE__ */ jsx(RadioChipGroup, {
+						ariaLabel: i18nT(`${K}.scope_label`),
+						className: "flex flex-wrap gap-1",
+						children: SCOPES.map((s) => /* @__PURE__ */ jsx("button", {
+							type: "button",
+							...radioChip(scope === s),
+							"data-testid": `work-items-scope-${s}`,
+							onClick: () => {
+								setScope(s);
+								setProject("");
+								setType("");
+							},
+							className: `rounded-md border px-2.5 py-1 text-[12.5px] transition-colors focus-ring ${scope === s ? "border-accent bg-accent-subtle text-text" : "border-border text-muted hover:bg-bg-hover"}`,
+							children: i18nT(`${K}.scope_${s}`)
+						}, s))
+					}),
+					/* @__PURE__ */ jsx(SimpleSelect, {
+						"aria-label": i18nT(`${K}.state_label`),
+						options: STATES,
+						optionLabels: STATES.map((s) => i18nT(`${K}.state_${s}`)),
+						value: state,
+						onChange: (v) => setState(v)
+					}),
+					/* @__PURE__ */ jsx(SimpleSelect, {
+						"aria-label": i18nT(`${K}.project_label`),
+						options: projects,
+						value: project,
+						clearLabel: i18nT(`${K}.all_projects`),
+						onChange: setProject
+					}),
+					/* @__PURE__ */ jsx(SimpleSelect, {
+						"aria-label": i18nT(`${K}.type_label`),
+						options: types,
+						value: type,
+						clearLabel: i18nT(`${K}.all_types`),
+						onChange: setType
+					}),
+					/* @__PURE__ */ jsx(SimpleSelect, {
+						"aria-label": i18nT(`${K}.sort_label`),
+						options: SORTS,
+						optionLabels: SORTS.map((s) => i18nT(`${K}.sort_${s}`)),
+						value: sort,
+						onChange: (v) => setSort(v)
+					}),
+					/* @__PURE__ */ jsx("input", {
+						type: "search",
+						value: search,
+						onChange: (e) => setSearch(e.target.value),
+						placeholder: i18nT(`${K}.search_placeholder`),
+						"aria-label": i18nT(`${K}.search_placeholder`),
+						"data-testid": "work-items-search",
+						className: "min-w-[200px] flex-1 rounded-md border border-border bg-bg-elevated px-2 py-1 text-[13px] text-text"
+					})
+				]
+			}),
+			query.isPending ? /* @__PURE__ */ jsx("p", {
+				className: "text-[13px] text-muted",
+				role: "status",
+				children: i18nT(`${K}.loading`)
+			}) : query.isError ? /* @__PURE__ */ jsx(ErrorNotice_default, {
+				title: i18nT(`${K}.couldn_t_load`),
+				message: query.error instanceof Error ? query.error.message : String(query.error),
+				askAgent: true,
+				testId: "work-items-error"
+			}) : (query.data?.orgs.length ?? 0) === 0 ? /* @__PURE__ */ jsx("p", {
+				className: "text-[13px] text-muted",
+				children: i18nT(`${K}.no_azure_repo`)
+			}) : /* @__PURE__ */ jsxs(Fragment$1, { children: [
+				failed.length > 0 && /* @__PURE__ */ jsx(ErrorNotice_default, {
+					message: i18nT(`${K}.org_failed`, { orgs: failed.map((o) => o.org).join(", ") }),
+					variant: "inline",
+					askAgent: true,
+					testId: "work-items-org-error"
+				}),
+				/* @__PURE__ */ jsx("p", {
+					className: "text-[12px] text-muted",
+					"data-testid": "work-items-count",
+					children: i18nT(`${K}.count`, {
+						shown: shown.length,
+						total: items.length
+					})
+				}),
+				shown.length === 0 ? /* @__PURE__ */ jsx("p", {
+					className: "text-[13px] text-muted",
+					children: i18nT(`${K}.none_match`)
+				}) : /* @__PURE__ */ jsx("ul", {
+					className: "divide-y divide-border rounded-xl border border-border bg-bg",
+					children: shown.map((item) => /* @__PURE__ */ jsx(WorkItemRow, {
+						item,
+						busy: opening === item.number,
+						onOpen: () => void open(item)
+					}, `${item.org}/${item.number}`))
+				}),
+				truncated && /* @__PURE__ */ jsx("p", {
+					className: "text-[12px] text-muted",
+					children: i18nT(`${K}.truncated`)
+				})
+			] })
+		]
+	});
+}
+function WorkItemRow({ item, onOpen, busy }) {
+	const when = item.updated_at;
+	const external = safeHttpUrl(item.url);
+	return /* @__PURE__ */ jsxs("li", {
+		className: "flex items-center gap-3 px-4 py-2 text-[13px]",
+		children: [
+			/* @__PURE__ */ jsxs("button", {
+				type: "button",
+				onClick: onOpen,
+				"aria-busy": busy || void 0,
+				title: item.repo ? i18nT(`${K}.open_here`) : i18nT(`${K}.open_in_azure`),
+				className: "flex min-w-0 flex-1 items-center gap-3 text-left hover:underline",
+				"data-testid": "work-item-row",
+				children: [
+					/* @__PURE__ */ jsx("span", {
+						className: "w-24 shrink-0 truncate text-[12px] text-muted",
+						title: item.type,
+						children: item.type
+					}),
+					/* @__PURE__ */ jsxs("span", {
+						className: "shrink-0 text-[12px] text-muted",
+						children: ["#", item.number]
+					}),
+					/* @__PURE__ */ jsx("span", {
+						className: "min-w-0 truncate text-text",
+						children: item.title
+					})
+				]
+			}),
+			/* @__PURE__ */ jsx("span", {
+				className: "hidden shrink-0 text-[12px] text-muted md:inline",
+				children: item.work_item_state
+			}),
+			/* @__PURE__ */ jsx("span", {
+				className: "hidden w-40 shrink-0 truncate text-[12px] text-muted lg:inline",
+				title: item.project,
+				children: item.project
+			}),
+			/* @__PURE__ */ jsx("span", {
+				className: "hidden w-44 shrink-0 truncate text-[12px] text-muted xl:inline",
+				title: item.assignees.join(", "),
+				children: item.assignees[0] ?? i18nT(`${K}.unassigned`)
+			}),
+			/* @__PURE__ */ jsx("span", {
+				className: "w-20 shrink-0 text-right text-[12px] text-muted",
+				children: when ? relativeTimeOrDate(when) : ""
+			}),
+			external && /* @__PURE__ */ jsx("a", {
+				href: external,
+				target: "_blank",
+				rel: "noopener noreferrer",
+				"aria-label": i18nT(`${K}.open_in_azure`),
+				title: i18nT(`${K}.open_in_azure`),
+				className: "shrink-0 text-muted hover:text-text",
+				children: /* @__PURE__ */ jsx(ExternalLink, {
+					size: 13,
+					"aria-hidden": "true"
+				})
+			})
+		]
+	});
+}
 // src/views/registry.tsx
 /**
 * The nav entries, in display order.
@@ -25931,6 +26413,14 @@ var DASHBOARDS = [
 		},
 		icon: Inbox,
 		component: GroupReviewsView
+	},
+	{
+		key: "work-items",
+		get label() {
+			return i18nT("apps.issueRadar.views.registry.work_items");
+		},
+		icon: ListChecks,
+		component: WorkItemsView
 	}
 ];
 function dashboardComponent(tab) {
@@ -25943,11 +26433,13 @@ function dashboardComponent(tab) {
 /** `onNavigate` fires after any navigation so a narrow viewport can collapse the
 * full-width rail — otherwise the tap navigates behind a rail still covering it. */
 function DashboardsSection({ onNavigate }) {
-	const { mainView, dashboardTab, openDashboard } = useIssueRadar();
+	const { mainView, dashboardTab, openDashboard, repos } = useIssueRadar();
 	const groups = useGitlabGroups();
 	const followsAGroup = groups.isError || (groups.data?.length ?? 0) > 0;
 	const onReviews = mainView === "dashboard" && dashboardTab === "reviews";
-	const dashboards = DASHBOARDS.filter((d) => d.key !== "reviews" || followsAGroup || onReviews);
+	const hasAzure = (repos ?? []).some((r) => r.provider === "azure");
+	const onWorkItems = mainView === "dashboard" && dashboardTab === "work-items";
+	const dashboards = DASHBOARDS.filter((d) => (d.key !== "reviews" || followsAGroup || onReviews) && (d.key !== "work-items" || hasAzure || onWorkItems));
 	return /* @__PURE__ */ jsxs("div", {
 		className: "px-3 pt-1",
 		children: [/* @__PURE__ */ jsx("div", {
@@ -26550,20 +27042,20 @@ function composeRefs$1(...refs) {
 	};
 }
 function useComposedRefs$1(...refs) {
-	return React.useCallback(composeRefs$1(...refs), refs);
+	return React$1.useCallback(composeRefs$1(...refs), refs);
 }
 // node_modules/@radix-ui/react-dropdown-menu/node_modules/@radix-ui/react-context/dist/index.mjs
 function createContextScope$1(scopeName, createContextScopeDeps = []) {
 	let defaultContexts = [];
 	function createContext3(rootComponentName, defaultContext) {
-		const BaseContext = React.createContext(defaultContext);
+		const BaseContext = React$1.createContext(defaultContext);
 		BaseContext.displayName = rootComponentName + "Context";
 		const index = defaultContexts.length;
 		defaultContexts = [...defaultContexts, defaultContext];
 		const Provider = (props) => {
 			const { scope, children, ...context } = props;
 			const Context = scope?.[scopeName]?.[index] || BaseContext;
-			const value = React.useMemo(() => context, Object.values(context));
+			const value = React$1.useMemo(() => context, Object.values(context));
 			return /* @__PURE__ */ jsx(Context.Provider, {
 				value,
 				children
@@ -26572,7 +27064,7 @@ function createContextScope$1(scopeName, createContextScopeDeps = []) {
 		Provider.displayName = rootComponentName + "Provider";
 		function useContext2(consumerName, scope) {
 			const Context = scope?.[scopeName]?.[index] || BaseContext;
-			const context = React.useContext(Context);
+			const context = React$1.useContext(Context);
 			if (context) return context;
 			if (defaultContext !== void 0) return defaultContext;
 			throw new Error(`\`${consumerName}\` must be used within \`${rootComponentName}\``);
@@ -26581,11 +27073,11 @@ function createContextScope$1(scopeName, createContextScopeDeps = []) {
 	}
 	const createScope = () => {
 		const scopeContexts = defaultContexts.map((defaultContext) => {
-			return React.createContext(defaultContext);
+			return React$1.createContext(defaultContext);
 		});
 		return function useScope(scope) {
 			const contexts = scope?.[scopeName] || scopeContexts;
-			return React.useMemo(() => ({ [`__scope${scopeName}`]: {
+			return React$1.useMemo(() => ({ [`__scope${scopeName}`]: {
 				...scope,
 				[scopeName]: contexts
 			} }), [scope, contexts]);
@@ -26610,16 +27102,16 @@ function composeContextScopes$1(...scopes) {
 					...currentScope
 				};
 			}, {});
-			return React.useMemo(() => ({ [`__scope${baseScope.scopeName}`]: nextScopes }), [nextScopes]);
+			return React$1.useMemo(() => ({ [`__scope${baseScope.scopeName}`]: nextScopes }), [nextScopes]);
 		};
 	};
 	createScope.scopeName = baseScope.scopeName;
 	return createScope;
 }
 // node_modules/@radix-ui/react-dropdown-menu/node_modules/@radix-ui/react-use-layout-effect/dist/index.mjs
-var useLayoutEffect2$1 = globalThis?.document ? React.useLayoutEffect : () => {};
+var useLayoutEffect2$1 = globalThis?.document ? React$1.useLayoutEffect : () => {};
 // node_modules/@radix-ui/react-dropdown-menu/node_modules/@radix-ui/react-use-controllable-state/dist/index.mjs
-var useInsertionEffect$2 = React[" useInsertionEffect ".trim().toString()] || useLayoutEffect2$1;
+var useInsertionEffect$2 = React$1[" useInsertionEffect ".trim().toString()] || useLayoutEffect2$1;
 function useControllableState$1({ prop, defaultProp, onChange = () => {}, caller }) {
 	const [uncontrolledProp, setUncontrolledProp, onChangeRef] = useUncontrolledState$1({
 		defaultProp,
@@ -26628,14 +27120,14 @@ function useControllableState$1({ prop, defaultProp, onChange = () => {}, caller
 	const isControlled = prop !== void 0;
 	const value = isControlled ? prop : uncontrolledProp;
 	{
-		const isControlledRef = React.useRef(prop !== void 0);
-		React.useEffect(() => {
+		const isControlledRef = React$1.useRef(prop !== void 0);
+		React$1.useEffect(() => {
 			const wasControlled = isControlledRef.current;
 			if (wasControlled !== isControlled) console.warn(`${caller} is changing from ${wasControlled ? "controlled" : "uncontrolled"} to ${isControlled ? "controlled" : "uncontrolled"}. Components should not switch from controlled to uncontrolled (or vice versa). Decide between using a controlled or uncontrolled value for the lifetime of the component.`);
 			isControlledRef.current = isControlled;
 		}, [isControlled, caller]);
 	}
-	return [value, React.useCallback((nextValue) => {
+	return [value, React$1.useCallback((nextValue) => {
 		if (isControlled) {
 			const value2 = isFunction$1(nextValue) ? nextValue(prop) : nextValue;
 			if (value2 !== prop) onChangeRef.current?.(value2);
@@ -26648,13 +27140,13 @@ function useControllableState$1({ prop, defaultProp, onChange = () => {}, caller
 	])];
 }
 function useUncontrolledState$1({ defaultProp, onChange }) {
-	const [value, setValue] = React.useState(defaultProp);
-	const prevValueRef = React.useRef(value);
-	const onChangeRef = React.useRef(onChange);
+	const [value, setValue] = React$1.useState(defaultProp);
+	const prevValueRef = React$1.useRef(value);
+	const onChangeRef = React$1.useRef(onChange);
 	useInsertionEffect$2(() => {
 		onChangeRef.current = onChange;
 	}, [onChange]);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (prevValueRef.current !== value) {
 			onChangeRef.current?.(value);
 			prevValueRef.current = value;
@@ -26672,13 +27164,13 @@ function isFunction$1(value) {
 // node_modules/@radix-ui/react-dropdown-menu/node_modules/@radix-ui/react-slot/dist/index.mjs
 // @__NO_SIDE_EFFECTS__
 function createSlot$1(ownerName) {
-	const Slot2 = React.forwardRef((props, forwardedRef) => {
+	const Slot2 = React$1.forwardRef((props, forwardedRef) => {
 		let { children, ...slotProps } = props;
 		let slottableElement = null;
 		let hasSlottable = false;
 		const newChildren = [];
 		if (isLazyComponent$1(children) && typeof use$1 === "function") children = use$1(children._payload);
-		React.Children.forEach(children, (maybeSlottable) => {
+		React$1.Children.forEach(children, (maybeSlottable) => {
 			if (isSlottable$1(maybeSlottable)) {
 				hasSlottable = true;
 				const slottable = maybeSlottable;
@@ -26688,8 +27180,8 @@ function createSlot$1(ownerName) {
 				newChildren.push(slottableElement?.props?.children);
 			} else newChildren.push(maybeSlottable);
 		});
-		if (slottableElement) slottableElement = React.cloneElement(slottableElement, void 0, newChildren);
-		else if (!hasSlottable && React.Children.count(children) === 1 && React.isValidElement(children)) slottableElement = children;
+		if (slottableElement) slottableElement = React$1.cloneElement(slottableElement, void 0, newChildren);
+		else if (!hasSlottable && React$1.Children.count(children) === 1 && React$1.isValidElement(children)) slottableElement = children;
 		const slottableElementRef = slottableElement ? getElementRef$2(slottableElement) : void 0;
 		const composedRef = useComposedRefs$1(forwardedRef, slottableElementRef);
 		if (!slottableElement) {
@@ -26697,8 +27189,8 @@ function createSlot$1(ownerName) {
 			return children;
 		}
 		const mergedProps = mergeProps$1(slotProps, slottableElement.props ?? {});
-		if (slottableElement.type !== React.Fragment) mergedProps.ref = forwardedRef ? composedRef : slottableElementRef;
-		return React.cloneElement(slottableElement, mergedProps);
+		if (slottableElement.type !== React$1.Fragment) mergedProps.ref = forwardedRef ? composedRef : slottableElementRef;
+		return React$1.cloneElement(slottableElement, mergedProps);
 	});
 	Slot2.displayName = `${ownerName}.Slot`;
 	return Slot2;
@@ -26707,10 +27199,10 @@ var SLOTTABLE_IDENTIFIER$1 = Symbol.for("radix.slottable");
 var getSlottableElementFromSlottable$1 = (slottable, child) => {
 	if ("child" in slottable.props) {
 		const child2 = slottable.props.child;
-		if (!React.isValidElement(child2)) return null;
-		return React.cloneElement(child2, void 0, slottable.props.children(child2.props.children));
+		if (!React$1.isValidElement(child2)) return null;
+		return React$1.cloneElement(child2, void 0, slottable.props.children(child2.props.children));
 	}
-	return React.isValidElement(child) ? child : null;
+	return React$1.isValidElement(child) ? child : null;
 };
 function mergeProps$1(slotProps, childProps) {
 	const overrideProps = { ...childProps };
@@ -26745,7 +27237,7 @@ function getElementRef$2(element) {
 	return element.props.ref || element.ref;
 }
 function isSlottable$1(child) {
-	return React.isValidElement(child) && typeof child.type === "function" && "__radixId" in child.type && child.type.__radixId === SLOTTABLE_IDENTIFIER$1;
+	return React$1.isValidElement(child) && typeof child.type === "function" && "__radixId" in child.type && child.type.__radixId === SLOTTABLE_IDENTIFIER$1;
 }
 var REACT_LAZY_TYPE$1 = Symbol.for("react.lazy");
 function isLazyComponent$1(element) {
@@ -26760,7 +27252,7 @@ var createSlotError$1 = (ownerName) => {
 var createSlottableError$1 = (ownerName) => {
 	return `${ownerName} failed to slot onto its \`Slottable\`. Expected \`Slottable\` to receive a single React element child.`;
 };
-var use$1 = React[" use ".trim().toString()];
+var use$1 = React$1[" use ".trim().toString()];
 // node_modules/@radix-ui/react-dropdown-menu/node_modules/@radix-ui/react-primitive/dist/index.mjs
 var Primitive$1 = [
 	"a",
@@ -26782,7 +27274,7 @@ var Primitive$1 = [
 	"ul"
 ].reduce((primitive, node) => {
 	const Slot = /* @__PURE__ */ createSlot$1(`Primitive.${node}`);
-	const Node = React.forwardRef((props, forwardedRef) => {
+	const Node = React$1.forwardRef((props, forwardedRef) => {
 		const { asChild, ...primitiveProps } = props;
 		const Comp = asChild ? Slot : node;
 		if (typeof window !== "undefined") window[Symbol.for("radix-ui")] = true;
@@ -26808,14 +27300,14 @@ function composeEventHandlers(originalEventHandler, ourEventHandler, { checkForD
 function createContextScope(scopeName, createContextScopeDeps = []) {
 	let defaultContexts = [];
 	function createContext3(rootComponentName, defaultContext) {
-		const BaseContext = React.createContext(defaultContext);
+		const BaseContext = React$1.createContext(defaultContext);
 		BaseContext.displayName = rootComponentName + "Context";
 		const index = defaultContexts.length;
 		defaultContexts = [...defaultContexts, defaultContext];
 		const Provider = (props) => {
 			const { scope, children, ...context } = props;
 			const Context = scope?.[scopeName]?.[index] || BaseContext;
-			const value = React.useMemo(() => context, Object.values(context));
+			const value = React$1.useMemo(() => context, Object.values(context));
 			return /* @__PURE__ */ jsx(Context.Provider, {
 				value,
 				children
@@ -26824,7 +27316,7 @@ function createContextScope(scopeName, createContextScopeDeps = []) {
 		Provider.displayName = rootComponentName + "Provider";
 		function useContext2(consumerName, scope) {
 			const Context = scope?.[scopeName]?.[index] || BaseContext;
-			const context = React.useContext(Context);
+			const context = React$1.useContext(Context);
 			if (context) return context;
 			if (defaultContext !== void 0) return defaultContext;
 			throw new Error(`\`${consumerName}\` must be used within \`${rootComponentName}\``);
@@ -26833,11 +27325,11 @@ function createContextScope(scopeName, createContextScopeDeps = []) {
 	}
 	const createScope = () => {
 		const scopeContexts = defaultContexts.map((defaultContext) => {
-			return React.createContext(defaultContext);
+			return React$1.createContext(defaultContext);
 		});
 		return function useScope(scope) {
 			const contexts = scope?.[scopeName] || scopeContexts;
-			return React.useMemo(() => ({ [`__scope${scopeName}`]: {
+			return React$1.useMemo(() => ({ [`__scope${scopeName}`]: {
 				...scope,
 				[scopeName]: contexts
 			} }), [scope, contexts]);
@@ -26862,7 +27354,7 @@ function composeContextScopes(...scopes) {
 					...currentScope
 				};
 			}, {});
-			return React.useMemo(() => ({ [`__scope${baseScope.scopeName}`]: nextScopes }), [nextScopes]);
+			return React$1.useMemo(() => ({ [`__scope${baseScope.scopeName}`]: nextScopes }), [nextScopes]);
 		};
 	};
 	createScope.scopeName = baseScope.scopeName;
@@ -26891,18 +27383,18 @@ function composeRefs(...refs) {
 	};
 }
 function useComposedRefs(...refs) {
-	return React.useCallback(composeRefs(...refs), refs);
+	return React$1.useCallback(composeRefs(...refs), refs);
 }
 // node_modules/@radix-ui/react-menu/node_modules/@radix-ui/react-slot/dist/index.mjs
 // @__NO_SIDE_EFFECTS__
 function createSlot(ownerName) {
-	const Slot2 = React.forwardRef((props, forwardedRef) => {
+	const Slot2 = React$1.forwardRef((props, forwardedRef) => {
 		let { children, ...slotProps } = props;
 		let slottableElement = null;
 		let hasSlottable = false;
 		const newChildren = [];
 		if (isLazyComponent(children) && typeof use === "function") children = use(children._payload);
-		React.Children.forEach(children, (maybeSlottable) => {
+		React$1.Children.forEach(children, (maybeSlottable) => {
 			if (isSlottable(maybeSlottable)) {
 				hasSlottable = true;
 				const slottable = maybeSlottable;
@@ -26912,8 +27404,8 @@ function createSlot(ownerName) {
 				newChildren.push(slottableElement?.props?.children);
 			} else newChildren.push(maybeSlottable);
 		});
-		if (slottableElement) slottableElement = React.cloneElement(slottableElement, void 0, newChildren);
-		else if (!hasSlottable && React.Children.count(children) === 1 && React.isValidElement(children)) slottableElement = children;
+		if (slottableElement) slottableElement = React$1.cloneElement(slottableElement, void 0, newChildren);
+		else if (!hasSlottable && React$1.Children.count(children) === 1 && React$1.isValidElement(children)) slottableElement = children;
 		const slottableElementRef = slottableElement ? getElementRef$1(slottableElement) : void 0;
 		const composedRef = useComposedRefs(forwardedRef, slottableElementRef);
 		if (!slottableElement) {
@@ -26921,8 +27413,8 @@ function createSlot(ownerName) {
 			return children;
 		}
 		const mergedProps = mergeProps(slotProps, slottableElement.props ?? {});
-		if (slottableElement.type !== React.Fragment) mergedProps.ref = forwardedRef ? composedRef : slottableElementRef;
-		return React.cloneElement(slottableElement, mergedProps);
+		if (slottableElement.type !== React$1.Fragment) mergedProps.ref = forwardedRef ? composedRef : slottableElementRef;
+		return React$1.cloneElement(slottableElement, mergedProps);
 	});
 	Slot2.displayName = `${ownerName}.Slot`;
 	return Slot2;
@@ -26931,10 +27423,10 @@ var SLOTTABLE_IDENTIFIER = Symbol.for("radix.slottable");
 var getSlottableElementFromSlottable = (slottable, child) => {
 	if ("child" in slottable.props) {
 		const child2 = slottable.props.child;
-		if (!React.isValidElement(child2)) return null;
-		return React.cloneElement(child2, void 0, slottable.props.children(child2.props.children));
+		if (!React$1.isValidElement(child2)) return null;
+		return React$1.cloneElement(child2, void 0, slottable.props.children(child2.props.children));
 	}
-	return React.isValidElement(child) ? child : null;
+	return React$1.isValidElement(child) ? child : null;
 };
 function mergeProps(slotProps, childProps) {
 	const overrideProps = { ...childProps };
@@ -26969,7 +27461,7 @@ function getElementRef$1(element) {
 	return element.props.ref || element.ref;
 }
 function isSlottable(child) {
-	return React.isValidElement(child) && typeof child.type === "function" && "__radixId" in child.type && child.type.__radixId === SLOTTABLE_IDENTIFIER;
+	return React$1.isValidElement(child) && typeof child.type === "function" && "__radixId" in child.type && child.type.__radixId === SLOTTABLE_IDENTIFIER;
 }
 var REACT_LAZY_TYPE = Symbol.for("react.lazy");
 function isLazyComponent(element) {
@@ -26984,7 +27476,7 @@ var createSlotError = (ownerName) => {
 var createSlottableError = (ownerName) => {
 	return `${ownerName} failed to slot onto its \`Slottable\`. Expected \`Slottable\` to receive a single React element child.`;
 };
-var use = React[" use ".trim().toString()];
+var use = React$1[" use ".trim().toString()];
 // node_modules/@radix-ui/react-menu/node_modules/@radix-ui/react-collection/dist/index.mjs
 function createCollection(name) {
 	const PROVIDER_NAME = name + "CollectionProvider";
@@ -26995,8 +27487,8 @@ function createCollection(name) {
 	});
 	const CollectionProvider = (props) => {
 		const { scope, children } = props;
-		const ref = React.useRef(null);
-		const itemMap = React.useRef(/* @__PURE__ */ new Map()).current;
+		const ref = React$1.useRef(null);
+		const itemMap = React$1.useRef(/* @__PURE__ */ new Map()).current;
 		return /* @__PURE__ */ jsx(CollectionProviderImpl, {
 			scope,
 			itemMap,
@@ -27007,7 +27499,7 @@ function createCollection(name) {
 	CollectionProvider.displayName = PROVIDER_NAME;
 	const COLLECTION_SLOT_NAME = name + "CollectionSlot";
 	const CollectionSlotImpl = /* @__PURE__ */ createSlot(COLLECTION_SLOT_NAME);
-	const CollectionSlot = React.forwardRef((props, forwardedRef) => {
+	const CollectionSlot = React$1.forwardRef((props, forwardedRef) => {
 		const { scope, children } = props;
 		const composedRefs = useComposedRefs(forwardedRef, useCollectionContext(COLLECTION_SLOT_NAME, scope).collectionRef);
 		return /* @__PURE__ */ jsx(CollectionSlotImpl, {
@@ -27019,12 +27511,12 @@ function createCollection(name) {
 	const ITEM_SLOT_NAME = name + "CollectionItemSlot";
 	const ITEM_DATA_ATTR = "data-radix-collection-item";
 	const CollectionItemSlotImpl = /* @__PURE__ */ createSlot(ITEM_SLOT_NAME);
-	const CollectionItemSlot = React.forwardRef((props, forwardedRef) => {
+	const CollectionItemSlot = React$1.forwardRef((props, forwardedRef) => {
 		const { scope, children, ...itemData } = props;
-		const ref = React.useRef(null);
+		const ref = React$1.useRef(null);
 		const composedRefs = useComposedRefs(forwardedRef, ref);
 		const context = useCollectionContext(ITEM_SLOT_NAME, scope);
-		React.useEffect(() => {
+		React$1.useEffect(() => {
 			context.itemMap.set(ref, {
 				ref,
 				...itemData
@@ -27040,7 +27532,7 @@ function createCollection(name) {
 	CollectionItemSlot.displayName = ITEM_SLOT_NAME;
 	function useCollection(scope) {
 		const context = useCollectionContext(name + "CollectionConsumer", scope);
-		return React.useCallback(() => {
+		return React$1.useCallback(() => {
 			const collectionNode = context.collectionRef.current;
 			if (!collectionNode) return [];
 			const orderedNodes = Array.from(collectionNode.querySelectorAll(`[${ITEM_DATA_ATTR}]`));
@@ -27058,9 +27550,9 @@ function createCollection(name) {
 	];
 }
 // node_modules/@radix-ui/react-menu/node_modules/@radix-ui/react-direction/dist/index.mjs
-var DirectionContext = React.createContext(void 0);
+var DirectionContext = React$1.createContext(void 0);
 function useDirection(localDir) {
-	const globalDir = React.useContext(DirectionContext);
+	const globalDir = React$1.useContext(DirectionContext);
 	return localDir || globalDir || "ltr";
 }
 // node_modules/@radix-ui/react-menu/node_modules/@radix-ui/react-primitive/dist/index.mjs
@@ -27084,7 +27576,7 @@ var Primitive = [
 	"ul"
 ].reduce((primitive, node) => {
 	const Slot = /* @__PURE__ */ createSlot(`Primitive.${node}`);
-	const Node = React.forwardRef((props, forwardedRef) => {
+	const Node = React$1.forwardRef((props, forwardedRef) => {
 		const { asChild, ...primitiveProps } = props;
 		const Comp = asChild ? Slot : node;
 		if (typeof window !== "undefined") window[Symbol.for("radix-ui")] = true;
@@ -27104,24 +27596,24 @@ function dispatchDiscreteCustomEvent(target, event) {
 }
 // node_modules/@radix-ui/react-menu/node_modules/@radix-ui/react-use-callback-ref/dist/index.mjs
 function useCallbackRef$2(callback) {
-	const callbackRef = React.useRef(callback);
-	React.useEffect(() => {
+	const callbackRef = React$1.useRef(callback);
+	React$1.useEffect(() => {
 		callbackRef.current = callback;
 	});
-	return React.useMemo(() => ((...args) => callbackRef.current?.(...args)), []);
+	return React$1.useMemo(() => ((...args) => callbackRef.current?.(...args)), []);
 }
 // node_modules/@radix-ui/react-use-escape-keydown/node_modules/@radix-ui/react-use-callback-ref/dist/index.mjs
 function useCallbackRef$1(callback) {
-	const callbackRef = React.useRef(callback);
-	React.useEffect(() => {
+	const callbackRef = React$1.useRef(callback);
+	React$1.useEffect(() => {
 		callbackRef.current = callback;
 	});
-	return React.useMemo(() => ((...args) => callbackRef.current?.(...args)), []);
+	return React$1.useMemo(() => ((...args) => callbackRef.current?.(...args)), []);
 }
 // node_modules/@radix-ui/react-use-escape-keydown/dist/index.mjs
 function useEscapeKeydown(onEscapeKeyDownProp, ownerDocument = globalThis?.document) {
 	const onEscapeKeyDown = useCallbackRef$1(onEscapeKeyDownProp);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		const handleKeyDown = (event) => {
 			if (event.key === "Escape") onEscapeKeyDown(event);
 		};
@@ -27135,18 +27627,18 @@ var CONTEXT_UPDATE$1 = "dismissableLayer.update";
 var POINTER_DOWN_OUTSIDE$1 = "dismissableLayer.pointerDownOutside";
 var FOCUS_OUTSIDE$1 = "dismissableLayer.focusOutside";
 var originalBodyPointerEvents$1;
-var DismissableLayerContext$1 = React.createContext({
+var DismissableLayerContext$1 = React$1.createContext({
 	layers: /* @__PURE__ */ new Set(),
 	layersWithOutsidePointerEventsDisabled: /* @__PURE__ */ new Set(),
 	branches: /* @__PURE__ */ new Set(),
 	dismissableSurfaces: /* @__PURE__ */ new Set()
 });
-var DismissableLayer$1 = React.forwardRef((props, forwardedRef) => {
+var DismissableLayer$1 = React$1.forwardRef((props, forwardedRef) => {
 	const { disableOutsidePointerEvents = false, deferPointerDownOutside = false, onEscapeKeyDown, onPointerDownOutside, onFocusOutside, onInteractOutside, onDismiss, ...layerProps } = props;
-	const context = React.useContext(DismissableLayerContext$1);
-	const [node, setNode] = React.useState(null);
+	const context = React$1.useContext(DismissableLayerContext$1);
+	const [node, setNode] = React$1.useState(null);
 	const ownerDocument = node?.ownerDocument ?? globalThis?.document;
-	const [, force] = React.useState({});
+	const [, force] = React$1.useState({});
 	const composedRefs = useComposedRefs(forwardedRef, (node2) => setNode(node2));
 	const layers = Array.from(context.layers);
 	const [highestLayerWithOutsidePointerEventsDisabled] = [...context.layersWithOutsidePointerEventsDisabled].slice(-1);
@@ -27154,7 +27646,7 @@ var DismissableLayer$1 = React.forwardRef((props, forwardedRef) => {
 	const index = node ? layers.indexOf(node) : -1;
 	const isBodyPointerEventsDisabled = context.layersWithOutsidePointerEventsDisabled.size > 0;
 	const isPointerEventsEnabled = index >= highestLayerWithOutsidePointerEventsDisabledIndex;
-	const isDeferredPointerDownOutsideRef = React.useRef(false);
+	const isDeferredPointerDownOutsideRef = React$1.useRef(false);
 	const pointerDownOutside = usePointerDownOutside$1((event) => {
 		const target = event.target;
 		if (!(target instanceof Node)) return;
@@ -27185,7 +27677,7 @@ var DismissableLayer$1 = React.forwardRef((props, forwardedRef) => {
 			onDismiss();
 		}
 	}, ownerDocument);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (!node) return;
 		if (disableOutsidePointerEvents) {
 			if (context.layersWithOutsidePointerEventsDisabled.size === 0) {
@@ -27208,7 +27700,7 @@ var DismissableLayer$1 = React.forwardRef((props, forwardedRef) => {
 		disableOutsidePointerEvents,
 		context
 	]);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		return () => {
 			if (!node) return;
 			context.layers.delete(node);
@@ -27216,7 +27708,7 @@ var DismissableLayer$1 = React.forwardRef((props, forwardedRef) => {
 			dispatchUpdate$1();
 		};
 	}, [node, context]);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		const handleUpdate = () => force({});
 		document.addEventListener(CONTEXT_UPDATE$1, handleUpdate);
 		return () => document.removeEventListener(CONTEXT_UPDATE$1, handleUpdate);
@@ -27235,11 +27727,11 @@ var DismissableLayer$1 = React.forwardRef((props, forwardedRef) => {
 });
 DismissableLayer$1.displayName = DISMISSABLE_LAYER_NAME;
 var BRANCH_NAME = "DismissableLayerBranch";
-var DismissableLayerBranch = React.forwardRef((props, forwardedRef) => {
-	const context = React.useContext(DismissableLayerContext$1);
-	const ref = React.useRef(null);
+var DismissableLayerBranch = React$1.forwardRef((props, forwardedRef) => {
+	const context = React$1.useContext(DismissableLayerContext$1);
+	const ref = React$1.useRef(null);
 	const composedRefs = useComposedRefs(forwardedRef, ref);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		const node = ref.current;
 		if (node) {
 			context.branches.add(node);
@@ -27257,11 +27749,11 @@ DismissableLayerBranch.displayName = BRANCH_NAME;
 function usePointerDownOutside$1(onPointerDownOutside, args) {
 	const { ownerDocument = globalThis?.document, deferPointerDownOutside = false, isDeferredPointerDownOutsideRef, dismissableSurfaces } = args;
 	const handlePointerDownOutside = useCallbackRef$2(onPointerDownOutside);
-	const isPointerInsideReactTreeRef = React.useRef(false);
-	const isPointerDownOutsideRef = React.useRef(false);
-	const interceptedOutsideInteractionEventsRef = React.useRef(/* @__PURE__ */ new Map());
-	const handleClickRef = React.useRef(() => {});
-	React.useEffect(() => {
+	const isPointerInsideReactTreeRef = React$1.useRef(false);
+	const isPointerDownOutsideRef = React$1.useRef(false);
+	const interceptedOutsideInteractionEventsRef = React$1.useRef(/* @__PURE__ */ new Map());
+	const handleClickRef = React$1.useRef(() => {});
+	React$1.useEffect(() => {
 		function resetOutsideInteraction() {
 			isPointerDownOutsideRef.current = false;
 			isDeferredPointerDownOutsideRef.current = false;
@@ -27340,8 +27832,8 @@ function usePointerDownOutside$1(onPointerDownOutside, args) {
 }
 function useFocusOutside$1(onFocusOutside, ownerDocument = globalThis?.document) {
 	const handleFocusOutside = useCallbackRef$2(onFocusOutside);
-	const isFocusInsideReactTreeRef = React.useRef(false);
-	React.useEffect(() => {
+	const isFocusInsideReactTreeRef = React$1.useRef(false);
+	React$1.useEffect(() => {
 		const handleFocus = (event) => {
 			if (event.target && !isFocusInsideReactTreeRef.current) handleAndDispatchCustomEvent$1(FOCUS_OUTSIDE$1, handleFocusOutside, { originalEvent: event }, { discrete: false });
 		};
@@ -27372,7 +27864,7 @@ function handleAndDispatchCustomEvent$1(name, handler, detail, { discrete }) {
 var count$3 = 0;
 var guards$1 = null;
 function useFocusGuards$1() {
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (!guards$1) guards$1 = {
 			start: createFocusGuard$1(),
 			end: createFocusGuard$1()
@@ -27409,14 +27901,14 @@ var EVENT_OPTIONS$2 = {
 	cancelable: true
 };
 var FOCUS_SCOPE_NAME = "FocusScope";
-var FocusScope$1 = React.forwardRef((props, forwardedRef) => {
+var FocusScope$1 = React$1.forwardRef((props, forwardedRef) => {
 	const { loop = false, trapped = false, onMountAutoFocus: onMountAutoFocusProp, onUnmountAutoFocus: onUnmountAutoFocusProp, ...scopeProps } = props;
-	const [container, setContainer] = React.useState(null);
+	const [container, setContainer] = React$1.useState(null);
 	const onMountAutoFocus = useCallbackRef$2(onMountAutoFocusProp);
 	const onUnmountAutoFocus = useCallbackRef$2(onUnmountAutoFocusProp);
-	const lastFocusedElementRef = React.useRef(null);
+	const lastFocusedElementRef = React$1.useRef(null);
 	const composedRefs = useComposedRefs(forwardedRef, (node) => setContainer(node));
-	const focusScope = React.useRef({
+	const focusScope = React$1.useRef({
 		paused: false,
 		pause() {
 			this.paused = true;
@@ -27425,7 +27917,7 @@ var FocusScope$1 = React.forwardRef((props, forwardedRef) => {
 			this.paused = false;
 		}
 	}).current;
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (trapped) {
 			let handleFocusIn2 = function(event) {
 				if (focusScope.paused || !container) return;
@@ -27459,7 +27951,7 @@ var FocusScope$1 = React.forwardRef((props, forwardedRef) => {
 		container,
 		focusScope.paused
 	]);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (container) {
 			focusScopesStack$1.add(focusScope);
 			const previouslyFocusedElement = document.activeElement;
@@ -27490,7 +27982,7 @@ var FocusScope$1 = React.forwardRef((props, forwardedRef) => {
 		onUnmountAutoFocus,
 		focusScope
 	]);
-	const handleKeyDown = React.useCallback((event) => {
+	const handleKeyDown = React$1.useCallback((event) => {
 		if (!loop && !trapped) return;
 		if (focusScope.paused) return;
 		const isTabKey = event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey;
@@ -27590,12 +28082,12 @@ function removeLinks$1(items) {
 	return items.filter((item) => item.tagName !== "A");
 }
 // node_modules/@radix-ui/react-menu/node_modules/@radix-ui/react-use-layout-effect/dist/index.mjs
-var useLayoutEffect2 = globalThis?.document ? React.useLayoutEffect : () => {};
+var useLayoutEffect2 = globalThis?.document ? React$1.useLayoutEffect : () => {};
 // node_modules/@radix-ui/react-menu/node_modules/@radix-ui/react-id/dist/index.mjs
-var useReactId$1 = React[" useId ".trim().toString()] || (() => void 0);
+var useReactId$1 = React$1[" useId ".trim().toString()] || (() => void 0);
 var count$2 = 0;
 function useId$2(deterministicId) {
-	const [id, setId] = React.useState(useReactId$1());
+	const [id, setId] = React$1.useState(useReactId$1());
 	useLayoutEffect2(() => {
 		if (!deterministicId) setId((reactId) => reactId ?? String(count$2++));
 	}, [deterministicId]);
@@ -28952,7 +29444,7 @@ function roundByDPR(element, value) {
 	return Math.round(value * dpr) / dpr;
 }
 function useLatestRef(value) {
-	const ref = React.useRef(value);
+	const ref = React$1.useRef(value);
 	index(() => {
 		ref.current = value;
 	});
@@ -28965,7 +29457,7 @@ function useLatestRef(value) {
 function useFloating(options) {
 	if (options === void 0) options = {};
 	const { placement = "bottom", strategy = "absolute", middleware = [], platform, elements: { reference: externalReference, floating: externalFloating } = {}, transform = true, whileElementsMounted, open } = options;
-	const [data, setData] = React.useState({
+	const [data, setData] = React$1.useState({
 		x: 0,
 		y: 0,
 		strategy,
@@ -28973,17 +29465,17 @@ function useFloating(options) {
 		middlewareData: {},
 		isPositioned: false
 	});
-	const [latestMiddleware, setLatestMiddleware] = React.useState(middleware);
+	const [latestMiddleware, setLatestMiddleware] = React$1.useState(middleware);
 	if (!deepEqual(latestMiddleware, middleware)) setLatestMiddleware(middleware);
-	const [_reference, _setReference] = React.useState(null);
-	const [_floating, _setFloating] = React.useState(null);
-	const setReference = React.useCallback((node) => {
+	const [_reference, _setReference] = React$1.useState(null);
+	const [_floating, _setFloating] = React$1.useState(null);
+	const setReference = React$1.useCallback((node) => {
 		if (node !== referenceRef.current) {
 			referenceRef.current = node;
 			_setReference(node);
 		}
 	}, []);
-	const setFloating = React.useCallback((node) => {
+	const setFloating = React$1.useCallback((node) => {
 		if (node !== floatingRef.current) {
 			floatingRef.current = node;
 			_setFloating(node);
@@ -28991,14 +29483,14 @@ function useFloating(options) {
 	}, []);
 	const referenceEl = externalReference || _reference;
 	const floatingEl = externalFloating || _floating;
-	const referenceRef = React.useRef(null);
-	const floatingRef = React.useRef(null);
-	const dataRef = React.useRef(data);
+	const referenceRef = React$1.useRef(null);
+	const floatingRef = React$1.useRef(null);
+	const dataRef = React$1.useRef(data);
 	const hasWhileElementsMounted = whileElementsMounted != null;
 	const whileElementsMountedRef = useLatestRef(whileElementsMounted);
 	const platformRef = useLatestRef(platform);
 	const openRef = useLatestRef(open);
-	const update = React.useCallback(() => {
+	const update = React$1.useCallback(() => {
 		if (!referenceRef.current || !floatingRef.current) return;
 		const config = {
 			placement,
@@ -29034,7 +29526,7 @@ function useFloating(options) {
 			}));
 		}
 	}, [open]);
-	const isMountedRef = React.useRef(false);
+	const isMountedRef = React$1.useRef(false);
 	index(() => {
 		isMountedRef.current = true;
 		return () => {
@@ -29055,17 +29547,17 @@ function useFloating(options) {
 		whileElementsMountedRef,
 		hasWhileElementsMounted
 	]);
-	const refs = React.useMemo(() => ({
+	const refs = React$1.useMemo(() => ({
 		reference: referenceRef,
 		floating: floatingRef,
 		setReference,
 		setFloating
 	}), [setReference, setFloating]);
-	const elements = React.useMemo(() => ({
+	const elements = React$1.useMemo(() => ({
 		reference: referenceEl,
 		floating: floatingEl
 	}), [referenceEl, floatingEl]);
-	const floatingStyles = React.useMemo(() => {
+	const floatingStyles = React$1.useMemo(() => {
 		const initialStyles = {
 			position: strategy,
 			left: 0,
@@ -29091,7 +29583,7 @@ function useFloating(options) {
 		data.x,
 		data.y
 	]);
-	return React.useMemo(() => ({
+	return React$1.useMemo(() => ({
 		...data,
 		update,
 		refs,
@@ -29229,7 +29721,7 @@ var arrow = (options, deps) => {
 };
 // node_modules/@radix-ui/react-menu/node_modules/@radix-ui/react-arrow/dist/index.mjs
 var NAME = "Arrow";
-var Arrow$1 = React.forwardRef((props, forwardedRef) => {
+var Arrow$1 = React$1.forwardRef((props, forwardedRef) => {
 	const { children, width = 10, height = 5, ...arrowProps } = props;
 	return /* @__PURE__ */ jsx(Primitive.svg, {
 		...arrowProps,
@@ -29245,7 +29737,7 @@ Arrow$1.displayName = NAME;
 var Root$1 = Arrow$1;
 // node_modules/@radix-ui/react-menu/node_modules/@radix-ui/react-use-size/dist/index.mjs
 function useSize$1(element) {
-	const [size, setSize] = React.useState(void 0);
+	const [size, setSize] = React$1.useState(void 0);
 	useLayoutEffect2(() => {
 		if (element) {
 			setSize({
@@ -29284,8 +29776,8 @@ var [createPopperContext$1, createPopperScope$1] = createContextScope(POPPER_NAM
 var [PopperProvider$1, usePopperContext$1] = createPopperContext$1(POPPER_NAME$1);
 var Popper$1 = (props) => {
 	const { __scopePopper, children } = props;
-	const [anchor, setAnchor] = React.useState(null);
-	const [placementState, setPlacementState] = React.useState(void 0);
+	const [anchor, setAnchor] = React$1.useState(null);
+	const [placementState, setPlacementState] = React$1.useState(void 0);
 	return /* @__PURE__ */ jsx(PopperProvider$1, {
 		scope: __scopePopper,
 		anchor,
@@ -29297,17 +29789,17 @@ var Popper$1 = (props) => {
 };
 Popper$1.displayName = POPPER_NAME$1;
 var ANCHOR_NAME$3 = "PopperAnchor";
-var PopperAnchor$1 = React.forwardRef((props, forwardedRef) => {
+var PopperAnchor$1 = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopePopper, virtualRef, ...anchorProps } = props;
 	const context = usePopperContext$1(ANCHOR_NAME$3, __scopePopper);
-	const ref = React.useRef(null);
+	const ref = React$1.useRef(null);
 	const onAnchorChange = context.onAnchorChange;
-	const composedRefs = useComposedRefs(forwardedRef, React.useCallback((node) => {
+	const composedRefs = useComposedRefs(forwardedRef, React$1.useCallback((node) => {
 		ref.current = node;
 		if (node) onAnchorChange(node);
 	}, [onAnchorChange]));
-	const anchorRef = React.useRef(null);
-	React.useEffect(() => {
+	const anchorRef = React$1.useRef(null);
+	React$1.useEffect(() => {
 		if (!virtualRef) return;
 		const previousAnchor = anchorRef.current;
 		anchorRef.current = virtualRef.current;
@@ -29326,12 +29818,12 @@ var PopperAnchor$1 = React.forwardRef((props, forwardedRef) => {
 PopperAnchor$1.displayName = ANCHOR_NAME$3;
 var CONTENT_NAME$5 = "PopperContent";
 var [PopperContentProvider$1, useContentContext$1] = createPopperContext$1(CONTENT_NAME$5);
-var PopperContent$1 = React.forwardRef((props, forwardedRef) => {
+var PopperContent$1 = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopePopper, side = "bottom", sideOffset = 0, align = "center", alignOffset = 0, arrowPadding = 0, avoidCollisions = true, collisionBoundary = [], collisionPadding: collisionPaddingProp = 0, sticky = "partial", hideWhenDetached = false, updatePositionStrategy = "optimized", onPlaced, ...contentProps } = props;
 	const context = usePopperContext$1(CONTENT_NAME$5, __scopePopper);
-	const [content, setContent] = React.useState(null);
+	const [content, setContent] = React$1.useState(null);
 	const composedRefs = useComposedRefs(forwardedRef, (node) => setContent(node));
-	const [arrow$5, setArrow] = React.useState(null);
+	const [arrow$5, setArrow] = React$1.useState(null);
 	const arrowSize = useSize$1(arrow$5);
 	const arrowWidth = arrowSize?.width ?? 0;
 	const arrowHeight = arrowSize?.height ?? 0;
@@ -29410,7 +29902,7 @@ var PopperContent$1 = React.forwardRef((props, forwardedRef) => {
 	const arrowX = middlewareData.arrow?.x;
 	const arrowY = middlewareData.arrow?.y;
 	const cannotCenterArrow = middlewareData.arrow?.centerOffset !== 0;
-	const [contentZIndex, setContentZIndex] = React.useState();
+	const [contentZIndex, setContentZIndex] = React$1.useState();
 	useLayoutEffect2(() => {
 		if (content) setContentZIndex(window.getComputedStyle(content).zIndex);
 	}, [content]);
@@ -29458,7 +29950,7 @@ var OPPOSITE_SIDE = {
 	bottom: "top",
 	left: "right"
 };
-var PopperArrow = React.forwardRef(function PopperArrow2(props, forwardedRef) {
+var PopperArrow = React$1.forwardRef(function PopperArrow2(props, forwardedRef) {
 	const { __scopePopper, ...arrowProps } = props;
 	const contentContext = useContentContext$1(ARROW_NAME$2, __scopePopper);
 	const baseSide = OPPOSITE_SIDE[contentContext.placedSide];
@@ -29544,9 +30036,9 @@ var Content$1 = PopperContent$1;
 var Arrow = PopperArrow;
 // node_modules/@radix-ui/react-menu/node_modules/@radix-ui/react-portal/dist/index.mjs
 var PORTAL_NAME$4 = "Portal";
-var Portal$3 = React.forwardRef((props, forwardedRef) => {
+var Portal$3 = React$1.forwardRef((props, forwardedRef) => {
 	const { container: containerProp, ...portalProps } = props;
-	const [mounted, setMounted] = React.useState(false);
+	const [mounted, setMounted] = React$1.useState(false);
 	useLayoutEffect2(() => setMounted(true), []);
 	const container = containerProp || mounted && globalThis?.document?.body;
 	return container ? ReactDOM.createPortal(/* @__PURE__ */ jsx(Primitive.div, {
@@ -29557,23 +30049,23 @@ var Portal$3 = React.forwardRef((props, forwardedRef) => {
 Portal$3.displayName = PORTAL_NAME$4;
 // node_modules/@radix-ui/react-menu/node_modules/@radix-ui/react-presence/dist/index.mjs
 function useStateMachine(initialState, machine) {
-	return React.useReducer((state, event) => {
+	return React$1.useReducer((state, event) => {
 		return machine[state][event] ?? state;
 	}, initialState);
 }
 var Presence = (props) => {
 	const { present, children } = props;
 	const presence = usePresence(present);
-	const child = typeof children === "function" ? children({ present: presence.isPresent }) : React.Children.only(children);
+	const child = typeof children === "function" ? children({ present: presence.isPresent }) : React$1.Children.only(children);
 	const ref = useStableComposedRefs(presence.ref, getElementRef(child));
-	return typeof children === "function" || presence.isPresent ? React.cloneElement(child, { ref }) : null;
+	return typeof children === "function" || presence.isPresent ? React$1.cloneElement(child, { ref }) : null;
 };
 Presence.displayName = "Presence";
 function usePresence(present) {
-	const [node, setNode] = React.useState();
-	const stylesRef = React.useRef(null);
-	const prevPresentRef = React.useRef(present);
-	const prevAnimationNameRef = React.useRef("none");
+	const [node, setNode] = React$1.useState();
+	const stylesRef = React$1.useRef(null);
+	const prevPresentRef = React$1.useRef(present);
+	const prevAnimationNameRef = React$1.useRef("none");
 	const [state, send] = useStateMachine(present ? "mounted" : "unmounted", {
 		mounted: {
 			UNMOUNT: "unmounted",
@@ -29585,7 +30077,7 @@ function usePresence(present) {
 		},
 		unmounted: { MOUNT: "mounted" }
 	});
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		const currentAnimationName = getAnimationName(stylesRef.current);
 		prevAnimationNameRef.current = state === "mounted" ? currentAnimationName : "none";
 	}, [state]);
@@ -29635,7 +30127,7 @@ function usePresence(present) {
 	}, [node, send]);
 	return {
 		isPresent: ["mounted", "unmountSuspended"].includes(state),
-		ref: React.useCallback((node2) => {
+		ref: React$1.useCallback((node2) => {
 			stylesRef.current = node2 ? getComputedStyle(node2) : null;
 			setNode(node2);
 		}, [])
@@ -29646,9 +30138,9 @@ function setRef(ref, value) {
 	else if (ref !== null && ref !== void 0) ref.current = value;
 }
 function useStableComposedRefs(...refs) {
-	const refsRef = React.useRef(refs);
+	const refsRef = React$1.useRef(refs);
 	refsRef.current = refs;
-	return React.useCallback((node) => {
+	return React$1.useCallback((node) => {
 		const currentRefs = refsRef.current;
 		let hasCleanup = false;
 		const cleanups = currentRefs.map((ref) => {
@@ -29678,7 +30170,7 @@ function getElementRef(element) {
 	return element.props.ref || element.ref;
 }
 // node_modules/@radix-ui/react-menu/node_modules/@radix-ui/react-use-controllable-state/dist/index.mjs
-var useInsertionEffect$1 = React[" useInsertionEffect ".trim().toString()] || useLayoutEffect2;
+var useInsertionEffect$1 = React$1[" useInsertionEffect ".trim().toString()] || useLayoutEffect2;
 function useControllableState({ prop, defaultProp, onChange = () => {}, caller }) {
 	const [uncontrolledProp, setUncontrolledProp, onChangeRef] = useUncontrolledState({
 		defaultProp,
@@ -29687,14 +30179,14 @@ function useControllableState({ prop, defaultProp, onChange = () => {}, caller }
 	const isControlled = prop !== void 0;
 	const value = isControlled ? prop : uncontrolledProp;
 	{
-		const isControlledRef = React.useRef(prop !== void 0);
-		React.useEffect(() => {
+		const isControlledRef = React$1.useRef(prop !== void 0);
+		React$1.useEffect(() => {
 			const wasControlled = isControlledRef.current;
 			if (wasControlled !== isControlled) console.warn(`${caller} is changing from ${wasControlled ? "controlled" : "uncontrolled"} to ${isControlled ? "controlled" : "uncontrolled"}. Components should not switch from controlled to uncontrolled (or vice versa). Decide between using a controlled or uncontrolled value for the lifetime of the component.`);
 			isControlledRef.current = isControlled;
 		}, [isControlled, caller]);
 	}
-	return [value, React.useCallback((nextValue) => {
+	return [value, React$1.useCallback((nextValue) => {
 		if (isControlled) {
 			const value2 = isFunction(nextValue) ? nextValue(prop) : nextValue;
 			if (value2 !== prop) onChangeRef.current?.(value2);
@@ -29707,13 +30199,13 @@ function useControllableState({ prop, defaultProp, onChange = () => {}, caller }
 	])];
 }
 function useUncontrolledState({ defaultProp, onChange }) {
-	const [value, setValue] = React.useState(defaultProp);
-	const prevValueRef = React.useRef(value);
-	const onChangeRef = React.useRef(onChange);
+	const [value, setValue] = React$1.useState(defaultProp);
+	const prevValueRef = React$1.useRef(value);
+	const onChangeRef = React$1.useRef(onChange);
 	useInsertionEffect$1(() => {
 		onChangeRef.current = onChange;
 	}, [onChange]);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (prevValueRef.current !== value) {
 			onChangeRef.current?.(value);
 			prevValueRef.current = value;
@@ -29738,7 +30230,7 @@ var GROUP_NAME$2 = "RovingFocusGroup";
 var [Collection$1, useCollection$1, createCollectionScope$1] = createCollection(GROUP_NAME$2);
 var [createRovingFocusGroupContext, createRovingFocusGroupScope] = createContextScope(GROUP_NAME$2, [createCollectionScope$1]);
 var [RovingFocusProvider, useRovingFocusContext] = createRovingFocusGroupContext(GROUP_NAME$2);
-var RovingFocusGroup = React.forwardRef((props, forwardedRef) => {
+var RovingFocusGroup = React$1.forwardRef((props, forwardedRef) => {
 	return /* @__PURE__ */ jsx(Collection$1.Provider, {
 		scope: props.__scopeRovingFocusGroup,
 		children: /* @__PURE__ */ jsx(Collection$1.Slot, {
@@ -29751,9 +30243,9 @@ var RovingFocusGroup = React.forwardRef((props, forwardedRef) => {
 	});
 });
 RovingFocusGroup.displayName = GROUP_NAME$2;
-var RovingFocusGroupImpl = React.forwardRef((props, forwardedRef) => {
+var RovingFocusGroupImpl = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeRovingFocusGroup, orientation, loop = false, dir, currentTabStopId: currentTabStopIdProp, defaultCurrentTabStopId, onCurrentTabStopIdChange, onEntryFocus, preventScrollOnEntryFocus = false, ...groupProps } = props;
-	const ref = React.useRef(null);
+	const ref = React$1.useRef(null);
 	const composedRefs = useComposedRefs(forwardedRef, ref);
 	const direction = useDirection(dir);
 	const [currentTabStopId, setCurrentTabStopId] = useControllableState({
@@ -29762,12 +30254,12 @@ var RovingFocusGroupImpl = React.forwardRef((props, forwardedRef) => {
 		onChange: onCurrentTabStopIdChange,
 		caller: GROUP_NAME$2
 	});
-	const [isTabbingBackOut, setIsTabbingBackOut] = React.useState(false);
+	const [isTabbingBackOut, setIsTabbingBackOut] = React$1.useState(false);
 	const handleEntryFocus = useCallbackRef$2(onEntryFocus);
 	const getItems = useCollection$1(__scopeRovingFocusGroup);
-	const isClickFocusRef = React.useRef(false);
-	const [focusableItemsCount, setFocusableItemsCount] = React.useState(0);
-	React.useEffect(() => {
+	const isClickFocusRef = React$1.useRef(false);
+	const [focusableItemsCount, setFocusableItemsCount] = React$1.useState(0);
+	React$1.useEffect(() => {
 		const node = ref.current;
 		if (node) {
 			node.addEventListener(ENTRY_FOCUS, handleEntryFocus);
@@ -29780,10 +30272,10 @@ var RovingFocusGroupImpl = React.forwardRef((props, forwardedRef) => {
 		dir: direction,
 		loop,
 		currentTabStopId,
-		onItemFocus: React.useCallback((tabStopId) => setCurrentTabStopId(tabStopId), [setCurrentTabStopId]),
-		onItemShiftTab: React.useCallback(() => setIsTabbingBackOut(true), []),
-		onFocusableItemAdd: React.useCallback(() => setFocusableItemsCount((prevCount) => prevCount + 1), []),
-		onFocusableItemRemove: React.useCallback(() => setFocusableItemsCount((prevCount) => prevCount - 1), []),
+		onItemFocus: React$1.useCallback((tabStopId) => setCurrentTabStopId(tabStopId), [setCurrentTabStopId]),
+		onItemShiftTab: React$1.useCallback(() => setIsTabbingBackOut(true), []),
+		onFocusableItemAdd: React$1.useCallback(() => setFocusableItemsCount((prevCount) => prevCount + 1), []),
+		onFocusableItemRemove: React$1.useCallback(() => setFocusableItemsCount((prevCount) => prevCount - 1), []),
 		children: /* @__PURE__ */ jsx(Primitive.div, {
 			tabIndex: isTabbingBackOut || focusableItemsCount === 0 ? -1 : 0,
 			"data-orientation": orientation,
@@ -29817,7 +30309,7 @@ var RovingFocusGroupImpl = React.forwardRef((props, forwardedRef) => {
 	});
 });
 var ITEM_NAME$2 = "RovingFocusGroupItem";
-var RovingFocusGroupItem = React.forwardRef((props, forwardedRef) => {
+var RovingFocusGroupItem = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeRovingFocusGroup, focusable = true, active = false, tabStopId, children, ...itemProps } = props;
 	const autoId = useId$2();
 	const id = tabStopId || autoId;
@@ -29825,7 +30317,7 @@ var RovingFocusGroupItem = React.forwardRef((props, forwardedRef) => {
 	const isCurrentTabStop = context.currentTabStopId === id;
 	const getItems = useCollection$1(__scopeRovingFocusGroup);
 	const { onFocusableItemAdd, onFocusableItemRemove, currentTabStopId } = context;
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (focusable) {
 			onFocusableItemAdd();
 			return () => onFocusableItemRemove();
@@ -30110,7 +30602,7 @@ function useCallbackRef(initialValue, callback) {
 	return ref.facade;
 }
 // node_modules/use-callback-ref/dist/es2015/useMergeRef.js
-var useIsomorphicLayoutEffect = typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
+var useIsomorphicLayoutEffect = typeof window !== "undefined" ? React$1.useLayoutEffect : React$1.useEffect;
 var currentValues = /* @__PURE__ */ new WeakMap();
 /**
 * Merges two or more refs together providing a single interface to set their value
@@ -30234,7 +30726,7 @@ var SideCar = function(_a) {
 	if (!sideCar) throw new Error("Sidecar: please provide `sideCar` property to import the right car");
 	var Target = sideCar.read();
 	if (!Target) throw new Error("Sidecar medium not found");
-	return React.createElement(Target, __assign({}, rest));
+	return React$1.createElement(Target, __assign({}, rest));
 };
 SideCar.isSideCarExport = true;
 function exportSidecar(medium, exported) {
@@ -30248,9 +30740,9 @@ var nothing = function() {};
 /**
 * Removes scrollbar from the page and contain the scroll within the Lock
 */
-var RemoveScroll = React.forwardRef(function(props, parentRef) {
-	var ref = React.useRef(null);
-	var _a = React.useState({
+var RemoveScroll = React$1.forwardRef(function(props, parentRef) {
+	var ref = React$1.useRef(null);
+	var _a = React$1.useState({
 		onScrollCapture: nothing,
 		onWheelCapture: nothing,
 		onTouchMoveCapture: nothing
@@ -30273,7 +30765,7 @@ var RemoveScroll = React.forwardRef(function(props, parentRef) {
 	var SideCar = sideCar;
 	var containerRef = useMergeRefs([ref, parentRef]);
 	var containerProps = __assign(__assign({}, rest), callbacks);
-	return React.createElement(React.Fragment, null, enabled && React.createElement(SideCar, {
+	return React$1.createElement(React$1.Fragment, null, enabled && React$1.createElement(SideCar, {
 		sideCar: effectCar,
 		removeScrollBar,
 		shards,
@@ -30284,7 +30776,7 @@ var RemoveScroll = React.forwardRef(function(props, parentRef) {
 		allowPinchZoom: !!allowPinchZoom,
 		lockRef: ref,
 		gapMode
-	}), forwardProps ? React.cloneElement(React.Children.only(children), __assign(__assign({}, containerProps), { ref: containerRef })) : React.createElement(Container, __assign({}, containerProps, {
+	}), forwardProps ? React$1.cloneElement(React$1.Children.only(children), __assign(__assign({}, containerProps), { ref: containerRef })) : React$1.createElement(Container, __assign({}, containerProps, {
 		className,
 		ref: containerRef
 	}), children));
@@ -30352,7 +30844,7 @@ var stylesheetSingleton = function() {
 var styleHookSingleton = function() {
 	var sheet = stylesheetSingleton();
 	return function(styles, isDynamic) {
-		React.useEffect(function() {
+		React$1.useEffect(function() {
 			sheet.add(styles);
 			return function() {
 				sheet.remove();
@@ -30427,7 +30919,7 @@ var getCurrentUseCounter = function() {
 	return isFinite(counter) ? counter : 0;
 };
 var useLockAttribute = function() {
-	React.useEffect(function() {
+	React$1.useEffect(function() {
 		document.body.setAttribute(lockAttribute, (getCurrentUseCounter() + 1).toString());
 		return function() {
 			var newCounter = getCurrentUseCounter() - 1;
@@ -30442,10 +30934,10 @@ var useLockAttribute = function() {
 var RemoveScrollBar = function(_a) {
 	var noRelative = _a.noRelative, noImportant = _a.noImportant, _b = _a.gapMode, gapMode = _b === void 0 ? "margin" : _b;
 	useLockAttribute();
-	var gap = React.useMemo(function() {
+	var gap = React$1.useMemo(function() {
 		return getGapWidth(gapMode);
 	}, [gapMode]);
-	return React.createElement(Style, { styles: getStyles(gap, !noRelative, gapMode, !noImportant ? "!important" : "") });
+	return React$1.createElement(Style, { styles: getStyles(gap, !noRelative, gapMode, !noImportant ? "!important" : "") });
 };
 // node_modules/react-remove-scroll/dist/es2015/aggresiveCapture.js
 var passiveSupported = false;
@@ -30561,16 +31053,16 @@ var generateStyle = function(id) {
 var idCounter = 0;
 var lockStack = [];
 function RemoveScrollSideCar(props) {
-	var shouldPreventQueue = React.useRef([]);
-	var touchStartRef = React.useRef([0, 0]);
-	var activeAxis = React.useRef();
-	var id = React.useState(idCounter++)[0];
-	var Style = React.useState(styleSingleton)[0];
-	var lastProps = React.useRef(props);
-	React.useEffect(function() {
+	var shouldPreventQueue = React$1.useRef([]);
+	var touchStartRef = React$1.useRef([0, 0]);
+	var activeAxis = React$1.useRef();
+	var id = React$1.useState(idCounter++)[0];
+	var Style = React$1.useState(styleSingleton)[0];
+	var lastProps = React$1.useRef(props);
+	React$1.useEffect(function() {
 		lastProps.current = props;
 	}, [props]);
-	React.useEffect(function() {
+	React$1.useEffect(function() {
 		if (props.inert) {
 			document.body.classList.add("block-interactivity-".concat(id));
 			var allow_1 = __spreadArray([props.lockRef.current], (props.shards || []).map(extractRef), true).filter(Boolean);
@@ -30589,7 +31081,7 @@ function RemoveScrollSideCar(props) {
 		props.lockRef.current,
 		props.shards
 	]);
-	var shouldCancelEvent = React.useCallback(function(event, parent) {
+	var shouldCancelEvent = React$1.useCallback(function(event, parent) {
 		if ("touches" in event && event.touches.length === 2 || event.type === "wheel" && event.ctrlKey) return !lastProps.current.allowPinchZoom;
 		var touch = getTouchXY(event);
 		var touchStart = touchStartRef.current;
@@ -30615,7 +31107,7 @@ function RemoveScrollSideCar(props) {
 		var cancelingAxis = activeAxis.current || currentAxis;
 		return handleScroll(cancelingAxis, parent, event, cancelingAxis === "h" ? deltaX : deltaY, true);
 	}, []);
-	var shouldPrevent = React.useCallback(function(_event) {
+	var shouldPrevent = React$1.useCallback(function(_event) {
 		var event = _event;
 		if (!lockStack.length || lockStack[lockStack.length - 1] !== Style) return;
 		var delta = "deltaY" in event ? getDeltaXY(event) : getTouchXY(event);
@@ -30635,7 +31127,7 @@ function RemoveScrollSideCar(props) {
 			}
 		}
 	}, []);
-	var shouldCancel = React.useCallback(function(name, delta, target, should) {
+	var shouldCancel = React$1.useCallback(function(name, delta, target, should) {
 		var event = {
 			name,
 			delta,
@@ -30650,17 +31142,17 @@ function RemoveScrollSideCar(props) {
 			});
 		}, 1);
 	}, []);
-	var scrollTouchStart = React.useCallback(function(event) {
+	var scrollTouchStart = React$1.useCallback(function(event) {
 		touchStartRef.current = getTouchXY(event);
 		activeAxis.current = void 0;
 	}, []);
-	var scrollWheel = React.useCallback(function(event) {
+	var scrollWheel = React$1.useCallback(function(event) {
 		shouldCancel(event.type, getDeltaXY(event), event.target, shouldCancelEvent(event, props.lockRef.current));
 	}, []);
-	var scrollTouchMove = React.useCallback(function(event) {
+	var scrollTouchMove = React$1.useCallback(function(event) {
 		shouldCancel(event.type, getTouchXY(event), event.target, shouldCancelEvent(event, props.lockRef.current));
 	}, []);
-	React.useEffect(function() {
+	React$1.useEffect(function() {
 		lockStack.push(Style);
 		props.setCallbacks({
 			onScrollCapture: scrollWheel,
@@ -30680,7 +31172,7 @@ function RemoveScrollSideCar(props) {
 		};
 	}, []);
 	var removeScrollBar = props.removeScrollBar, inert = props.inert;
-	return React.createElement(React.Fragment, null, inert ? React.createElement(Style, { styles: generateStyle(id) }) : null, removeScrollBar ? React.createElement(RemoveScrollBar, {
+	return React$1.createElement(React$1.Fragment, null, inert ? React$1.createElement(Style, { styles: generateStyle(id) }) : null, removeScrollBar ? React$1.createElement(RemoveScrollBar, {
 		noRelative: props.noRelative,
 		gapMode: props.gapMode
 	}) : null);
@@ -30699,8 +31191,8 @@ function getOutermostShadowParent(node) {
 // node_modules/react-remove-scroll/dist/es2015/sidecar.js
 var sidecar_default = exportSidecar(effectCar, RemoveScrollSideCar);
 // node_modules/react-remove-scroll/dist/es2015/Combination.js
-var ReactRemoveScroll = React.forwardRef(function(props, ref) {
-	return React.createElement(RemoveScroll, __assign({}, props, {
+var ReactRemoveScroll = React$1.forwardRef(function(props, ref) {
+	return React$1.createElement(RemoveScroll, __assign({}, props, {
 		ref,
 		sideCar: sidecar_default
 	}));
@@ -30741,11 +31233,11 @@ var [MenuRootProvider, useMenuRootContext] = createMenuContext(MENU_NAME);
 var Menu = (props) => {
 	const { __scopeMenu, open = false, children, dir, onOpenChange, modal = true } = props;
 	const popperScope = usePopperScope$1(__scopeMenu);
-	const [content, setContent] = React.useState(null);
-	const isUsingKeyboardRef = React.useRef(false);
+	const [content, setContent] = React$1.useState(null);
+	const isUsingKeyboardRef = React$1.useRef(false);
 	const handleOpenChange = useCallbackRef$2(onOpenChange);
 	const direction = useDirection(dir);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		const handleKeyDown = () => {
 			isUsingKeyboardRef.current = true;
 			document.addEventListener("pointerdown", handlePointer, {
@@ -30765,7 +31257,7 @@ var Menu = (props) => {
 			document.removeEventListener("pointermove", handlePointer, { capture: true });
 		};
 	}, []);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (!open) return;
 		const handleBlur = () => handleOpenChange(false);
 		window.addEventListener("blur", handleBlur);
@@ -30781,7 +31273,7 @@ var Menu = (props) => {
 			onContentChange: setContent,
 			children: /* @__PURE__ */ jsx(MenuRootProvider, {
 				scope: __scopeMenu,
-				onClose: React.useCallback(() => handleOpenChange(false), [handleOpenChange]),
+				onClose: React$1.useCallback(() => handleOpenChange(false), [handleOpenChange]),
 				isUsingKeyboardRef,
 				dir: direction,
 				modal,
@@ -30792,7 +31284,7 @@ var Menu = (props) => {
 };
 Menu.displayName = MENU_NAME;
 var ANCHOR_NAME$2 = "MenuAnchor";
-var MenuAnchor = React.forwardRef((props, forwardedRef) => {
+var MenuAnchor = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeMenu, ...anchorProps } = props;
 	const popperScope = usePopperScope$1(__scopeMenu);
 	return /* @__PURE__ */ jsx(Anchor$1, {
@@ -30823,7 +31315,7 @@ var MenuPortal = (props) => {
 MenuPortal.displayName = PORTAL_NAME$3;
 var CONTENT_NAME$4 = "MenuContent";
 var [MenuContentProvider, useMenuContentContext] = createMenuContext(CONTENT_NAME$4);
-var MenuContent = React.forwardRef((props, forwardedRef) => {
+var MenuContent = React$1.forwardRef((props, forwardedRef) => {
 	const portalContext = usePortalContext$2(CONTENT_NAME$4, props.__scopeMenu);
 	const { forceMount = portalContext.forceMount, ...contentProps } = props;
 	const context = useMenuContext(CONTENT_NAME$4, props.__scopeMenu);
@@ -30845,11 +31337,11 @@ var MenuContent = React.forwardRef((props, forwardedRef) => {
 		})
 	});
 });
-var MenuRootContentModal = React.forwardRef((props, forwardedRef) => {
+var MenuRootContentModal = React$1.forwardRef((props, forwardedRef) => {
 	const context = useMenuContext(CONTENT_NAME$4, props.__scopeMenu);
-	const ref = React.useRef(null);
+	const ref = React$1.useRef(null);
 	const composedRefs = useComposedRefs(forwardedRef, ref);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		const content = ref.current;
 		if (content) return hideOthers(content);
 	}, []);
@@ -30863,7 +31355,7 @@ var MenuRootContentModal = React.forwardRef((props, forwardedRef) => {
 		onDismiss: () => context.onOpenChange(false)
 	});
 });
-var MenuRootContentNonModal = React.forwardRef((props, forwardedRef) => {
+var MenuRootContentNonModal = React$1.forwardRef((props, forwardedRef) => {
 	const context = useMenuContext(CONTENT_NAME$4, props.__scopeMenu);
 	return /* @__PURE__ */ jsx(MenuContentImpl, {
 		...props,
@@ -30875,23 +31367,23 @@ var MenuRootContentNonModal = React.forwardRef((props, forwardedRef) => {
 	});
 });
 var Slot$2 = /* @__PURE__ */ createSlot("MenuContent.ScrollLock");
-var MenuContentImpl = React.forwardRef((props, forwardedRef) => {
+var MenuContentImpl = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeMenu, loop = false, trapFocus, onOpenAutoFocus, onCloseAutoFocus, disableOutsidePointerEvents, onEntryFocus, onEscapeKeyDown, onPointerDownOutside, onFocusOutside, onInteractOutside, onDismiss, disableOutsideScroll, ...contentProps } = props;
 	const context = useMenuContext(CONTENT_NAME$4, __scopeMenu);
 	const rootContext = useMenuRootContext(CONTENT_NAME$4, __scopeMenu);
 	const popperScope = usePopperScope$1(__scopeMenu);
 	const rovingFocusGroupScope = useRovingFocusGroupScope(__scopeMenu);
 	const getItems = useCollection(__scopeMenu);
-	const [currentItemId, setCurrentItemId] = React.useState(null);
-	const contentRef = React.useRef(null);
+	const [currentItemId, setCurrentItemId] = React$1.useState(null);
+	const contentRef = React$1.useRef(null);
 	const composedRefs = useComposedRefs(forwardedRef, contentRef, context.onContentChange);
-	const timerRef = React.useRef(0);
-	const searchRef = React.useRef("");
-	const pointerGraceTimerRef = React.useRef(0);
-	const pointerGraceIntentRef = React.useRef(null);
-	const pointerDirRef = React.useRef("right");
-	const lastPointerXRef = React.useRef(0);
-	const ScrollLockWrapper = disableOutsideScroll ? ReactRemoveScroll : React.Fragment;
+	const timerRef = React$1.useRef(0);
+	const searchRef = React$1.useRef("");
+	const pointerGraceTimerRef = React$1.useRef(0);
+	const pointerGraceIntentRef = React$1.useRef(null);
+	const pointerDirRef = React$1.useRef("right");
+	const lastPointerXRef = React$1.useRef(0);
+	const ScrollLockWrapper = disableOutsideScroll ? ReactRemoveScroll : React$1.Fragment;
 	const scrollLockWrapperProps = disableOutsideScroll ? {
 		as: Slot$2,
 		allowPinchZoom: true
@@ -30910,29 +31402,29 @@ var MenuContentImpl = React.forwardRef((props, forwardedRef) => {
 		})(search);
 		if (newItem) setTimeout(() => newItem.focus());
 	};
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		return () => window.clearTimeout(timerRef.current);
 	}, []);
 	useFocusGuards$1();
-	const isPointerMovingToSubmenu = React.useCallback((event) => {
+	const isPointerMovingToSubmenu = React$1.useCallback((event) => {
 		return pointerDirRef.current === pointerGraceIntentRef.current?.side && isPointerInGraceArea(event, pointerGraceIntentRef.current?.area);
 	}, []);
 	return /* @__PURE__ */ jsx(MenuContentProvider, {
 		scope: __scopeMenu,
 		searchRef,
-		onItemEnter: React.useCallback((event) => {
+		onItemEnter: React$1.useCallback((event) => {
 			if (isPointerMovingToSubmenu(event)) event.preventDefault();
 		}, [isPointerMovingToSubmenu]),
-		onItemLeave: React.useCallback((event) => {
+		onItemLeave: React$1.useCallback((event) => {
 			if (isPointerMovingToSubmenu(event)) return;
 			contentRef.current?.focus();
 			setCurrentItemId(null);
 		}, [isPointerMovingToSubmenu]),
-		onTriggerLeave: React.useCallback((event) => {
+		onTriggerLeave: React$1.useCallback((event) => {
 			if (isPointerMovingToSubmenu(event)) event.preventDefault();
 		}, [isPointerMovingToSubmenu]),
 		pointerGraceTimerRef,
-		onPointerGraceIntentChange: React.useCallback((intent) => {
+		onPointerGraceIntentChange: React$1.useCallback((intent) => {
 			pointerGraceIntentRef.current = intent;
 		}, []),
 		children: /* @__PURE__ */ jsx(ScrollLockWrapper, {
@@ -31018,7 +31510,7 @@ var MenuContentImpl = React.forwardRef((props, forwardedRef) => {
 });
 MenuContent.displayName = CONTENT_NAME$4;
 var GROUP_NAME$1 = "MenuGroup";
-var MenuGroup = React.forwardRef((props, forwardedRef) => {
+var MenuGroup = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeMenu, ...groupProps } = props;
 	return /* @__PURE__ */ jsx(Primitive.div, {
 		role: "group",
@@ -31028,7 +31520,7 @@ var MenuGroup = React.forwardRef((props, forwardedRef) => {
 });
 MenuGroup.displayName = GROUP_NAME$1;
 var LABEL_NAME$1 = "MenuLabel";
-var MenuLabel = React.forwardRef((props, forwardedRef) => {
+var MenuLabel = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeMenu, ...labelProps } = props;
 	return /* @__PURE__ */ jsx(Primitive.div, {
 		...labelProps,
@@ -31038,13 +31530,13 @@ var MenuLabel = React.forwardRef((props, forwardedRef) => {
 MenuLabel.displayName = LABEL_NAME$1;
 var ITEM_NAME$1 = "MenuItem";
 var ITEM_SELECT = "menu.itemSelect";
-var MenuItem = React.forwardRef((props, forwardedRef) => {
+var MenuItem = React$1.forwardRef((props, forwardedRef) => {
 	const { disabled = false, onSelect, ...itemProps } = props;
-	const ref = React.useRef(null);
+	const ref = React$1.useRef(null);
 	const rootContext = useMenuRootContext(ITEM_NAME$1, props.__scopeMenu);
 	const contentContext = useMenuContentContext(ITEM_NAME$1, props.__scopeMenu);
 	const composedRefs = useComposedRefs(forwardedRef, ref);
-	const isPointerDownRef = React.useRef(false);
+	const isPointerDownRef = React$1.useRef(false);
 	const handleSelect = () => {
 		const menuItem = ref.current;
 		if (!disabled && menuItem) {
@@ -31081,15 +31573,15 @@ var MenuItem = React.forwardRef((props, forwardedRef) => {
 	});
 });
 MenuItem.displayName = ITEM_NAME$1;
-var MenuItemImpl = React.forwardRef((props, forwardedRef) => {
+var MenuItemImpl = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeMenu, disabled = false, textValue, ...itemProps } = props;
 	const contentContext = useMenuContentContext(ITEM_NAME$1, __scopeMenu);
 	const rovingFocusGroupScope = useRovingFocusGroupScope(__scopeMenu);
-	const ref = React.useRef(null);
+	const ref = React$1.useRef(null);
 	const composedRefs = useComposedRefs(forwardedRef, ref);
-	const [isFocused, setIsFocused] = React.useState(false);
-	const [textContent, setTextContent] = React.useState("");
-	React.useEffect(() => {
+	const [isFocused, setIsFocused] = React$1.useState(false);
+	const [textContent, setTextContent] = React$1.useState("");
+	React$1.useEffect(() => {
 		const menuItem = ref.current;
 		if (menuItem) setTextContent((menuItem.textContent ?? "").trim());
 	}, [itemProps.children]);
@@ -31123,7 +31615,7 @@ var MenuItemImpl = React.forwardRef((props, forwardedRef) => {
 	});
 });
 var CHECKBOX_ITEM_NAME$1 = "MenuCheckboxItem";
-var MenuCheckboxItem = React.forwardRef((props, forwardedRef) => {
+var MenuCheckboxItem = React$1.forwardRef((props, forwardedRef) => {
 	const { checked = false, onCheckedChange, ...checkboxItemProps } = props;
 	return /* @__PURE__ */ jsx(ItemIndicatorProvider, {
 		scope: props.__scopeMenu,
@@ -31144,7 +31636,7 @@ var [RadioGroupProvider, useRadioGroupContext] = createMenuContext(RADIO_GROUP_N
 	value: void 0,
 	onValueChange: () => {}
 });
-var MenuRadioGroup = React.forwardRef((props, forwardedRef) => {
+var MenuRadioGroup = React$1.forwardRef((props, forwardedRef) => {
 	const { value, onValueChange, ...groupProps } = props;
 	const handleValueChange = useCallbackRef$2(onValueChange);
 	return /* @__PURE__ */ jsx(RadioGroupProvider, {
@@ -31159,7 +31651,7 @@ var MenuRadioGroup = React.forwardRef((props, forwardedRef) => {
 });
 MenuRadioGroup.displayName = RADIO_GROUP_NAME$1;
 var RADIO_ITEM_NAME$1 = "MenuRadioItem";
-var MenuRadioItem = React.forwardRef((props, forwardedRef) => {
+var MenuRadioItem = React$1.forwardRef((props, forwardedRef) => {
 	const { value, ...radioItemProps } = props;
 	const context = useRadioGroupContext(RADIO_ITEM_NAME$1, props.__scopeMenu);
 	const checked = value === context.value;
@@ -31179,7 +31671,7 @@ var MenuRadioItem = React.forwardRef((props, forwardedRef) => {
 MenuRadioItem.displayName = RADIO_ITEM_NAME$1;
 var ITEM_INDICATOR_NAME = "MenuItemIndicator";
 var [ItemIndicatorProvider, useItemIndicatorContext] = createMenuContext(ITEM_INDICATOR_NAME, { checked: false });
-var MenuItemIndicator = React.forwardRef((props, forwardedRef) => {
+var MenuItemIndicator = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeMenu, forceMount, ...itemIndicatorProps } = props;
 	const indicatorContext = useItemIndicatorContext(ITEM_INDICATOR_NAME, __scopeMenu);
 	return /* @__PURE__ */ jsx(Presence, {
@@ -31193,7 +31685,7 @@ var MenuItemIndicator = React.forwardRef((props, forwardedRef) => {
 });
 MenuItemIndicator.displayName = ITEM_INDICATOR_NAME;
 var SEPARATOR_NAME$1 = "MenuSeparator";
-var MenuSeparator = React.forwardRef((props, forwardedRef) => {
+var MenuSeparator = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeMenu, ...separatorProps } = props;
 	return /* @__PURE__ */ jsx(Primitive.div, {
 		role: "separator",
@@ -31204,7 +31696,7 @@ var MenuSeparator = React.forwardRef((props, forwardedRef) => {
 });
 MenuSeparator.displayName = SEPARATOR_NAME$1;
 var ARROW_NAME$1 = "MenuArrow";
-var MenuArrow = React.forwardRef((props, forwardedRef) => {
+var MenuArrow = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeMenu, ...arrowProps } = props;
 	const popperScope = usePopperScope$1(__scopeMenu);
 	return /* @__PURE__ */ jsx(Arrow, {
@@ -31220,10 +31712,10 @@ var MenuSub = (props) => {
 	const { __scopeMenu, children, open = false, onOpenChange } = props;
 	const parentMenuContext = useMenuContext(SUB_NAME, __scopeMenu);
 	const popperScope = usePopperScope$1(__scopeMenu);
-	const [trigger, setTrigger] = React.useState(null);
-	const [content, setContent] = React.useState(null);
+	const [trigger, setTrigger] = React$1.useState(null);
+	const [content, setContent] = React$1.useState(null);
 	const handleOpenChange = useCallbackRef$2(onOpenChange);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (parentMenuContext.open === false) handleOpenChange(false);
 		return () => handleOpenChange(false);
 	}, [parentMenuContext.open, handleOpenChange]);
@@ -31248,20 +31740,20 @@ var MenuSub = (props) => {
 };
 MenuSub.displayName = SUB_NAME;
 var SUB_TRIGGER_NAME$1 = "MenuSubTrigger";
-var MenuSubTrigger = React.forwardRef((props, forwardedRef) => {
+var MenuSubTrigger = React$1.forwardRef((props, forwardedRef) => {
 	const context = useMenuContext(SUB_TRIGGER_NAME$1, props.__scopeMenu);
 	const rootContext = useMenuRootContext(SUB_TRIGGER_NAME$1, props.__scopeMenu);
 	const subContext = useMenuSubContext(SUB_TRIGGER_NAME$1, props.__scopeMenu);
 	const contentContext = useMenuContentContext(SUB_TRIGGER_NAME$1, props.__scopeMenu);
-	const openTimerRef = React.useRef(null);
+	const openTimerRef = React$1.useRef(null);
 	const { pointerGraceTimerRef, onPointerGraceIntentChange } = contentContext;
 	const scope = { __scopeMenu: props.__scopeMenu };
-	const clearOpenTimer = React.useCallback(() => {
+	const clearOpenTimer = React$1.useCallback(() => {
 		if (openTimerRef.current) window.clearTimeout(openTimerRef.current);
 		openTimerRef.current = null;
 	}, []);
-	React.useEffect(() => clearOpenTimer, [clearOpenTimer]);
-	React.useEffect(() => {
+	React$1.useEffect(() => clearOpenTimer, [clearOpenTimer]);
+	React$1.useEffect(() => {
 		const pointerGraceTimer = pointerGraceTimerRef.current;
 		return () => {
 			window.clearTimeout(pointerGraceTimer);
@@ -31352,13 +31844,13 @@ var MenuSubTrigger = React.forwardRef((props, forwardedRef) => {
 });
 MenuSubTrigger.displayName = SUB_TRIGGER_NAME$1;
 var SUB_CONTENT_NAME$1 = "MenuSubContent";
-var MenuSubContent = React.forwardRef((props, forwardedRef) => {
+var MenuSubContent = React$1.forwardRef((props, forwardedRef) => {
 	const portalContext = usePortalContext$2(CONTENT_NAME$4, props.__scopeMenu);
 	const { forceMount = portalContext.forceMount, align = "start", ...subContentProps } = props;
 	const context = useMenuContext(CONTENT_NAME$4, props.__scopeMenu);
 	const rootContext = useMenuRootContext(CONTENT_NAME$4, props.__scopeMenu);
 	const subContext = useMenuSubContext(SUB_CONTENT_NAME$1, props.__scopeMenu);
-	const ref = React.useRef(null);
+	const ref = React$1.useRef(null);
 	const composedRefs = useComposedRefs(forwardedRef, ref);
 	return /* @__PURE__ */ jsx(Collection.Provider, {
 		scope: props.__scopeMenu,
@@ -31471,10 +31963,10 @@ var Arrow2 = MenuArrow;
 var SubTrigger = MenuSubTrigger;
 var SubContent = MenuSubContent;
 // node_modules/@radix-ui/react-dropdown-menu/node_modules/@radix-ui/react-id/dist/index.mjs
-var useReactId = React[" useId ".trim().toString()] || (() => void 0);
+var useReactId = React$1[" useId ".trim().toString()] || (() => void 0);
 var count$1 = 0;
 function useId$1(deterministicId) {
-	const [id, setId] = React.useState(useReactId());
+	const [id, setId] = React$1.useState(useReactId());
 	useLayoutEffect2$1(() => {
 		if (!deterministicId) setId((reactId) => reactId ?? String(count$1++));
 	}, [deterministicId]);
@@ -31488,7 +31980,7 @@ var [DropdownMenuProvider, useDropdownMenuContext] = createDropdownMenuContext(D
 var DropdownMenu$1 = (props) => {
 	const { __scopeDropdownMenu, children, dir, open: openProp, defaultOpen, onOpenChange, modal = true } = props;
 	const menuScope = useMenuScope(__scopeDropdownMenu);
-	const triggerRef = React.useRef(null);
+	const triggerRef = React$1.useRef(null);
 	const [open, setOpen] = useControllableState$1({
 		prop: openProp,
 		defaultProp: defaultOpen ?? false,
@@ -31502,7 +31994,7 @@ var DropdownMenu$1 = (props) => {
 		contentId: useId$1(),
 		open,
 		onOpenChange: setOpen,
-		onOpenToggle: React.useCallback(() => setOpen((prevOpen) => !prevOpen), [setOpen]),
+		onOpenToggle: React$1.useCallback(() => setOpen((prevOpen) => !prevOpen), [setOpen]),
 		modal,
 		children: /* @__PURE__ */ jsx(Root3, {
 			...menuScope,
@@ -31516,7 +32008,7 @@ var DropdownMenu$1 = (props) => {
 };
 DropdownMenu$1.displayName = DROPDOWN_MENU_NAME;
 var TRIGGER_NAME = "DropdownMenuTrigger";
-var DropdownMenuTrigger$1 = React.forwardRef((props, forwardedRef) => {
+var DropdownMenuTrigger$1 = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeDropdownMenu, disabled = false, ...triggerProps } = props;
 	const context = useDropdownMenuContext(TRIGGER_NAME, __scopeDropdownMenu);
 	const menuScope = useMenuScope(__scopeDropdownMenu);
@@ -31565,11 +32057,11 @@ var DropdownMenuPortal = (props) => {
 };
 DropdownMenuPortal.displayName = PORTAL_NAME$2;
 var CONTENT_NAME$3 = "DropdownMenuContent";
-var DropdownMenuContent$1 = React.forwardRef((props, forwardedRef) => {
+var DropdownMenuContent$1 = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeDropdownMenu, ...contentProps } = props;
 	const context = useDropdownMenuContext(CONTENT_NAME$3, __scopeDropdownMenu);
 	const menuScope = useMenuScope(__scopeDropdownMenu);
-	const hasInteractedOutsideRef = React.useRef(false);
+	const hasInteractedOutsideRef = React$1.useRef(false);
 	return /* @__PURE__ */ jsx(Content2$2, {
 		id: context.contentId,
 		"aria-labelledby": context.triggerId,
@@ -31599,7 +32091,7 @@ var DropdownMenuContent$1 = React.forwardRef((props, forwardedRef) => {
 });
 DropdownMenuContent$1.displayName = CONTENT_NAME$3;
 var GROUP_NAME = "DropdownMenuGroup";
-var DropdownMenuGroup = React.forwardRef((props, forwardedRef) => {
+var DropdownMenuGroup = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeDropdownMenu, ...groupProps } = props;
 	const menuScope = useMenuScope(__scopeDropdownMenu);
 	return /* @__PURE__ */ jsx(Group, {
@@ -31610,7 +32102,7 @@ var DropdownMenuGroup = React.forwardRef((props, forwardedRef) => {
 });
 DropdownMenuGroup.displayName = GROUP_NAME;
 var LABEL_NAME = "DropdownMenuLabel";
-var DropdownMenuLabel$1 = React.forwardRef((props, forwardedRef) => {
+var DropdownMenuLabel$1 = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeDropdownMenu, ...labelProps } = props;
 	const menuScope = useMenuScope(__scopeDropdownMenu);
 	return /* @__PURE__ */ jsx(Label, {
@@ -31621,7 +32113,7 @@ var DropdownMenuLabel$1 = React.forwardRef((props, forwardedRef) => {
 });
 DropdownMenuLabel$1.displayName = LABEL_NAME;
 var ITEM_NAME = "DropdownMenuItem";
-var DropdownMenuItem$1 = React.forwardRef((props, forwardedRef) => {
+var DropdownMenuItem$1 = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeDropdownMenu, ...itemProps } = props;
 	const menuScope = useMenuScope(__scopeDropdownMenu);
 	return /* @__PURE__ */ jsx(Item2$1, {
@@ -31632,7 +32124,7 @@ var DropdownMenuItem$1 = React.forwardRef((props, forwardedRef) => {
 });
 DropdownMenuItem$1.displayName = ITEM_NAME;
 var CHECKBOX_ITEM_NAME = "DropdownMenuCheckboxItem";
-var DropdownMenuCheckboxItem = React.forwardRef((props, forwardedRef) => {
+var DropdownMenuCheckboxItem = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeDropdownMenu, ...checkboxItemProps } = props;
 	const menuScope = useMenuScope(__scopeDropdownMenu);
 	return /* @__PURE__ */ jsx(CheckboxItem, {
@@ -31643,7 +32135,7 @@ var DropdownMenuCheckboxItem = React.forwardRef((props, forwardedRef) => {
 });
 DropdownMenuCheckboxItem.displayName = CHECKBOX_ITEM_NAME;
 var RADIO_GROUP_NAME = "DropdownMenuRadioGroup";
-var DropdownMenuRadioGroup = React.forwardRef((props, forwardedRef) => {
+var DropdownMenuRadioGroup = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeDropdownMenu, ...radioGroupProps } = props;
 	const menuScope = useMenuScope(__scopeDropdownMenu);
 	return /* @__PURE__ */ jsx(RadioGroup, {
@@ -31654,7 +32146,7 @@ var DropdownMenuRadioGroup = React.forwardRef((props, forwardedRef) => {
 });
 DropdownMenuRadioGroup.displayName = RADIO_GROUP_NAME;
 var RADIO_ITEM_NAME = "DropdownMenuRadioItem";
-var DropdownMenuRadioItem = React.forwardRef((props, forwardedRef) => {
+var DropdownMenuRadioItem = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeDropdownMenu, ...radioItemProps } = props;
 	const menuScope = useMenuScope(__scopeDropdownMenu);
 	return /* @__PURE__ */ jsx(RadioItem, {
@@ -31665,7 +32157,7 @@ var DropdownMenuRadioItem = React.forwardRef((props, forwardedRef) => {
 });
 DropdownMenuRadioItem.displayName = RADIO_ITEM_NAME;
 var INDICATOR_NAME = "DropdownMenuItemIndicator";
-var DropdownMenuItemIndicator = React.forwardRef((props, forwardedRef) => {
+var DropdownMenuItemIndicator = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeDropdownMenu, ...itemIndicatorProps } = props;
 	const menuScope = useMenuScope(__scopeDropdownMenu);
 	return /* @__PURE__ */ jsx(ItemIndicator, {
@@ -31676,7 +32168,7 @@ var DropdownMenuItemIndicator = React.forwardRef((props, forwardedRef) => {
 });
 DropdownMenuItemIndicator.displayName = INDICATOR_NAME;
 var SEPARATOR_NAME = "DropdownMenuSeparator";
-var DropdownMenuSeparator$1 = React.forwardRef((props, forwardedRef) => {
+var DropdownMenuSeparator$1 = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeDropdownMenu, ...separatorProps } = props;
 	const menuScope = useMenuScope(__scopeDropdownMenu);
 	return /* @__PURE__ */ jsx(Separator, {
@@ -31687,7 +32179,7 @@ var DropdownMenuSeparator$1 = React.forwardRef((props, forwardedRef) => {
 });
 DropdownMenuSeparator$1.displayName = SEPARATOR_NAME;
 var ARROW_NAME = "DropdownMenuArrow";
-var DropdownMenuArrow = React.forwardRef((props, forwardedRef) => {
+var DropdownMenuArrow = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeDropdownMenu, ...arrowProps } = props;
 	const menuScope = useMenuScope(__scopeDropdownMenu);
 	return /* @__PURE__ */ jsx(Arrow2, {
@@ -31698,7 +32190,7 @@ var DropdownMenuArrow = React.forwardRef((props, forwardedRef) => {
 });
 DropdownMenuArrow.displayName = ARROW_NAME;
 var SUB_TRIGGER_NAME = "DropdownMenuSubTrigger";
-var DropdownMenuSubTrigger = React.forwardRef((props, forwardedRef) => {
+var DropdownMenuSubTrigger = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeDropdownMenu, ...subTriggerProps } = props;
 	const menuScope = useMenuScope(__scopeDropdownMenu);
 	return /* @__PURE__ */ jsx(SubTrigger, {
@@ -31709,7 +32201,7 @@ var DropdownMenuSubTrigger = React.forwardRef((props, forwardedRef) => {
 });
 DropdownMenuSubTrigger.displayName = SUB_TRIGGER_NAME;
 var SUB_CONTENT_NAME = "DropdownMenuSubContent";
-var DropdownMenuSubContent = React.forwardRef((props, forwardedRef) => {
+var DropdownMenuSubContent = React$1.forwardRef((props, forwardedRef) => {
 	const { __scopeDropdownMenu, ...subContentProps } = props;
 	const menuScope = useMenuScope(__scopeDropdownMenu);
 	return /* @__PURE__ */ jsx(SubContent, {
@@ -31743,26 +32235,26 @@ var Separator2 = DropdownMenuSeparator$1;
 */
 var DropdownMenu = Root2$2;
 var DropdownMenuTrigger = Trigger;
-var DropdownMenuContent = React.forwardRef(({ className, sideOffset = 4, ...props }, ref) => /* @__PURE__ */ jsx(Portal2, { children: /* @__PURE__ */ jsx(Content2$1, {
+var DropdownMenuContent = React$1.forwardRef(({ className, sideOffset = 4, ...props }, ref) => /* @__PURE__ */ jsx(Portal2, { children: /* @__PURE__ */ jsx(Content2$1, {
 	ref,
 	sideOffset,
 	className: cn("z-[9999] min-w-[8rem] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-bg-elevated p-1 text-text shadow-lg", "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95", "data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2", className),
 	...props
 }) }));
 DropdownMenuContent.displayName = Content2$1.displayName;
-var DropdownMenuItem = React.forwardRef(({ className, inset, offline, ...props }, ref) => /* @__PURE__ */ jsx(Item2, {
+var DropdownMenuItem = React$1.forwardRef(({ className, inset, offline, ...props }, ref) => /* @__PURE__ */ jsx(Item2, {
 	ref,
 	className: cn("relative flex cursor-pointer select-none items-center gap-2 rounded-md px-3 py-1.5 text-[13px] outline-hidden transition-colors", "focus:bg-bg-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-50", inset && "pl-8", className, offline && "text-muted opacity-40"),
 	...props
 }));
 DropdownMenuItem.displayName = Item2.displayName;
-var DropdownMenuSeparator = React.forwardRef(({ className, ...props }, ref) => /* @__PURE__ */ jsx(Separator2, {
+var DropdownMenuSeparator = React$1.forwardRef(({ className, ...props }, ref) => /* @__PURE__ */ jsx(Separator2, {
 	ref,
 	className: cn("mx-1 my-1 h-px bg-border", className),
 	...props
 }));
 DropdownMenuSeparator.displayName = Separator2.displayName;
-var DropdownMenuLabel = React.forwardRef(({ className, inset, ...props }, ref) => /* @__PURE__ */ jsx(Label2, {
+var DropdownMenuLabel = React$1.forwardRef(({ className, inset, ...props }, ref) => /* @__PURE__ */ jsx(Label2, {
 	ref,
 	className: cn("px-3 py-1.5 text-[12px] font-semibold text-muted", inset && "pl-8", className),
 	...props
@@ -32525,9 +33017,9 @@ function kt(t, e, n) {
 	return _e(t, e, n).callbackRef;
 }
 function _e(t, e, n) {
-	const o = H.useRef(null);
+	const o = React.useRef(null);
 	let r = (i) => {};
-	const s = H.useMemo(() => typeof ResizeObserver < "u" ? new ResizeObserver((i) => {
+	const s = React.useMemo(() => typeof ResizeObserver < "u" ? new ResizeObserver((i) => {
 		const l = () => {
 			const c = i[0].target;
 			c.offsetParent !== null && t(c);
@@ -32542,7 +33034,7 @@ function _e(t, e, n) {
 	};
 }
 function zn(t, e, n, o, r, s, i, l, c) {
-	return _e(H.useCallback((m) => {
+	return _e(React.useCallback((m) => {
 		const x = Co(m.children, e, l ? "offsetWidth" : "offsetHeight", r);
 		let p = m.parentElement;
 		for (; p.dataset.virtuosoScroller === void 0;) p = p.parentElement;
@@ -32587,7 +33079,7 @@ function fn(t, e, n) {
 	return e !== "normal" && e?.endsWith("px") !== !0 && n(`${t} was not resolved to pixel value correctly`, e, ft.WARN), e === "normal" ? 0 : parseInt(e ?? "0", 10);
 }
 function Ne(t, e, n) {
-	const o = H.useRef(null), r = H.useCallback((c) => {
+	const o = React.useRef(null), r = React.useCallback((c) => {
 		if (!c?.offsetParent) return;
 		const d = c.getBoundingClientRect(), m = d.width;
 		let x, p;
@@ -32603,10 +33095,10 @@ function Ne(t, e, n) {
 			visibleHeight: p,
 			visibleWidth: m
 		}, t(o.current);
-	}, [t, e]), { callbackRef: s, ref: i } = _e(r, !0, n), l = H.useCallback(() => {
+	}, [t, e]), { callbackRef: s, ref: i } = _e(r, !0, n), l = React.useCallback(() => {
 		r(i.current);
 	}, [r, i]);
-	return H.useEffect(() => {
+	return React.useEffect(() => {
 		if (e) {
 			e.addEventListener("scroll", l);
 			const d = new ResizeObserver(() => {
@@ -33860,9 +34352,9 @@ function tr(t, e) {
 	for (const i in e) Object.hasOwn(o, i) || (n[i] = e[i]);
 	return n;
 }
-var Ie = typeof document < "u" ? H.useLayoutEffect : H.useEffect;
+var Ie = typeof document < "u" ? React.useLayoutEffect : React.useEffect;
 function Ye(t, e, n) {
-	const o = Object.keys(e.required || {}), r = Object.keys(e.optional || {}), s = Object.keys(e.methods || {}), i = Object.keys(e.events || {}), l = H.createContext({});
+	const o = Object.keys(e.required || {}), r = Object.keys(e.optional || {}), s = Object.keys(e.methods || {}), i = Object.keys(e.events || {}), l = React.createContext({});
 	function c(f, a) {
 		f.propsReady !== void 0 && _(f.propsReady, !1);
 		for (const S of o) {
@@ -33884,10 +34376,10 @@ function Ye(t, e, n) {
 	function m(f) {
 		return i.reduce((a, S) => (a[S] = Io(f[e.events[S]]), a), {});
 	}
-	const x = H.forwardRef(function(a, S) {
-		const { children: E, ...y } = a, [k] = H.useState(() => ye(So(t), (C) => {
+	const x = React.forwardRef(function(a, S) {
+		const { children: E, ...y } = a, [k] = React.useState(() => ye(So(t), (C) => {
 			c(C, y);
-		})), [u] = H.useState(an(m, k));
+		})), [u] = React.useState(an(m, k));
 		Ie(() => {
 			for (const C of i) C in y && Y(u[C], y[C]);
 			return () => {
@@ -33899,7 +34391,7 @@ function Ye(t, e, n) {
 			k
 		]), Ie(() => {
 			c(k, y);
-		}), H.useImperativeHandle(S, un(d(k)));
+		}), React.useImperativeHandle(S, un(d(k)));
 		const g = n;
 		return /* @__PURE__ */ jsx(l.Provider, {
 			value: k,
@@ -33913,15 +34405,15 @@ function Ye(t, e, n) {
 			}) : E
 		});
 	}), p = (f) => {
-		const a = H.useContext(l);
-		return H.useCallback((S) => {
+		const a = React.useContext(l);
+		return React.useCallback((S) => {
 			_(a[f], S);
 		}, [a, f]);
 	}, T = (f) => {
-		const S = H.useContext(l)[f], E = H.useCallback((y) => Y(S, y), [S]);
-		return H.useSyncExternalStore(E, () => it(S), () => it(S));
+		const S = React.useContext(l)[f], E = React.useCallback((y) => Y(S, y), [S]);
+		return React.useSyncExternalStore(E, () => it(S), () => it(S));
 	}, w = (f) => {
-		const S = H.useContext(l)[f], [E, y] = H.useState(an(it, S));
+		const S = React.useContext(l)[f], [E, y] = React.useState(an(it, S));
 		return Ie(() => Y(S, (k) => {
 			k !== E && y(un(k));
 		}), [S, E]), E;
@@ -33929,15 +34421,15 @@ function Ye(t, e, n) {
 	return {
 		Component: x,
 		useEmitter: (f, a) => {
-			const E = H.useContext(l)[f];
+			const E = React.useContext(l)[f];
 			Ie(() => Y(E, a), [a, E]);
 		},
-		useEmitterValue: H.version.startsWith("18") ? T : w,
+		useEmitterValue: React.version.startsWith("18") ? T : w,
 		usePublisher: p
 	};
 }
-var Re = H.createContext(void 0);
-var Qn = H.createContext(void 0);
+var Re = React.createContext(void 0);
+var Qn = React.createContext(void 0);
 var Oe = "-webkit-sticky";
 var vn = "sticky";
 var Ze = Xn(() => {
@@ -33945,7 +34437,7 @@ var Ze = Xn(() => {
 	const t = document.createElement("div");
 	return t.style.position = Oe, t.style.position === Oe ? Oe : vn;
 });
-var to = typeof document < "u" ? H.useLayoutEffect : H.useEffect;
+var to = typeof document < "u" ? React.useLayoutEffect : React.useEffect;
 function ke(t) {
 	return "self" in t;
 }
@@ -33953,7 +34445,7 @@ function er(t) {
 	return "body" in t;
 }
 function eo(t, e, n, o = Xt, r, s) {
-	const i = H.useRef(null), l = H.useRef(null), c = H.useRef(null), d = H.useCallback((p) => {
+	const i = React.useRef(null), l = React.useRef(null), c = React.useRef(null), d = React.useCallback((p) => {
 		let T, w, R;
 		const h = p.target;
 		if (er(h) || ke(h)) {
@@ -33973,7 +34465,7 @@ function eo(t, e, n, o = Xt, r, s) {
 		e,
 		s
 	]);
-	H.useEffect(() => {
+	React.useEffect(() => {
 		const p = r || i.current;
 		return o(r || i.current), d({
 			suppressFlushSync: !0,
@@ -34060,8 +34552,8 @@ var ir = {
 	display: "inline-block",
 	height: "100%"
 };
-var Cn = /* @__PURE__ */ H.memo(function({ showTopList: e = !1 }) {
-	const n = A("listState"), o = Ct("sizeRanges"), r = A("useWindowScroll"), s = A("customScrollParent"), i = Ct("windowScrollContainerState"), l = Ct("scrollContainerState"), c = s || r ? i : l, d = A("itemContent"), m = A("context"), x = A("groupContent"), p = A("trackItemSizes"), T = A("itemSize"), w = A("log"), R = Ct("gap"), h = A("horizontalDirection"), { callbackRef: f } = zn(o, T, p, e ? Xt : c, w, R, s, h, A("skipAnimationFrameInResizeObserver")), [a, S] = H.useState(0);
+var Cn = /* @__PURE__ */ React.memo(function({ showTopList: e = !1 }) {
+	const n = A("listState"), o = Ct("sizeRanges"), r = A("useWindowScroll"), s = A("customScrollParent"), i = Ct("windowScrollContainerState"), l = Ct("scrollContainerState"), c = s || r ? i : l, d = A("itemContent"), m = A("context"), x = A("groupContent"), p = A("trackItemSizes"), T = A("itemSize"), w = A("log"), R = Ct("gap"), h = A("horizontalDirection"), { callbackRef: f } = zn(o, T, p, e ? Xt : c, w, R, s, h, A("skipAnimationFrameInResizeObserver")), [a, S] = React.useState(0);
 	tn("deviation", (F) => {
 		a !== F && S(F);
 	});
@@ -34149,8 +34641,8 @@ function nt(t, e) {
 function oo(t, e) {
 	return { item: typeof t == "string" ? void 0 : e };
 }
-var ar = /* @__PURE__ */ H.memo(function() {
-	const e = A("HeaderComponent"), n = Ct("headerHeight"), o = A("HeaderFooterTag"), r = kt(H.useMemo(() => (i) => {
+var ar = /* @__PURE__ */ React.memo(function() {
+	const e = A("HeaderComponent"), n = Ct("headerHeight"), o = A("HeaderFooterTag"), r = kt(React.useMemo(() => (i) => {
 		n(Et(i, "height"));
 	}, [n]), !0, A("skipAnimationFrameInResizeObserver")), s = A("context");
 	return e != null ? /* @__PURE__ */ jsx(o, {
@@ -34158,8 +34650,8 @@ var ar = /* @__PURE__ */ H.memo(function() {
 		children: /* @__PURE__ */ jsx(e, { ...nt(e, s) })
 	}) : null;
 });
-var dr = /* @__PURE__ */ H.memo(function() {
-	const e = A("FooterComponent"), n = Ct("footerHeight"), o = A("HeaderFooterTag"), r = kt(H.useMemo(() => (i) => {
+var dr = /* @__PURE__ */ React.memo(function() {
+	const e = A("FooterComponent"), n = Ct("footerHeight"), o = A("HeaderFooterTag"), r = kt(React.useMemo(() => (i) => {
 		n(Et(i, "height"));
 	}, [n]), !0, A("skipAnimationFrameInResizeObserver")), s = A("context");
 	return e != null ? /* @__PURE__ */ jsx(o, {
@@ -34168,7 +34660,7 @@ var dr = /* @__PURE__ */ H.memo(function() {
 	}) : null;
 });
 function Je({ useEmitter: t, useEmitterValue: e, usePublisher: n }) {
-	return H.memo(function({ children: s, style: i, context: l, ...c }) {
+	return React.memo(function({ children: s, style: i, context: l, ...c }) {
 		const d = n("scrollContainerState"), m = e("ScrollerComponent"), x = n("smoothScrollTargetReached"), p = e("scrollerRef"), T = e("horizontalDirection") || !1, { scrollByCallback: w, scrollerRef: R, scrollToCallback: h } = eo(d, x, m, p, void 0, T);
 		return t("scrollTo", h), t("scrollBy", w), /* @__PURE__ */ jsx(m, {
 			"data-testid": "virtuoso-scroller",
@@ -34186,8 +34678,8 @@ function Je({ useEmitter: t, useEmitterValue: e, usePublisher: n }) {
 	});
 }
 function Qe({ useEmitter: t, useEmitterValue: e, usePublisher: n }) {
-	return H.memo(function({ children: s, style: i, context: l, ...c }) {
-		const d = n("windowScrollContainerState"), m = e("ScrollerComponent"), x = n("smoothScrollTargetReached"), p = e("totalListHeight"), T = e("deviation"), w = e("customScrollParent"), R = H.useRef(null), { scrollByCallback: f, scrollerRef: a, scrollToCallback: S } = eo(d, x, m, e("scrollerRef"), w);
+	return React.memo(function({ children: s, style: i, context: l, ...c }) {
+		const d = n("windowScrollContainerState"), m = e("ScrollerComponent"), x = n("smoothScrollTargetReached"), p = e("totalListHeight"), T = e("deviation"), w = e("customScrollParent"), R = React.useRef(null), { scrollByCallback: f, scrollerRef: a, scrollToCallback: S } = eo(d, x, m, e("scrollerRef"), w);
 		return to(() => (a.current = w || R.current?.ownerDocument.defaultView, () => {
 			a.current = null;
 		}), [a, w]), t("windowScrollTo", S), t("scrollBy", f), /* @__PURE__ */ jsx(m, {
@@ -34205,8 +34697,8 @@ function Qe({ useEmitter: t, useEmitterValue: e, usePublisher: n }) {
 	});
 }
 var fr = ({ children: t }) => {
-	const e = H.useContext(Re), n = Ct("viewportHeight"), o = Ct("fixedItemHeight"), r = A("alignToBottom"), s = A("horizontalDirection"), l = kt(H.useMemo(() => re(n, (c) => Et(c, s ? "width" : "height")), [n, s]), !0, A("skipAnimationFrameInResizeObserver"));
-	return H.useEffect(() => {
+	const e = React.useContext(Re), n = Ct("viewportHeight"), o = Ct("fixedItemHeight"), r = A("alignToBottom"), s = A("horizontalDirection"), l = kt(React.useMemo(() => re(n, (c) => Et(c, s ? "width" : "height")), [n, s]), !0, A("skipAnimationFrameInResizeObserver"));
+	return React.useEffect(() => {
 		e && (n(e.viewportHeight), o(e.itemHeight));
 	}, [
 		e,
@@ -34219,8 +34711,8 @@ var fr = ({ children: t }) => {
 		children: t
 	});
 }, mr = ({ children: t }) => {
-	const e = H.useContext(Re), n = Ct("windowViewportRect"), o = Ct("fixedItemHeight"), s = Ne(n, A("customScrollParent"), A("skipAnimationFrameInResizeObserver")), i = A("alignToBottom");
-	return H.useEffect(() => {
+	const e = React.useContext(Re), n = Ct("windowViewportRect"), o = Ct("fixedItemHeight"), s = Ne(n, A("customScrollParent"), A("skipAnimationFrameInResizeObserver")), i = A("alignToBottom");
+	return React.useEffect(() => {
 		e && (o(e.itemHeight), n({
 			offsetTop: 0,
 			visibleHeight: e.viewportHeight,
@@ -34303,7 +34795,7 @@ var fr = ({ children: t }) => {
 		itemsRendered: "itemsRendered",
 		groupIndices: "groupIndices"
 	}
-}, /* @__PURE__ */ H.memo(function(e) {
+}, /* @__PURE__ */ React.memo(function(e) {
 	const n = A("useWindowScroll"), o = A("topItemsIndexes").length > 0, r = A("customScrollParent"), s = A("context");
 	return /* @__PURE__ */ jsxs(r || n ? Ir : gr, {
 		...e,
@@ -34358,7 +34850,7 @@ var fr = ({ children: t }) => {
 	position: Ze(),
 	zIndex: 2,
 	overflowAnchor: "none"
-}, yn = /* @__PURE__ */ H.memo(function({ showTopList: e = !1 }) {
+}, yn = /* @__PURE__ */ React.memo(function({ showTopList: e = !1 }) {
 	const n = M("listState"), o = M("computeItemKey"), r = M("firstItemIndex"), s = M("context"), i = M("isSeeking"), l = M("fixedHeaderHeight"), c = M("groupIndices").length > 0, d = M("itemContent"), m = M("groupContent"), x = M("ScrollSeekPlaceholder") ?? Tr, p = M("GroupComponent"), T = M("TableRowComponent"), w = (e ? n.topItems : []).reduce((h, f, a) => (a === 0 ? h.push(f.size) : h.push(h[a - 1] + f.size), h), []);
 	return (e ? n.topItems : n.items).map((h) => {
 		const f = h.originalIndex, a = o(f + r, h.data, s), S = e ? f === 0 ? 0 : w[f - 1] : 0;
@@ -34392,8 +34884,8 @@ var fr = ({ children: t }) => {
 			} : Cr
 		}, c ? d(h.index, h.groupIndex, h.data, s) : d(h.index, h.data, s));
 	});
-}), wr = /* @__PURE__ */ H.memo(function() {
-	const e = M("listState"), n = M("topItemsIndexes").length > 0, o = bt("sizeRanges"), r = M("useWindowScroll"), s = M("customScrollParent"), i = bt("windowScrollContainerState"), l = bt("scrollContainerState"), c = s || r ? i : l, d = M("trackItemSizes"), { callbackRef: p, ref: T } = zn(o, M("itemSize"), d, c, M("log"), void 0, s, !1, M("skipAnimationFrameInResizeObserver")), [w, R] = H.useState(0);
+}), wr = /* @__PURE__ */ React.memo(function() {
+	const e = M("listState"), n = M("topItemsIndexes").length > 0, o = bt("sizeRanges"), r = M("useWindowScroll"), s = M("customScrollParent"), i = bt("windowScrollContainerState"), l = bt("scrollContainerState"), c = s || r ? i : l, d = M("trackItemSizes"), { callbackRef: p, ref: T } = zn(o, M("itemSize"), d, c, M("log"), void 0, s, !1, M("skipAnimationFrameInResizeObserver")), [w, R] = React.useState(0);
 	en("deviation", (O) => {
 		w !== O && (T.current.style.marginTop = `${O}px`, R(O));
 	});
@@ -34418,8 +34910,8 @@ var fr = ({ children: t }) => {
 		]
 	});
 }), yr = ({ children: t }) => {
-	const e = H.useContext(Re), n = bt("viewportHeight"), o = bt("fixedItemHeight"), r = kt(H.useMemo(() => re(n, (s) => Et(s, "height")), [n]), !0, M("skipAnimationFrameInResizeObserver"));
-	return H.useEffect(() => {
+	const e = React.useContext(Re), n = bt("viewportHeight"), o = bt("fixedItemHeight"), r = kt(React.useMemo(() => re(n, (s) => Et(s, "height")), [n]), !0, M("skipAnimationFrameInResizeObserver"));
+	return React.useEffect(() => {
 		e && (n(e.viewportHeight), o(e.itemHeight));
 	}, [
 		e,
@@ -34432,8 +34924,8 @@ var fr = ({ children: t }) => {
 		children: t
 	});
 }, br = ({ children: t }) => {
-	const e = H.useContext(Re), n = bt("windowViewportRect"), o = bt("fixedItemHeight"), s = Ne(n, M("customScrollParent"), M("skipAnimationFrameInResizeObserver"));
-	return H.useEffect(() => {
+	const e = React.useContext(Re), n = bt("windowViewportRect"), o = bt("fixedItemHeight"), s = Ne(n, M("customScrollParent"), M("skipAnimationFrameInResizeObserver"));
+	return React.useEffect(() => {
 		e && (o(e.itemHeight), n({
 			offsetTop: 0,
 			visibleHeight: e.viewportHeight,
@@ -34502,8 +34994,8 @@ var fr = ({ children: t }) => {
 		itemsRendered: "itemsRendered",
 		groupIndices: "groupIndices"
 	}
-}, /* @__PURE__ */ H.memo(function(e) {
-	const n = M("useWindowScroll"), o = M("customScrollParent"), r = bt("fixedHeaderHeight"), s = bt("fixedFooterHeight"), i = M("fixedHeaderContent"), l = M("fixedFooterContent"), c = M("context"), d = kt(H.useMemo(() => re(r, (a) => Et(a, "height")), [r]), !0, M("skipAnimationFrameInResizeObserver")), m = kt(H.useMemo(() => re(s, (a) => Et(a, "height")), [s]), !0, M("skipAnimationFrameInResizeObserver")), x = o || n ? Hr : Er, p = o || n ? br : yr, T = M("TableComponent"), w = M("TableHeadComponent"), R = M("TableFooterComponent"), h = i ? /* @__PURE__ */ jsx(w, {
+}, /* @__PURE__ */ React.memo(function(e) {
+	const n = M("useWindowScroll"), o = M("customScrollParent"), r = bt("fixedHeaderHeight"), s = bt("fixedFooterHeight"), i = M("fixedHeaderContent"), l = M("fixedFooterContent"), c = M("context"), d = kt(React.useMemo(() => re(r, (a) => Et(a, "height")), [r]), !0, M("skipAnimationFrameInResizeObserver")), m = kt(React.useMemo(() => re(s, (a) => Et(a, "height")), [s]), !0, M("skipAnimationFrameInResizeObserver")), x = o || n ? Hr : Er, p = o || n ? br : yr, T = M("TableComponent"), w = M("TableHeadComponent"), R = M("TableFooterComponent"), h = i ? /* @__PURE__ */ jsx(w, {
 		ref: d,
 		style: {
 			position: "sticky",
@@ -34738,8 +35230,8 @@ var Fr = /* @__PURE__ */ j(([t, e]) => ({
 		scrollerRef: l,
 		ScrollSeekPlaceholder: c("ScrollSeekPlaceholder", "div")
 	};
-}))), Vr = /* @__PURE__ */ H.memo(function() {
-	const e = st("gridState"), n = st("listClassName"), o = st("itemClassName"), r = st("itemContent"), s = st("computeItemKey"), i = st("isSeeking"), l = wt("scrollHeight"), c = st("ItemComponent"), d = st("ListComponent"), m = st("ScrollSeekPlaceholder"), x = st("context"), p = wt("itemDimensions"), T = wt("gap"), w = st("log"), R = st("stateRestoreInProgress"), h = wt("reportReadyState"), f = kt(H.useMemo(() => (a) => {
+}))), Vr = /* @__PURE__ */ React.memo(function() {
+	const e = st("gridState"), n = st("listClassName"), o = st("itemClassName"), r = st("itemContent"), s = st("computeItemKey"), i = st("isSeeking"), l = wt("scrollHeight"), c = st("ItemComponent"), d = st("ListComponent"), m = st("ScrollSeekPlaceholder"), x = st("context"), p = wt("itemDimensions"), T = wt("gap"), w = st("log"), R = st("stateRestoreInProgress"), h = wt("reportReadyState"), f = kt(React.useMemo(() => (a) => {
 		const S = a.parentElement.parentElement.scrollHeight;
 		l(S);
 		const E = a.firstChild;
@@ -34786,16 +35278,16 @@ var Fr = /* @__PURE__ */ j(([t, e]) => ({
 			}, r(a.index, a.data, x));
 		})
 	});
-}), Pr = H.memo(function() {
-	const e = st("HeaderComponent"), n = wt("headerHeight"), o = st("headerFooterTag"), r = kt(H.useMemo(() => (i) => {
+}), Pr = React.memo(function() {
+	const e = st("HeaderComponent"), n = wt("headerHeight"), o = st("headerFooterTag"), r = kt(React.useMemo(() => (i) => {
 		n(Et(i, "height"));
 	}, [n]), !0, !1), s = st("context");
 	return e != null ? /* @__PURE__ */ jsx(o, {
 		ref: r,
 		children: /* @__PURE__ */ jsx(e, { ...nt(e, s) })
 	}) : null;
-}), Wr = H.memo(function() {
-	const e = st("FooterComponent"), n = wt("footerHeight"), o = st("headerFooterTag"), r = kt(H.useMemo(() => (i) => {
+}), Wr = React.memo(function() {
+	const e = st("FooterComponent"), n = wt("footerHeight"), o = st("headerFooterTag"), r = kt(React.useMemo(() => (i) => {
 		n(Et(i, "height"));
 	}, [n]), !0, !1), s = st("context");
 	return e != null ? /* @__PURE__ */ jsx(o, {
@@ -34803,10 +35295,10 @@ var Fr = /* @__PURE__ */ j(([t, e]) => ({
 		children: /* @__PURE__ */ jsx(e, { ...nt(e, s) })
 	}) : null;
 }), Gr = ({ children: t }) => {
-	const e = H.useContext(Qn), n = wt("itemDimensions"), o = wt("viewportDimensions"), r = kt(H.useMemo(() => (s) => {
+	const e = React.useContext(Qn), n = wt("itemDimensions"), o = wt("viewportDimensions"), r = kt(React.useMemo(() => (s) => {
 		o(s.getBoundingClientRect());
 	}, [o]), !0, !1);
-	return H.useEffect(() => {
+	return React.useEffect(() => {
 		e && (o({
 			height: e.viewportHeight,
 			width: e.viewportWidth
@@ -34824,8 +35316,8 @@ var Fr = /* @__PURE__ */ j(([t, e]) => ({
 		children: t
 	});
 }, Ar = ({ children: t }) => {
-	const e = H.useContext(Qn), n = wt("windowViewportRect"), o = wt("itemDimensions"), s = Ne(n, st("customScrollParent"), !1);
-	return H.useEffect(() => {
+	const e = React.useContext(Qn), n = wt("windowViewportRect"), o = wt("itemDimensions"), s = Ne(n, st("customScrollParent"), !1);
+	return React.useEffect(() => {
 		e && (o({
 			height: e.itemHeight,
 			width: e.itemWidth
@@ -34880,7 +35372,7 @@ var Fr = /* @__PURE__ */ j(([t, e]) => ({
 		stateChanged: "stateChanged",
 		readyStateChanged: "readyStateChanged"
 	}
-}, /* @__PURE__ */ H.memo(function({ ...e }) {
+}, /* @__PURE__ */ React.memo(function({ ...e }) {
 	const n = st("useWindowScroll"), o = st("customScrollParent"), r = o || n ? Dr : Nr, s = o || n ? Ar : Gr, i = st("context");
 	return /* @__PURE__ */ jsx(r, {
 		...e,
@@ -36812,18 +37304,18 @@ var CONTEXT_UPDATE = "dismissableLayer.update";
 var POINTER_DOWN_OUTSIDE = "dismissableLayer.pointerDownOutside";
 var FOCUS_OUTSIDE = "dismissableLayer.focusOutside";
 var originalBodyPointerEvents;
-var DismissableLayerContext = React.createContext({
+var DismissableLayerContext = React$1.createContext({
 	layers: /* @__PURE__ */ new Set(),
 	layersWithOutsidePointerEventsDisabled: /* @__PURE__ */ new Set(),
 	branches: /* @__PURE__ */ new Set(),
 	dismissableSurfaces: /* @__PURE__ */ new Set()
 });
-var DismissableLayer = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$7(function DismissableLayer2(props, forwardedRef) {
+var DismissableLayer = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$7(function DismissableLayer2(props, forwardedRef) {
 	const { disableOutsidePointerEvents = false, deferPointerDownOutside = false, onEscapeKeyDown, onPointerDownOutside, onFocusOutside, onInteractOutside, onDismiss, ...layerProps } = props;
-	const context = React.useContext(DismissableLayerContext);
-	const [node, setNode] = React.useState(null);
+	const context = React$1.useContext(DismissableLayerContext);
+	const [node, setNode] = React$1.useState(null);
 	const ownerDocument = node?.ownerDocument ?? globalThis?.document;
-	const [, force] = React.useState({});
+	const [, force] = React$1.useState({});
 	const composedRefs = useComposedRefs$2(forwardedRef, setNode);
 	const layers = Array.from(context.layers);
 	const [highestLayerWithOutsidePointerEventsDisabled] = [...context.layersWithOutsidePointerEventsDisabled].slice(-1);
@@ -36831,7 +37323,7 @@ var DismissableLayer = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$7
 	const index = node ? layers.indexOf(node) : -1;
 	const isBodyPointerEventsDisabled = context.layersWithOutsidePointerEventsDisabled.size > 0;
 	const isPointerEventsEnabled = index >= highestLayerWithOutsidePointerEventsDisabledIndex;
-	const isDeferredPointerDownOutsideRef = React.useRef(false);
+	const isDeferredPointerDownOutsideRef = React$1.useRef(false);
 	const pointerDownOutside = usePointerDownOutside((event) => {
 		onPointerDownOutside?.(event);
 		onInteractOutside?.(event);
@@ -36841,7 +37333,7 @@ var DismissableLayer = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$7
 		deferPointerDownOutside,
 		isDeferredPointerDownOutsideRef,
 		dismissableSurfaces: context.dismissableSurfaces,
-		shouldHandlePointerDownOutside: React.useCallback((target) => {
+		shouldHandlePointerDownOutside: React$1.useCallback((target) => {
 			if (!(target instanceof Node)) return false;
 			const isPointerDownOnBranch = [...context.branches].some((branch) => branch.contains(target));
 			return isPointerEventsEnabled && !isPointerDownOnBranch;
@@ -36864,7 +37356,7 @@ var DismissableLayer = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$7
 			onDismiss();
 		}
 	});
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (!isHighestLayer) return;
 		ownerDocument.addEventListener("keydown", handleKeyDown, { capture: true });
 		return () => ownerDocument.removeEventListener("keydown", handleKeyDown, { capture: true });
@@ -36873,7 +37365,7 @@ var DismissableLayer = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$7
 		isHighestLayer,
 		handleKeyDown
 	]);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (!node) return;
 		if (disableOutsidePointerEvents) {
 			if (context.layersWithOutsidePointerEventsDisabled.size === 0) {
@@ -36896,7 +37388,7 @@ var DismissableLayer = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$7
 		disableOutsidePointerEvents,
 		context
 	]);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		return () => {
 			if (!node) return;
 			context.layers.delete(node);
@@ -36904,7 +37396,7 @@ var DismissableLayer = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$7
 			dispatchUpdate();
 		};
 	}, [node, context]);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		const handleUpdate = /* @__PURE__ */ __name$7(() => force({}), "handleUpdate");
 		document.addEventListener(CONTEXT_UPDATE, handleUpdate);
 		return () => document.removeEventListener(CONTEXT_UPDATE, handleUpdate);
@@ -36922,9 +37414,9 @@ var DismissableLayer = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$7
 	});
 }, "DismissableLayer"));
 function useDismissableLayerSurface() {
-	const context = React.useContext(DismissableLayerContext);
-	const [node, setNode] = React.useState(null);
-	React.useEffect(() => {
+	const context = React$1.useContext(DismissableLayerContext);
+	const [node, setNode] = React$1.useState(null);
+	React$1.useEffect(() => {
 		if (!node) return;
 		context.dismissableSurfaces.add(node);
 		return () => {
@@ -36938,11 +37430,11 @@ var IS_TRUE = /* @__PURE__ */ __name$7(() => true, "IS_TRUE");
 function usePointerDownOutside(onPointerDownOutside, args) {
 	const { ownerDocument = globalThis?.document, deferPointerDownOutside = false, isDeferredPointerDownOutsideRef, dismissableSurfaces, shouldHandlePointerDownOutside = IS_TRUE } = args;
 	const handlePointerDownOutside = useCallbackRef$3(onPointerDownOutside);
-	const isPointerInsideReactTreeRef = React.useRef(false);
-	const isPointerDownOutsideRef = React.useRef(false);
-	const interceptedOutsideInteractionEventsRef = React.useRef(/* @__PURE__ */ new Map());
-	const handleClickRef = React.useRef(() => {});
-	React.useEffect(() => {
+	const isPointerInsideReactTreeRef = React$1.useRef(false);
+	const isPointerDownOutsideRef = React$1.useRef(false);
+	const interceptedOutsideInteractionEventsRef = React$1.useRef(/* @__PURE__ */ new Map());
+	const handleClickRef = React$1.useRef(() => {});
+	React$1.useEffect(() => {
 		function resetOutsideInteraction() {
 			isPointerDownOutsideRef.current = false;
 			isDeferredPointerDownOutsideRef.current = false;
@@ -37034,8 +37526,8 @@ function usePointerDownOutside(onPointerDownOutside, args) {
 __name$7(usePointerDownOutside, "usePointerDownOutside");
 function useFocusOutside(onFocusOutside, ownerDocument = globalThis?.document) {
 	const handleFocusOutside = useCallbackRef$3(onFocusOutside);
-	const isFocusInsideReactTreeRef = React.useRef(false);
-	React.useEffect(() => {
+	const isFocusInsideReactTreeRef = React$1.useRef(false);
+	React$1.useEffect(() => {
 		const handleFocus = /* @__PURE__ */ __name$7((event) => {
 			if (event.target && !isFocusInsideReactTreeRef.current) handleAndDispatchCustomEvent(FOCUS_OUTSIDE, handleFocusOutside, { originalEvent: event }, { discrete: false });
 		}, "handleFocus");
@@ -37079,7 +37571,7 @@ function FocusGuards(props) {
 }
 __name$6(FocusGuards, "FocusGuards");
 function useFocusGuards() {
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (!guards) guards = {
 			start: createFocusGuard(),
 			end: createFocusGuard()
@@ -37122,14 +37614,14 @@ var EVENT_OPTIONS = {
 	bubbles: false,
 	cancelable: true
 };
-var FocusScope = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$5(function FocusScope2(props, forwardedRef) {
+var FocusScope = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$5(function FocusScope2(props, forwardedRef) {
 	const { loop = false, trapped = false, onMountAutoFocus: onMountAutoFocusProp, onUnmountAutoFocus: onUnmountAutoFocusProp, ...scopeProps } = props;
-	const [container, setContainer] = React.useState(null);
+	const [container, setContainer] = React$1.useState(null);
 	const onMountAutoFocus = useCallbackRef$3(onMountAutoFocusProp);
 	const onUnmountAutoFocus = useCallbackRef$3(onUnmountAutoFocusProp);
-	const lastFocusedElementRef = React.useRef(null);
+	const lastFocusedElementRef = React$1.useRef(null);
 	const composedRefs = useComposedRefs$2(forwardedRef, setContainer);
-	const focusScope = React.useRef({
+	const focusScope = React$1.useRef({
 		paused: false,
 		pause() {
 			this.paused = true;
@@ -37138,7 +37630,7 @@ var FocusScope = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$5(funct
 			this.paused = false;
 		}
 	}).current;
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (trapped) {
 			let handleFocusIn2 = function(event) {
 				if (focusScope.paused || !container) return;
@@ -37175,7 +37667,7 @@ var FocusScope = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$5(funct
 		container,
 		focusScope.paused
 	]);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		if (container) {
 			focusScopesStack.add(focusScope);
 			const previouslyFocusedElement = document.activeElement;
@@ -37206,7 +37698,7 @@ var FocusScope = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$5(funct
 		onUnmountAutoFocus,
 		focusScope
 	]);
-	const handleKeyDown = React.useCallback((event) => {
+	const handleKeyDown = React$1.useCallback((event) => {
 		if (!loop && !trapped) return;
 		if (focusScope.paused) return;
 		const isTabKey = event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey;
@@ -37322,7 +37814,7 @@ var __name$4 = (target, value) => __defProp$4(target, "name", {
 	configurable: true
 });
 function useSize(element) {
-	const [size, setSize] = React.useState(void 0);
+	const [size, setSize] = React$1.useState(void 0);
 	useLayoutEffect2$2(() => {
 		if (element) {
 			setSize({
@@ -37367,8 +37859,8 @@ var [createPopperContext, createPopperScope] = /* @__PURE__ */ createContextScop
 var [PopperProvider, usePopperContext] = createPopperContext(POPPER_NAME);
 var Popper = /* @__PURE__ */ __name$3((props) => {
 	const { __scopePopper, children } = props;
-	const [anchor, setAnchor] = React.useState(null);
-	const [placementState, setPlacementState] = React.useState(void 0);
+	const [anchor, setAnchor] = React$1.useState(null);
+	const [placementState, setPlacementState] = React$1.useState(void 0);
 	return /* @__PURE__ */ jsx(PopperProvider, {
 		scope: __scopePopper,
 		anchor,
@@ -37379,17 +37871,17 @@ var Popper = /* @__PURE__ */ __name$3((props) => {
 	});
 }, "Popper");
 var ANCHOR_NAME$1 = "PopperAnchor";
-var PopperAnchor = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$3(function PopperAnchor2(props, forwardedRef) {
+var PopperAnchor = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$3(function PopperAnchor2(props, forwardedRef) {
 	const { __scopePopper, virtualRef, ...anchorProps } = props;
 	const context = usePopperContext(ANCHOR_NAME$1, __scopePopper);
-	const ref = React.useRef(null);
+	const ref = React$1.useRef(null);
 	const onAnchorChange = context.onAnchorChange;
-	const composedRefs = useComposedRefs$2(forwardedRef, React.useCallback((node) => {
+	const composedRefs = useComposedRefs$2(forwardedRef, React$1.useCallback((node) => {
 		ref.current = node;
 		if (node) onAnchorChange(node);
 	}, [onAnchorChange]));
-	const anchorRef = React.useRef(null);
-	React.useEffect(() => {
+	const anchorRef = React$1.useRef(null);
+	React$1.useEffect(() => {
 		if (!virtualRef) return;
 		const previousAnchor = anchorRef.current;
 		anchorRef.current = virtualRef.current;
@@ -37407,12 +37899,12 @@ var PopperAnchor = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$3(fun
 }, "PopperAnchor"));
 var CONTENT_NAME$2 = "PopperContent";
 var [PopperContentProvider, useContentContext] = createPopperContext(CONTENT_NAME$2);
-var PopperContent = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$3(function PopperContent2(props, forwardedRef) {
+var PopperContent = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$3(function PopperContent2(props, forwardedRef) {
 	const { __scopePopper, side = "bottom", sideOffset = 0, align = "center", alignOffset = 0, arrowPadding = 0, avoidCollisions = true, collisionBoundary = [], collisionPadding: collisionPaddingProp = 0, sticky = "partial", hideWhenDetached = false, updatePositionStrategy = "optimized", onPlaced, ...contentProps } = props;
 	const context = usePopperContext(CONTENT_NAME$2, __scopePopper);
-	const [content, setContent] = React.useState(null);
+	const [content, setContent] = React$1.useState(null);
 	const composedRefs = useComposedRefs$2(forwardedRef, setContent);
-	const [arrow$4, setArrow] = React.useState(null);
+	const [arrow$4, setArrow] = React$1.useState(null);
 	const arrowSize = useSize(arrow$4);
 	const arrowWidth = arrowSize?.width ?? 0;
 	const arrowHeight = arrowSize?.height ?? 0;
@@ -37491,7 +37983,7 @@ var PopperContent = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$3(fu
 	const arrowX = middlewareData.arrow?.x;
 	const arrowY = middlewareData.arrow?.y;
 	const cannotCenterArrow = middlewareData.arrow?.centerOffset !== 0;
-	const [contentZIndex, setContentZIndex] = React.useState();
+	const [contentZIndex, setContentZIndex] = React$1.useState();
 	useLayoutEffect2$2(() => {
 		if (content) setContentZIndex(window.getComputedStyle(content).zIndex);
 	}, [content]);
@@ -37586,9 +38078,9 @@ var __name$2 = (target, value) => __defProp$2(target, "name", {
 	value,
 	configurable: true
 });
-var Portal$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$2(function Portal2(props, forwardedRef) {
+var Portal$1 = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$2(function Portal2(props, forwardedRef) {
 	const { container: containerProp, ...portalProps } = props;
-	const [mounted, setMounted] = React.useState(false);
+	const [mounted, setMounted] = React$1.useState(false);
 	useLayoutEffect2$2(() => setMounted(true), []);
 	const container = containerProp || mounted && globalThis?.document?.body;
 	return container ? ReactDOM.createPortal(/* @__PURE__ */ jsx(Primitive$2.div, {
@@ -37609,8 +38101,8 @@ var [PopoverProvider, usePopoverContext] = createPopoverContext(POPOVER_NAME);
 var Popover$1 = /* @__PURE__ */ __name$1((props) => {
 	const { __scopePopover, children, open: openProp, defaultOpen, onOpenChange, modal = false } = props;
 	const popperScope = usePopperScope(__scopePopover);
-	const triggerRef = React.useRef(null);
-	const [hasCustomAnchor, setHasCustomAnchor] = React.useState(false);
+	const triggerRef = React$1.useRef(null);
+	const [hasCustomAnchor, setHasCustomAnchor] = React$1.useState(false);
 	const [open, setOpen] = useControllableState$2({
 		prop: openProp,
 		defaultProp: defaultOpen ?? false,
@@ -37625,22 +38117,22 @@ var Popover$1 = /* @__PURE__ */ __name$1((props) => {
 			triggerRef,
 			open,
 			onOpenChange: setOpen,
-			onOpenToggle: React.useCallback(() => setOpen((prevOpen) => !prevOpen), [setOpen]),
+			onOpenToggle: React$1.useCallback(() => setOpen((prevOpen) => !prevOpen), [setOpen]),
 			hasCustomAnchor,
-			onCustomAnchorAdd: React.useCallback(() => setHasCustomAnchor(true), []),
-			onCustomAnchorRemove: React.useCallback(() => setHasCustomAnchor(false), []),
+			onCustomAnchorAdd: React$1.useCallback(() => setHasCustomAnchor(true), []),
+			onCustomAnchorRemove: React$1.useCallback(() => setHasCustomAnchor(false), []),
 			modal,
 			children
 		})
 	});
 }, "Popover");
 var ANCHOR_NAME = "PopoverAnchor";
-var PopoverAnchor$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$1(function PopoverAnchor2(props, forwardedRef) {
+var PopoverAnchor$1 = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$1(function PopoverAnchor2(props, forwardedRef) {
 	const { __scopePopover, ...anchorProps } = props;
 	const context = usePopoverContext(ANCHOR_NAME, __scopePopover);
 	const popperScope = usePopperScope(__scopePopover);
 	const { onCustomAnchorAdd, onCustomAnchorRemove } = context;
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		onCustomAnchorAdd();
 		return () => onCustomAnchorRemove();
 	}, [onCustomAnchorAdd, onCustomAnchorRemove]);
@@ -37669,7 +38161,7 @@ var PopoverPortal = /* @__PURE__ */ __name$1((props) => {
 	});
 }, "PopoverPortal");
 var CONTENT_NAME$1 = "PopoverContent";
-var PopoverContent$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$1(function PopoverContent2(props, forwardedRef) {
+var PopoverContent$1 = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$1(function PopoverContent2(props, forwardedRef) {
 	const portalContext = usePortalContext$1(CONTENT_NAME$1, props.__scopePopover);
 	const { forceMount = portalContext.forceMount, ...contentProps } = props;
 	const context = usePopoverContext(CONTENT_NAME$1, props.__scopePopover);
@@ -37685,12 +38177,12 @@ var PopoverContent$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$1
 	});
 }, "PopoverContent"));
 var Slot$1 = /* @__PURE__ */ createSlot$2("PopoverContent.RemoveScroll");
-var PopoverContentModal = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$1(function PopoverContentModal2(props, forwardedRef) {
+var PopoverContentModal = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$1(function PopoverContentModal2(props, forwardedRef) {
 	const context = usePopoverContext(CONTENT_NAME$1, props.__scopePopover);
-	const contentRef = React.useRef(null);
+	const contentRef = React$1.useRef(null);
 	const composedRefs = useComposedRefs$2(forwardedRef, contentRef);
-	const isRightClickOutsideRef = React.useRef(false);
-	React.useEffect(() => {
+	const isRightClickOutsideRef = React$1.useRef(false);
+	React$1.useEffect(() => {
 		const content = contentRef.current;
 		if (content) return hideOthers(content);
 	}, []);
@@ -37716,10 +38208,10 @@ var PopoverContentModal = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __nam
 		})
 	});
 }, "PopoverContentModal"));
-var PopoverContentNonModal = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$1(function PopoverContentNonModal2(props, forwardedRef) {
+var PopoverContentNonModal = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$1(function PopoverContentNonModal2(props, forwardedRef) {
 	const context = usePopoverContext(CONTENT_NAME$1, props.__scopePopover);
-	const hasInteractedOutsideRef = React.useRef(false);
-	const hasPointerDownOutsideRef = React.useRef(false);
+	const hasInteractedOutsideRef = React$1.useRef(false);
+	const hasPointerDownOutsideRef = React$1.useRef(false);
 	return /* @__PURE__ */ jsx(PopoverContentImpl, {
 		...props,
 		ref: forwardedRef,
@@ -37746,7 +38238,7 @@ var PopoverContentNonModal = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __
 		}
 	});
 }, "PopoverContentNonModal"));
-var PopoverContentImpl = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name$1(function PopoverContentImpl2(props, forwardedRef) {
+var PopoverContentImpl = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name$1(function PopoverContentImpl2(props, forwardedRef) {
 	const { __scopePopover, trapFocus, onOpenAutoFocus, onCloseAutoFocus, disableOutsidePointerEvents, onEscapeKeyDown, onPointerDownOutside, onFocusOutside, onInteractOutside, ...contentProps } = props;
 	const context = usePopoverContext(CONTENT_NAME$1, __scopePopover);
 	const popperScope = usePopperScope(__scopePopover);
@@ -37805,7 +38297,7 @@ var POPOVER_VARIANTS = {
 	default: "rounded-md p-4 shadow-md",
 	list: "rounded-2xl p-1.5 shadow-lg"
 };
-var PopoverContent = React.forwardRef(({ className, align = "center", sideOffset = 4, variant = "default", ...props }, ref) => /* @__PURE__ */ jsx(Portal, { children: /* @__PURE__ */ jsx(Content2, {
+var PopoverContent = React$1.forwardRef(({ className, align = "center", sideOffset = 4, variant = "default", ...props }, ref) => /* @__PURE__ */ jsx(Portal, { children: /* @__PURE__ */ jsx(Content2, {
 	ref,
 	align,
 	sideOffset,
@@ -43122,16 +43614,16 @@ var [createDialogContext, createDialogScope] = /* @__PURE__ */ createContextScop
 var [DialogProvider, useDialogContext] = createDialogContext(DIALOG_NAME);
 var Dialog$1 = /* @__PURE__ */ __name((props) => {
 	const { __scopeDialog, children, open: openProp, defaultOpen, onOpenChange, modal = true } = props;
-	const triggerRef = React.useRef(null);
-	const contentRef = React.useRef(null);
+	const triggerRef = React$1.useRef(null);
+	const contentRef = React$1.useRef(null);
 	const [open, setOpen] = useControllableState$2({
 		prop: openProp,
 		defaultProp: defaultOpen ?? false,
 		onChange: onOpenChange,
 		caller: DIALOG_NAME
 	});
-	const [titleCount, setTitleCount] = React.useState(0);
-	const [descriptionCount, setDescriptionCount] = React.useState(0);
+	const [titleCount, setTitleCount] = React$1.useState(0);
+	const [descriptionCount, setDescriptionCount] = React$1.useState(0);
 	return /* @__PURE__ */ jsx(DialogProvider, {
 		scope: __scopeDialog,
 		triggerRef,
@@ -43145,7 +43637,7 @@ var Dialog$1 = /* @__PURE__ */ __name((props) => {
 		setDescriptionCount,
 		open,
 		onOpenChange: setOpen,
-		onOpenToggle: React.useCallback(() => setOpen((prevOpen) => !prevOpen), [setOpen]),
+		onOpenToggle: React$1.useCallback(() => setOpen((prevOpen) => !prevOpen), [setOpen]),
 		modal,
 		children
 	});
@@ -43158,7 +43650,7 @@ var DialogPortal$1 = /* @__PURE__ */ __name((props) => {
 	return /* @__PURE__ */ jsx(PortalProvider, {
 		scope: __scopeDialog,
 		forceMount,
-		children: React.Children.map(children, (child) => /* @__PURE__ */ jsx(Presence$1, {
+		children: React$1.Children.map(children, (child) => /* @__PURE__ */ jsx(Presence$1, {
 			present: forceMount || context.open,
 			children: /* @__PURE__ */ jsx(Portal$1, {
 				asChild: true,
@@ -43169,7 +43661,7 @@ var DialogPortal$1 = /* @__PURE__ */ __name((props) => {
 	});
 }, "DialogPortal");
 var OVERLAY_NAME = "DialogOverlay";
-var DialogOverlay$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name(function DialogOverlay2(props, forwardedRef) {
+var DialogOverlay$1 = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name(function DialogOverlay2(props, forwardedRef) {
 	const portalContext = usePortalContext(OVERLAY_NAME, props.__scopeDialog);
 	const { forceMount = portalContext.forceMount, ...overlayProps } = props;
 	const context = useDialogContext(OVERLAY_NAME, props.__scopeDialog);
@@ -43182,7 +43674,7 @@ var DialogOverlay$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name(fu
 	}) : null;
 }, "DialogOverlay"));
 var Slot = /* @__PURE__ */ createSlot$2("DialogOverlay.RemoveScroll");
-var DialogOverlayImpl = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name(function DialogOverlayImpl2(props, forwardedRef) {
+var DialogOverlayImpl = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name(function DialogOverlayImpl2(props, forwardedRef) {
 	const { __scopeDialog, ...overlayProps } = props;
 	const context = useDialogContext(OVERLAY_NAME, __scopeDialog);
 	const composedRefs = useComposedRefs$2(forwardedRef, useDismissableLayerSurface());
@@ -43202,7 +43694,7 @@ var DialogOverlayImpl = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name(
 	});
 }, "DialogOverlayImpl"));
 var CONTENT_NAME = "DialogContent";
-var DialogContent$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name(function DialogContent2(props, forwardedRef) {
+var DialogContent$1 = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name(function DialogContent2(props, forwardedRef) {
 	const portalContext = usePortalContext(CONTENT_NAME, props.__scopeDialog);
 	const { forceMount = portalContext.forceMount, ...contentProps } = props;
 	const context = useDialogContext(CONTENT_NAME, props.__scopeDialog);
@@ -43217,11 +43709,11 @@ var DialogContent$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name(fu
 		})
 	});
 }, "DialogContent"));
-var DialogContentModal = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name(function DialogContentModal2(props, forwardedRef) {
+var DialogContentModal = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name(function DialogContentModal2(props, forwardedRef) {
 	const context = useDialogContext(CONTENT_NAME, props.__scopeDialog);
-	const contentRef = React.useRef(null);
+	const contentRef = React$1.useRef(null);
 	const composedRefs = useComposedRefs$2(forwardedRef, context.contentRef, contentRef);
-	React.useEffect(() => {
+	React$1.useEffect(() => {
 		const content = contentRef.current;
 		if (content) return hideOthers(content);
 	}, []);
@@ -43242,10 +43734,10 @@ var DialogContentModal = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name
 		onFocusOutside: composeEventHandlers$2(props.onFocusOutside, (event) => event.preventDefault())
 	});
 }, "DialogContentModal"));
-var DialogContentNonModal = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name(function DialogContentNonModal2(props, forwardedRef) {
+var DialogContentNonModal = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name(function DialogContentNonModal2(props, forwardedRef) {
 	const context = useDialogContext(CONTENT_NAME, props.__scopeDialog);
-	const hasInteractedOutsideRef = React.useRef(false);
-	const hasPointerDownOutsideRef = React.useRef(false);
+	const hasInteractedOutsideRef = React$1.useRef(false);
+	const hasPointerDownOutsideRef = React$1.useRef(false);
 	return /* @__PURE__ */ jsx(DialogContentImpl, {
 		...props,
 		ref: forwardedRef,
@@ -43272,7 +43764,7 @@ var DialogContentNonModal = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __n
 		}
 	});
 }, "DialogContentNonModal"));
-var DialogContentImpl = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name(function DialogContentImpl2(props, forwardedRef) {
+var DialogContentImpl = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name(function DialogContentImpl2(props, forwardedRef) {
 	const { __scopeDialog, trapFocus, onOpenAutoFocus, onCloseAutoFocus, ...contentProps } = props;
 	const context = useDialogContext(CONTENT_NAME, __scopeDialog);
 	useFocusGuards();
@@ -43296,7 +43788,7 @@ var DialogContentImpl = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name(
 	}) });
 }, "DialogContentImpl"));
 var TITLE_NAME = "DialogTitle";
-var DialogTitle$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name(function DialogTitle2(props, forwardedRef) {
+var DialogTitle$1 = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name(function DialogTitle2(props, forwardedRef) {
 	const { __scopeDialog, ...titleProps } = props;
 	const context = useDialogContext(TITLE_NAME, __scopeDialog);
 	const { setTitleCount } = context;
@@ -43311,7 +43803,7 @@ var DialogTitle$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name(func
 	});
 }, "DialogTitle"));
 var DESCRIPTION_NAME = "DialogDescription";
-var DialogDescription$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name(function DialogDescription2(props, forwardedRef) {
+var DialogDescription$1 = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name(function DialogDescription2(props, forwardedRef) {
 	const { __scopeDialog, ...descriptionProps } = props;
 	const context = useDialogContext(DESCRIPTION_NAME, __scopeDialog);
 	const { setDescriptionCount } = context;
@@ -43326,7 +43818,7 @@ var DialogDescription$1 = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __nam
 	});
 }, "DialogDescription"));
 var CLOSE_NAME = "DialogClose";
-var DialogClose = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __name(function DialogClose2(props, forwardedRef) {
+var DialogClose = /* @__PURE__ */ React$1.forwardRef(/* @__PURE__ */ __name(function DialogClose2(props, forwardedRef) {
 	const { __scopeDialog, ...closeProps } = props;
 	const context = useDialogContext(CLOSE_NAME, __scopeDialog);
 	return /* @__PURE__ */ jsx(Primitive$2.button, {
@@ -43372,13 +43864,13 @@ __name(getState, "getState");
 */
 var Dialog = Dialog$1;
 var DialogPortal = DialogPortal$1;
-var DialogOverlay = React.forwardRef(({ className, ...props }, ref) => /* @__PURE__ */ jsx(DialogOverlay$1, {
+var DialogOverlay = React$1.forwardRef(({ className, ...props }, ref) => /* @__PURE__ */ jsx(DialogOverlay$1, {
 	ref,
 	className: cn("fixed inset-0 z-[100] bg-bg/60 backdrop-blur-md", "data-[state=open]:animate-in data-[state=closed]:animate-out", "data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0", className),
 	...props
 }));
 DialogOverlay.displayName = DialogOverlay$1.displayName;
-var DialogContent = React.forwardRef(({ className, children, maxWidth = 640, hideClose = false, overlayClassName, style, onKeyDown, ...props }, ref) => {
+var DialogContent = React$1.forwardRef(({ className, children, maxWidth = 640, hideClose = false, overlayClassName, style, onKeyDown, ...props }, ref) => {
 	return /* @__PURE__ */ jsxs(DialogPortal, { children: [/* @__PURE__ */ jsx(DialogOverlay, { className: overlayClassName }), /* @__PURE__ */ jsxs(DialogContent$1, {
 		ref,
 		"aria-describedby": void 0,
@@ -43403,7 +43895,7 @@ var DialogContent = React.forwardRef(({ className, children, maxWidth = 640, hid
 });
 DialogContent.displayName = DialogContent$1.displayName;
 /** Fixed-height header strip. `pr-12` keeps content clear of the close button. */
-var DialogHeader = React.forwardRef(function DialogHeader({ className, ...props }, ref) {
+var DialogHeader = React$1.forwardRef(function DialogHeader({ className, ...props }, ref) {
 	return /* @__PURE__ */ jsx("div", {
 		ref,
 		className: cn("flex shrink-0 items-center gap-3 border-b border-border px-5 py-3 pr-12", className),
@@ -43411,86 +43903,32 @@ var DialogHeader = React.forwardRef(function DialogHeader({ className, ...props 
 	});
 });
 /** Scrollable body. The dialog is capped at 90vh, so this is what gives. */
-var DialogBody = React.forwardRef(function DialogBody({ className, ...props }, ref) {
+var DialogBody = React$1.forwardRef(function DialogBody({ className, ...props }, ref) {
 	return /* @__PURE__ */ jsx("div", {
 		ref,
 		className: cn("min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-5 py-4", className),
 		...props
 	});
 });
-var DialogFooter = React.forwardRef(function DialogFooter({ className, ...props }, ref) {
+var DialogFooter = React$1.forwardRef(function DialogFooter({ className, ...props }, ref) {
 	return /* @__PURE__ */ jsx("div", {
 		ref,
 		className: cn("flex shrink-0 items-center justify-end gap-2 border-t border-border bg-bg-accent px-5 py-3", className),
 		...props
 	});
 });
-var DialogTitle = React.forwardRef(({ className, ...props }, ref) => /* @__PURE__ */ jsx(DialogTitle$1, {
+var DialogTitle = React$1.forwardRef(({ className, ...props }, ref) => /* @__PURE__ */ jsx(DialogTitle$1, {
 	ref,
 	className: cn("min-w-0 truncate text-[15px] font-semibold text-text-strong", className),
 	...props
 }));
 DialogTitle.displayName = DialogTitle$1.displayName;
-var DialogDescription = React.forwardRef(({ className, ...props }, ref) => /* @__PURE__ */ jsx(DialogDescription$1, {
+var DialogDescription = React$1.forwardRef(({ className, ...props }, ref) => /* @__PURE__ */ jsx(DialogDescription$1, {
 	ref,
 	className: cn("text-[12px] leading-relaxed text-muted", className),
 	...props
 }));
 DialogDescription.displayName = DialogDescription$1.displayName;
-// src/host/NativeSelect.tsx
-/**
-* The fallback for `Select` on a host that does not export one: a plain native
-* `<select>` with the same props, so the call sites do not branch.
-*/
-function NativeSelect({ options, optionLabels, value, onChange, clearLabel, disabled, "aria-label": ariaLabel, title, className }) {
-	const emptyRow = clearLabel !== void 0 || !options.includes(value);
-	return /* @__PURE__ */ jsxs("select", {
-		value,
-		onChange: (e) => onChange(e.target.value),
-		disabled,
-		"aria-label": ariaLabel,
-		title,
-		className: "text-sm px-2 py-1 rounded-md bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text)]" + (className ? ` ${className}` : ""),
-		children: [emptyRow && /* @__PURE__ */ jsx("option", {
-			value: "",
-			children: clearLabel ?? ""
-		}), options.map((option, index) => /* @__PURE__ */ jsx("option", {
-			value: option,
-			children: optionLabels?.[index] ?? option
-		}, option))]
-	});
-}
-// src/host/hostSdk.ts
-/**
-* Host names added at App Kit level 1, feature-detected.
-*
-* A named import of an export the host's module does not have fails the whole
-* bundle at link time, so a host older than these seams would show a broken page
-* instead of a slightly plainer one. These names are therefore read off namespace
-* imports, each through an `in` check, and each has a local fallback. Names every
-* supported host has are named-imported where they are used.
-*/
-/** The host's inline dropdown, or a native `<select>` on a host without one. */
-var Select = ("Select" in ui ? ui.Select : void 0) ?? NativeSelect;
-// src/host/SimpleSelect.tsx
-function SimpleSelect({ options, optionLabels, value, onChange, clearLabel, disabled, "aria-label": ariaLabel, title, className, style }) {
-	const select = /* @__PURE__ */ jsx(Select, {
-		options,
-		optionLabels,
-		value,
-		onChange,
-		clearLabel,
-		disabled,
-		"aria-label": ariaLabel,
-		title,
-		className
-	});
-	return style ? /* @__PURE__ */ jsx("span", {
-		className: "inline-flex",
-		style,
-		children: select
-	}) : select;
-}
 // src/host/models.ts
 /** The model-list helpers the crew editor used from the dashboard
 * (`providers/modelList.ts`, `components/ModelDropdownList.tsx`), restated: pure. */
@@ -43562,105 +44000,6 @@ function useAvailableModels({ enabled } = {}) {
 		},
 		...enabled === void 0 ? {} : { enabled }
 	}).data ?? AUTO_ONLY;
-}
-// src/host/RadioChipGroup.tsx
-/**
-* One-of-N choice drawn as a row of buttons (chips, swatches, mode buttons),
-* announced and operated as a radio group (WAI-ARIA radio pattern).
-*
-* Why not `aria-pressed`: `aria-pressed` reads as N independent on/off toggles,
-* so a screen-reader user hears "pressed" / "not pressed" per button and is
-* never told the buttons are one single-select set (#27459). A genuine two-state
-* toggle (one button that is on or off, or a pair where pressing the active one
-* clears it) keeps `aria-pressed` and does not use this group.
-*
-* How to use: wrap the options in `<RadioChipGroup>` with a name
-* (`ariaLabel` or `ariaLabelledBy`), and give each option `{...radioChip(checked)}`
-* instead of `aria-pressed`. Options must be focusable elements (`<button>`).
-*
-* The group owns the keyboard behaviour so no call site re-implements it:
-* - One Tab stop. While focus is inside the group it is the focused option;
-*   otherwise it is the checked option, or the first enabled one when none is
-*   checked. The group sets each option's `tabIndex` itself, so options must
-*   NOT pass their own `tabIndex` prop.
-* - Arrow keys (Right/Down next, Left/Up previous, wrapping) and Home/End move
-*   focus; disabled options are skipped. By default they do NOT select: many
-*   consumers save on every change (settings write config, a palette saves and
-*   closes, the guide's pick list commits and unmounts), so passing over an
-*   option must never persist it. Space/Enter (the native button click)
-*   chooses. This is the rule `SegmentedControl` already follows.
-* - `selectOnArrow` opts a group into "arrow moves AND selects" (the native
-*   radio behaviour), for a group where a pick is cheap and reversible and
-*   that behaviour is already established (the sidebar duration chips, #22330).
-* - The key is consumed (`stopPropagation`) so a host Radix menu does not also
-*   treat it as its own item-to-item navigation and pull focus out.
-*/
-function RadioChipGroup({ ariaLabel, ariaLabelledBy, className, style, children, onKeyDown: ownKeyDown, selectOnArrow = false, "data-testid": testId }) {
-	const ref = useRef(null);
-	useLayoutEffect(() => {
-		if (ref.current) placeTabStop(ref.current);
-	});
-	const onKeyDown = (e) => {
-		ownKeyDown?.(e);
-		if (e.defaultPrevented) return;
-		if (!(e.key === "Home" || e.key === "End") && RADIO_KEY_STEP[e.key] === void 0) return;
-		const radios = ownRadios(e.currentTarget).filter((r) => !isDisabled(r));
-		if (radios.length === 0) return;
-		e.preventDefault();
-		e.stopPropagation();
-		const current = radios.indexOf(document.activeElement);
-		const next = e.key === "Home" ? 0 : e.key === "End" ? radios.length - 1 : (Math.max(current, 0) + RADIO_KEY_STEP[e.key] + radios.length) % radios.length;
-		radios[next].focus();
-		if (selectOnArrow) radios[next].click();
-	};
-	return /* @__PURE__ */ jsx("div", {
-		ref,
-		role: "radiogroup",
-		"aria-label": ariaLabel,
-		"aria-labelledby": ariaLabelledBy,
-		className,
-		style,
-		onKeyDown,
-		"data-testid": testId,
-		onFocus: (e) => placeTabStop(e.currentTarget),
-		onBlur: (e) => {
-			const group = e.currentTarget;
-			if (!group.contains(e.relatedTarget)) placeTabStop(group, true);
-		},
-		children
-	});
-}
-/** The attributes an option inside a `RadioChipGroup` carries in place of
-*  `aria-pressed`. */
-function radioChip(checked) {
-	return {
-		role: "radio",
-		"aria-checked": checked
-	};
-}
-/** Arrow-key step through a radio group (WAI-ARIA radio pattern: Right/Down is
-*  the next radio, Left/Up the previous, wrapping at either end). */
-var RADIO_KEY_STEP = {
-	ArrowRight: 1,
-	ArrowDown: 1,
-	ArrowLeft: -1,
-	ArrowUp: -1
-};
-/** Give exactly one of the group's own enabled radios `tabIndex` 0: the
-*  focused one while focus is inside (unless `leaving`), else the checked one,
-*  else the first. */
-function placeTabStop(group, leaving = false) {
-	const radios = ownRadios(group);
-	const enabled = radios.filter((r) => !isDisabled(r));
-	const stop = (leaving ? void 0 : enabled.find((r) => r === document.activeElement)) ?? enabled.find((r) => r.getAttribute("aria-checked") === "true") ?? enabled[0];
-	for (const r of radios) r.tabIndex = r === stop ? 0 : -1;
-}
-/** This group's own radios, not those of a radio group nested inside it. */
-function ownRadios(group) {
-	return Array.from(group.querySelectorAll("[role=\"radio\"]")).filter((r) => r.closest("[role=\"radiogroup\"]") === group);
-}
-function isDisabled(el) {
-	return el.disabled === true || el.getAttribute("aria-disabled") === "true";
 }
 // src/components/CrewEditor.tsx
 /**
