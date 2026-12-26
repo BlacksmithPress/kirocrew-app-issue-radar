@@ -4,9 +4,10 @@ Shortcut has no vendor CLI to own the credential, and App Kit has no seam to rea
 a vault secret, so the owner enters the token in the Connect panel and the app
 keeps it (``shortcut_transport.save_token``: owner-only, under a directory
 ``app.json`` declares in ``credentialMasks``), with the workspace Shortcut says it
-is for. A token Shortcut refuses is not stored. Every route is owner only. The
-token is never answered, logged or audited; a change is audit-or-deny, its row
-written before the file changes.
+is for. A token Shortcut refuses is not stored. Every route is owner only, and storing
+or forgetting the token, a credential, is the machine owner's alone. The token is never
+answered, logged or audited; a change is audit-or-deny, its row written before the file
+changes.
 """
 
 from __future__ import annotations
@@ -23,8 +24,10 @@ def _token_state(configured: bool) -> web.Response:
     return web.json_response({"configured": configured})
 
 
-async def _token_owner(request: web.Request, operation: str) -> web.Response | None:
-    return await _host.require_owner_dashboard_request(request, operation)
+async def _token_owner(request: web.Request, *, change: bool) -> web.Response | None:
+    return await _host.require_owner_dashboard_request(
+        request, "issue_radar.shortcut_token", host_only=change
+    )
 
 
 def _token_change_audited(outcome: str) -> web.Response | None:
@@ -39,14 +42,14 @@ def _token_change_audited(outcome: str) -> web.Response | None:
 
 async def _handle_get_shortcut_token(request: web.Request) -> web.Response:
     """GET /shortcut/token -> ``{"configured": bool}``; never the token."""
-    if (denied := await _token_owner(request, "issue_radar.shortcut_token")) is not None:
+    if (denied := await _token_owner(request, change=False)) is not None:
         return denied
     return _token_state(await asyncio.to_thread(shortcut_transport.has_token))
 
 
 async def _handle_put_shortcut_token(request: web.Request) -> web.Response:
     """PUT /shortcut/token ``{"token": str}`` -> store it, replacing any earlier one."""
-    if (denied := await _token_owner(request, "issue_radar.shortcut_token")) is not None:
+    if (denied := await _token_owner(request, change=True)) is not None:
         return denied
     try:
         body = await request.json()
@@ -73,7 +76,7 @@ async def _handle_put_shortcut_token(request: web.Request) -> web.Response:
 
 async def _handle_delete_shortcut_token(request: web.Request) -> web.Response:
     """DELETE /shortcut/token -> forget the stored token."""
-    if (denied := await _token_owner(request, "issue_radar.shortcut_token")) is not None:
+    if (denied := await _token_owner(request, change=True)) is not None:
         return denied
     if (refused := await asyncio.to_thread(_token_change_audited, "cleared")) is not None:
         return refused

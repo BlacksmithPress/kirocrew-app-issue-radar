@@ -131,12 +131,12 @@ def _host_worker_grants() -> Any:
     return WorkerAutoApprove(APP_NAME)
 
 
-async def _host_owner_gate(request: Any, operation: str) -> Any | None:
+async def _host_owner_gate(request: Any, operation: str, **scope: bool) -> Any | None:
     """``AppContext.require_owner``: the host's gate, audited as ``issue-radar.<op>``."""
     from kiro_crew.apps.context import AppContext
 
     probe = AppContext(name=APP_NAME, data_dir=Path("."))
-    return await probe.require_owner(request, operation)
+    return await probe.require_owner(request, operation, **scope)
 
 
 def make_ctx(home: Path | None = None, **overrides: Any) -> FakeCtx:

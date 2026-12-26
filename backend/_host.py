@@ -329,14 +329,24 @@ def _owner_denied() -> web.Response:
 #: the operation passed to it is the bare verb.
 _LEGACY_OPERATION_PREFIX = "issue_radar."
 
+#: The level from which ``ctx.require_owner`` takes ``host_only``. The app runs below it.
+HOST_ONLY_SDK_LEVEL = 115
 
-async def require_owner_dashboard_request(request: web.Request, operation: str) -> Any | None:
+
+async def require_owner_dashboard_request(
+    request: web.Request, operation: str, *, host_only: bool = False
+) -> Any | None:
     """``None`` when *request* comes from the dashboard owner; else the refusal.
 
     Same name and shape as the host helper the built-in imported, so each handler
     keeps its call. It goes through ``ctx.require_owner`` (App Kit level 1), the
     same host gate, which audits a denial as ``issue-radar.<verb>``. A gateway
     without the seam refuses every caller, the owner included (fail closed).
+
+    *host_only* asks for the machine's owner alone. A gateway below
+    :data:`HOST_ONLY_SDK_LEVEL` does not know the argument and gets the plain call. That
+    is on purpose: Kiro Crew 0.17.0's own routes ask no more for a credential, and a
+    refusal there would take the setting from its owner too.
     """
     ctx = bound()
     gate = getattr(ctx, "require_owner", None)
@@ -345,6 +355,8 @@ async def require_owner_dashboard_request(request: web.Request, operation: str) 
     verb = operation
     if isinstance(verb, str) and verb.startswith(_LEGACY_OPERATION_PREFIX):
         verb = verb[len(_LEGACY_OPERATION_PREFIX) :]
+    if host_only and sdk_level(ctx) >= HOST_ONLY_SDK_LEVEL:
+        return await gate(request, verb, host_only=True)
     return await gate(request, verb)
 
 

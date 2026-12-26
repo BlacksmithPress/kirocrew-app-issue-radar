@@ -126,7 +126,8 @@ For Shortcut there is no command-line tool; Issue Radar uses an API token:
 2. In Issue Radar choose **Connect repo → Shortcut**, paste the token in the
    **Shortcut API token** field and choose **Save token**. Issue Radar keeps it
    in its own data folder, readable only by you and hidden from every agent; it
-   never shows, sends back or logs it.
+   never shows, sends back or logs it. From Kiro Crew 0.19.0 on, only the owner
+   of the machine can save or remove it, and nobody they share Kiro Crew with.
 3. Tick your workspace
    (every story) or a team, or paste a link such as
    `https://app.shortcut.com/<workspace>` or

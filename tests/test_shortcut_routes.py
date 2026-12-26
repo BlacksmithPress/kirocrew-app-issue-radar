@@ -6,6 +6,7 @@ import json
 import unittest
 from unittest import mock
 
+from harness import make_ctx
 from issue_radar_crew_routes_helpers import _CrewRouteCase, _payload
 from issue_radar_routes_coverage_helpers import _json_request
 
@@ -119,6 +120,29 @@ class TestTheShortcutToken(unittest.IsolatedAsyncioTestCase):
                             routes._handle_delete_shortcut_token):
                 res = await handler(_json_request("PUT", "shortcut/token", {"token": "tok"}))
                 self.assertIs(res, denied)
+
+    async def test_a_change_asks_for_the_machines_owner_where_the_host_can(self):
+        from backend import _host
+
+        denied = web_denied()
+        asked: list[dict] = []
+
+        async def gate(_request, operation, **scope):
+            asked.append({"op": operation, **scope})
+            return denied
+
+        change = {"op": "shortcut_token", "host_only": True}
+        plain = {"op": "shortcut_token"}
+        for level, expected in ((115, [plain, change, change]), (114, [plain, plain, plain])):
+            asked.clear()
+            with mock.patch.object(
+                _host, "bound", return_value=make_ctx(require_owner=gate, sdk_level=level)
+            ):
+                for handler in (routes._handle_get_shortcut_token, routes._handle_put_shortcut_token,
+                                routes._handle_delete_shortcut_token):
+                    res = await handler(_json_request("PUT", "shortcut/token", {"token": "tok"}))
+                    self.assertIs(res, denied)
+            self.assertEqual(asked, expected, level)
 
 
 def web_denied():
